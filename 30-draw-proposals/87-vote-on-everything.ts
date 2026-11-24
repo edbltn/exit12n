@@ -16,10 +16,12 @@
 //
 // Entered and left by the hamburger's "Vote mode" row, left too by the line under the bar, and opened by the page's
 // address with `?mode=vote`, which the address carries while the mode is on. Pure and tested: the turn shown, the
-// filter the drawing tool takes, the address, the words. Only where the area has the top map (Exit 12N).
+// filter the drawing tool takes, the address, the words. Every area has it (Eric, 11/24: Riverside has the same menus and
+// behaviour as Exit 12N). An area without turns (Riverside) has every proposal at its final turn already; there Top
+// proposals only starts off, so its map shows every proposal as before, and on it shows the judge's set at the final turn.
+// The area's features come from the page's start (05), so this interface file does not read the area (00-set-up/35).
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
-import { FEATURES } from "@show-the-ground/12-know-the-area";
 import { switchRow } from "@show-the-ground/78-build-a-pane";
 import type { TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { hasSupport, type Submission } from "@vote-on-proposals/20-describe-a-submission";
@@ -51,8 +53,10 @@ export const MODE_PARAM = "mode";
 export const VOTE = "vote";
 /** Whether an address asks for Vote mode. */
 export function voteModeIn(search: string): boolean { return new URLSearchParams(search).get(MODE_PARAM) === VOTE; }
-/** Whether this page opens in it: asked for, and the area has the top map. */
-export function voteModeOf(search: string, features: { topMap: boolean }): boolean { return features.topMap && voteModeIn(search); }
+/** Whether this page opens in it: asked for, on any area. */
+export function voteModeOf(search: string, _features: { topMap: boolean }): boolean { return voteModeIn(search); }
+/** Whether Top proposals only is on at first (and after leaving Vote mode): where the area has turns; off where it has none. */
+export function topOnlyAtFirst(features: { topMap: boolean }): boolean { return features.topMap; }
 /** The address with Vote mode on or off, everything else kept (a proposal's `?p=`, the camera's `?view=`), on whatever
  *  path the app is served. */
 export function addressIn(href: string, on: boolean): string {
@@ -88,9 +92,10 @@ export interface VoteMode {
   link(): string;
 }
 
-/** The hamburger's row, What shows' switch, the line under the bar and the address. Null where the area has no top map. */
-export function voteOnEverything(app: App, ground: Pick<Ground, "controls">, tools: { mode(): Mode; setMode(m: Mode): void; submissions(): readonly Submission[] }, features: { topMap: boolean } = FEATURES): VoteMode | null {
-  if (!features.topMap) return null;
+/** The hamburger's row, What shows' switch, the line under the bar and the address, on every area; `features` is the area's
+ *  (05 passes them). */
+export function voteOnEverything(app: App, ground: Pick<Ground, "controls">, tools: { mode(): Mode; setMode(m: Mode): void; submissions(): readonly Submission[] }, features: { topMap: boolean }): VoteMode {
+  app.setShowAll(!topOnlyAtFirst(features));
   const chrome = ground.controls;
   const on = () => app.state.voteMode;
   const enter = () => {
@@ -102,7 +107,7 @@ export function voteOnEverything(app: App, ground: Pick<Ground, "controls">, too
   const leave = () => {
     if (!on()) return;
     app.setVoteMode(false);
-    app.setShowAll(false);
+    app.setShowAll(!topOnlyAtFirst(features));
   };
 
   // the hamburger's row: a switch, under Add a proposal and Top proposals (68); pressed, the menu closes onto the map

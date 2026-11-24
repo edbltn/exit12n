@@ -1008,10 +1008,12 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   const switches = topMapSwitchesOf(AREA, window.location.search);
   let topQueued = false;
   function recomputeTopMap(): TopResult | null {
-    if (!FEATURES.topMap) { tool.setTopFilter(null); return null; }
+    // an area without turns (Riverside) shows every proposal unless Top proposals only is on (87, Eric 11/24: the same menus)
+    if (!FEATURES.topMap && app.state.showAll) { tool.setTopFilter(null); return null; }
     const { proposals, votes, ghosts } = topInputOf(tool.submissions(), tool.joints());
-    // the turn the map shows (87): mine, the one an admin browses, or in Vote mode the final turn, where every proposal is seen
-    const admin = !!app.state.me?.admin, voteMode = app.state.voteMode;
+    // the turn the map shows (87): mine, the one an admin browses, or in Vote mode the final turn, where every proposal is seen;
+    // without turns it is always the final one
+    const admin = !!app.state.me?.admin, voteMode = app.state.voteMode || !FEATURES.topMap;
     const phase = turnShown({ voteMode, admin, mapPhase: app.state.mapPhase, myPhase: app.state.myPhase, finalTurn: finalTurnOf(proposals, votes, ghosts) });
     const top = chooseTopMap(proposals, votes, ghosts, { ...switches, viewerId: opts.authorId, viewerOwnIds: tool.placementIds(), phase, overlaps });
     app.setTopMap(top);
@@ -1023,7 +1025,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   }
   /** Once per burst of changes (a poll that brings many, a vote and its answer), as soon as the call stack is clear. */
   function scheduleTopMap(): void {
-    if (topQueued || !FEATURES.topMap) return;
+    if (topQueued) return;
     topQueued = true;
     queueMicrotask(() => { topQueued = false; try { recomputeTopMap(); } catch (e) { app.report(e, "Choosing the top map"); } });
   }

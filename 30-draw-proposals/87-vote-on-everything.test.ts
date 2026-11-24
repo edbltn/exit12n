@@ -5,7 +5,7 @@ import { OverlapTable, chooseTopMap, finalTurnOf, topInputOf, type FeedSubmissio
 import { MemoryStore, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { DrawingTool, topShows, type LatLon } from "./40-keep-the-drawing-state";
-import { VOTES_ONLY, addressIn, filterShown, topOnlyRowHtml, turnShown, voteLineHtml, voteLineWords, voteModeIn, voteModeOf } from "./87-vote-on-everything";
+import { VOTES_ONLY, addressIn, filterShown, topOnlyRowHtml, turnShown, voteLineHtml, voteLineWords, voteModeIn, voteModeOf, topOnlyAtFirst } from "./87-vote-on-everything";
 import feed from "../45-choose-the-top-map/fixtures/production-2026-11-21.json";
 
 describe("the app's state: Vote mode", () => {
@@ -113,9 +113,14 @@ describe("the link", () => {
     expect(voteModeIn("?mode=edit")).toBe(false);
     expect(voteModeIn("?panel=top&phase=3")).toBe(false);
   });
-  it("opens only where the area has the top map (Riverside's page ignores it)", () => {
+  it("opens on every area: Riverside has the same menus as Exit 12N (Eric, 11/24)", () => {
     expect(voteModeOf("?mode=vote", { topMap: true })).toBe(true);
-    expect(voteModeOf("?mode=vote", { topMap: false })).toBe(false);
+    expect(voteModeOf("?mode=vote", { topMap: false })).toBe(true);
+    expect(voteModeOf("", { topMap: false })).toBe(false);
+  });
+  it("starts Top proposals only on where the area has turns, off where it has none (Riverside's map shows every proposal, as before)", () => {
+    expect(topOnlyAtFirst({ topMap: true })).toBe(true);
+    expect(topOnlyAtFirst({ topMap: false })).toBe(false);
   });
 });
 

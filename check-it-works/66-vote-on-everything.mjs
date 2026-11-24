@@ -10,8 +10,8 @@
 //   Top only    What shows' "Top proposals only" leaves exactly step 45's answer on the API's own feed, no two colliding
 //   Leave       the line's Leave puts the map, the address and Add back
 //   The link    the address with ?mode=vote opens in Vote mode, and a reload stays in it
-// `--touch`: 390 x 844 with a finger (dpr 1); else 1280 x 800 with a mouse. `--area`: a page without the top map
-// (Riverside) has no row, no switch, and ignores the address.
+// `--touch`: 390 x 844 with a finger (dpr 1); else 1280 x 800 with a mouse. `--area`: an area without turns
+// (Riverside): the same row, switch, line, refusal, Leave and link (Eric, 11/24), Top proposals only off at first.
 // Run it under the machine-wide lock, on a scratch stack:
 //   lockf -k -t 3600 /tmp/exit12n-headless.lock node check-it-works/66-vote-on-everything.mjs --url … --api … --seed …
 import { chromium } from "playwright";
@@ -105,14 +105,58 @@ try {
   const page = await open(tag);
 
   if (area) {
-    // a page without the top map: nothing of Vote mode is there, and the address is ignored
-    const there = await page.evaluate(() => ({ row: !!document.getElementById("menu-vote"), sw: !!document.getElementById("view-top-only"), line: !!document.getElementById("vote-mode-line"), mode: window.exit12n.state.voteMode, handle: !!window.exit12n.voteMode, drawn: window.exit12n.tools.phaseRows().length, all: window.exit12n.tools.submissions().length }));
-    say("No Vote mode here", !there.row && !there.sw && !there.line && !there.mode && !there.handle, `no row, no switch, no line; ${there.drawn} of ${there.all} proposals show as before`, JSON.stringify(there));
-    await shot(page, "area");
-    const linked = await open(`${tag} link`, "mode=vote");
-    const l = await linked.evaluate(() => ({ mode: window.exit12n.state.voteMode, add: Number(getComputedStyle(document.getElementById("tool-add") ?? document.body).opacity), row: !!document.getElementById("menu-vote") }));
-    say("The address is ignored", !l.mode && l.add === 1 && !l.row, "?mode=vote opens the page as ever", JSON.stringify(l));
-    await linked.close();
+    // an area without turns (Riverside), the same menus as Exit 12N (Eric, 11/24): the row, the switch (off at first: every
+    // proposal shows, as before), the line, no adding, Top proposals only, Leave and the link
+    const placed = await page.evaluate(async () => { const x = window.exit12n, [fx, fy] = x.rig.state().focus; let n = 0;
+      for (const [dx, dy] of [[0, 0], [30, 0], [0, 30]]) { try { await x.tools.placeDot(x.grid.local.toLatLon(fx + dx, fy + dy)); n++; } catch { /* off the area */ } } x.tools.setMode("select"); return n; });
+    await settle(page);
+    const total = (await feedNow()).length;
+    const b = await read(page);
+    say("Before", !b.voteMode && b.showAll === true && b.drawn.length === total && b.row === "false" && b.topOnly === "false" && b.line === null && b.addOpacity === 1,
+      `the row and the switch are there, Top proposals only off: all ${b.drawn.length} of ${total} show (${placed} placed by this check)`, JSON.stringify({ ...b, drawn: b.drawn.length, total }));
+    await step("Enter", async () => {
+      await press(page, "#layers-button");
+      await page.waitForSelector("#menu-vote", { state: "visible" });
+      await shot(page, "area-2-menu");
+      await press(page, "#menu-vote"); await settle(page);
+      const e = await read(page);
+      say("Enter", e.voteMode && /[?&]mode=vote(&|$)/.test(e.search) && e.row === "true" && !!e.line && e.line.startsWith("Vote mode") && e.drawn.length === total,
+        `"${e.line}", the address ${e.search}, all ${e.drawn.length} show`, JSON.stringify({ ...e, drawn: e.drawn.length }));
+      await sleep(1000); await shot(page, "area-3-vote-mode");
+    });
+    await step("No adding", async () => {
+      await press(page, "#tool-add"); await settle(page);
+      const pressed = await page.evaluate(() => ({ menu: window.exit12n.state.menu, said: (() => { const s = document.getElementById("status"); return s && !s.hidden ? s.textContent ?? "" : ""; })() }));
+      const straight = await page.evaluate(async () => { const x = window.exit12n, [fx, fy] = x.rig.state().focus; try { await x.tools.placeDot(x.grid.local.toLatLon(fx, fy)); return "placed"; } catch (e) { return String(e?.message ?? e); } });
+      const a = await read(page);
+      say("No adding", Math.abs(a.addOpacity - 0.45) < 0.01 && pressed.menu === null && /Vote mode takes votes only/.test(pressed.said) && /Vote mode takes votes only/.test(straight) && (await feedNow()).length === total,
+        `Add dimmed (${a.addOpacity}) and refused: "${pressed.said.trim().slice(0, 60)}"`, JSON.stringify({ add: a.addOpacity, pressed, straight }));
+    });
+    await step("Top only", async () => {
+      await press(page, "#eye-button");
+      await page.waitForSelector("#eye-plate:not([hidden]) #view-top-only");
+      await press(page, "#view-top-only"); await settle(page);
+      await shot(page, "area-6-what-shows-top-only");
+      await page.keyboard.press("Escape");
+      const t = await read(page);
+      say("Top only", t.topOnly === "true" && t.top !== null && t.drawn.length === t.top && t.drawn.length >= 1 && t.drawn.length <= total && t.line === `Vote mode: the top ${t.top} of ${total} proposals`,
+        `the judge's ${t.top} of ${total}: "${t.line}"`, JSON.stringify({ ...t, drawn: t.drawn.length }));
+      await press(page, "#eye-button"); await page.waitForSelector("#eye-plate:not([hidden]) #view-top-only"); await press(page, "#view-top-only"); await settle(page); await page.keyboard.press("Escape");
+    });
+    await step("Leave", async () => {
+      await press(page, "#vote-mode-leave"); await settle(page);
+      const l = await read(page);
+      say("Leave", !l.voteMode && !/mode=vote/.test(l.search) && l.line === null && l.addOpacity === 1 && l.showAll === true && l.topOnly === "false" && l.drawn.length === total,
+        `back as before: all ${l.drawn.length} show, Add whole, the address ${l.search || "(no parameters)"}`, JSON.stringify({ ...l, drawn: l.drawn.length }));
+      await shot(page, "area-9-left");
+    });
+    await step("The link", async () => {
+      const linked = await open(`${tag} link`, "mode=vote");
+      await settle(linked);
+      const a = await read(linked);
+      say("The link", a.voteMode && !!a.line && a.drawn.length === total, `?mode=vote opens in Vote mode: "${a.line}"`, JSON.stringify({ ...a, drawn: a.drawn.length }));
+      await linked.close();
+    });
   } else {
     const feed = await feedNow(), all = feed.filter(supported);
 
