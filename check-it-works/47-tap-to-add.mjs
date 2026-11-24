@@ -71,7 +71,9 @@ try {
     };
   });
   // a closer view, so a tap's metre is a few pixels
-  await page.evaluate(() => { const e = window.exit12n; e.rig.goTo({ ...e.rig.target, distance: 90 }, false); });
+  // the crowns off (a tap on a tree selects the tree, by design, and a phone's narrow view of the park is mostly crowns),
+  // and a phone a little further back so open ground is in view
+  await page.evaluate((ph) => { const e = window.exit12n; e.app.setLayer("trees", false); e.rig.goTo({ ...e.rig.target, distance: ph ? 140 : 90 }, false); }, phone);
   await settle();
 
   const tap = async (x, y) => { if (phone) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y); };
@@ -207,7 +209,8 @@ try {
     }
     return null;
   };
-  const hasPaths = await page.evaluate(() => !!document.querySelector("#tool-add") && !/Add something/.test(document.querySelector("#tool-add")?.title ?? ""));
+  // an area whose catalogue has no paths says so on its Add button (60's title: "an object to place", without "or a path")
+  const hasPaths = await page.evaluate(() => /path/i.test(document.querySelector("#tool-add")?.title ?? ""));
   if (hasPaths) {
     await step("Path in two taps", async () => {
       await clear();
