@@ -75,7 +75,7 @@ try {
     say(read.row2.slice(0, 4).every((c, i) => near(c.x, read.row1[i].x)) && near(add.x, read.row1[4].x), `${k}: row 2 stands under row 1 from the left; Add starts in the fifth column`);
     say(near(add.r, read.row1[5].r, 1) && near(read.row1[5].r, Math.max(...all.map((c) => c.r)), 1), `${k}: Add ends flush with the person: both rows end at the same right edge (within 1 px)`, `${add.r.toFixed(2)} vs ${read.row1[5].r.toFixed(2)}`);
     const span = read.row2[0].b - read.row1[0].y;
-    say(read.logo.h <= span + 0.5 && read.logo.y >= read.row1[0].y - 0.5 && read.logo.b <= read.row2[0].b + 0.5 && near(read.logo.w / read.logo.h, 72 / 40, 0.02) && read.logoViewBox === "0 0 72 40",
+    say(read.logo.h <= span + 0.5 && read.logo.y >= read.row1[0].y - 0.5 && read.logo.b <= read.row2[0].b + 0.5 && near(read.logo.w / read.logo.h, 460 / 232, 0.02) && read.logoViewBox === "0 0 72 40",
       `${k}: City Edit stands across both rows at its aspect ratio`, `${read.logo.w.toFixed(1)} x ${read.logo.h.toFixed(1)} of ${span.toFixed(1)} tall; vars ${read.vars.w} x ${read.vars.h}`);
     say(near(read.logo.w, parseFloat(read.vars.w), 1) && near(read.logo.h, parseFloat(read.vars.h), 1), `${k}: the logo is the sizing function's box`);
     say(squares.every((c) => c.icon && c.icon.w > 4 && c.icon.h > 4 && c.text === ""), `${k}: every square shows an icon, none worded (Undo and Redo too: icons of the bar's own set, not letters)`, squares.filter((c) => !(c.icon && c.icon.w > 4 && c.icon.h > 4 && c.text === "")).map((c) => `${c.id}:${c.text}:${c.icon ? c.icon.w : "no icon"}`).join(","));

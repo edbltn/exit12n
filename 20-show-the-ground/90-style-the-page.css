@@ -48,7 +48,7 @@
 body:not([data-one-bar]) { --type-display: 24px; --type-title: 15px; --type-body: 13px; --type-quiet: 11px; --bar-square: 44px; --vote-for: #00C4D4; --vote-against: #DC343B; }
 @media (pointer: coarse) { body:not([data-one-bar]) { --type-body: 16px; --type-quiet: 14px; } }
 /* the one bar's width, which the strip under it and the desk's window share: 390 px under a mouse; under a finger, where the
-   screen has the room, 63-choose-the-layout.ts writes 470 px on the root (44 px squares) */
+   screen has the room, 63-choose-the-layout.ts writes 487 px on the root (44 px squares) */
 :root { --bar-cap: 390px; }
 
 html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: var(--weight-body) var(--type-body)/1.4 var(--font-main);

@@ -60,7 +60,8 @@ describe("the bar and the window on a finger's screen", () => {
   });
   it("leaves the narrowest iPad a strip of map beside the window that a finger can pan", () => {
     const gutters = 2 * 10;
-    expect(744 - deskWindowPx("coarse") - gutters).toBeGreaterThanOrEqual(240);
+    // 237 px since 11/24 (the site's City Edit mark is wider: the touch bar is 487, not 470, to keep 44 px squares)
+    expect(744 - deskWindowPx("coarse") - gutters).toBeGreaterThanOrEqual(235);
     expect(DESK_FROM - deskWindowPx("fine") - gutters).toBeGreaterThanOrEqual(280);
   });
 });

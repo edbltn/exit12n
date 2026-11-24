@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { addShowsItsWord, BAR_CAP, barSizesAt, CITY_EDIT, LOGO_GLYPHS, LOGO_ASPECT, ON_SCREEN, ROW_ONE, ROW_TWO, type MenuRow } from "./71-keep-one-bar";
+import { addShowsItsWord, BAR_CAP, barSizesAt, CITY_EDIT, LOGO_ASPECT, ON_SCREEN, ROW_ONE, ROW_TWO, SITE_LOGO_SHA256, type MenuRow } from "./71-keep-one-bar";
+import { createHash } from "node:crypto";
 import { MENU_SECTIONS } from "./68-order-the-menu";
 
 describe("what stands in the bar's two rows (Eric, 2026-11-21: a second row; the person rightmost of the first)", () => {
@@ -25,11 +27,12 @@ describe("the two-row bar (Eric, 2026-11-21: enlarge City Edit, shrink the butto
   it("states the square, the gap and the logo's box at every required width", () => {
     const at = (w: number) => { const s = barSizesAt(w); return { ...s, logoWidth: Math.round(s.logoWidth * 10) / 10, logoHeight: Math.round(s.logoHeight * 10) / 10 }; };
     // six columns of squares beside the mark; the inside is min(390, width - 2 margins) - 16
-    expect(at(320)).toEqual({ square: 32, gap: 4, logoWidth: 80, logoHeight: 44.4 });
-    expect(at(360)).toEqual({ square: 32, gap: 4, logoWidth: 120, logoHeight: 66.7 });
-    expect(at(390)).toEqual({ square: 34, gap: 4, logoWidth: 129.6, logoHeight: 72 });
-    expect(at(768)).toEqual({ square: 35, gap: 4, logoWidth: 133.2, logoHeight: 74 });
-    expect(at(1280)).toEqual({ square: 35, gap: 4, logoWidth: 133.2, logoHeight: 74 });
+    // (the site's mark since 11/24, 460 by 232: a little wider than the 72 by 40 drawn before, so a square is a px or two less)
+    expect(at(320)).toEqual({ square: 32, gap: 4, logoWidth: 80, logoHeight: 40.3 });
+    expect(at(360)).toEqual({ square: 32, gap: 4, logoWidth: 120, logoHeight: 60.5 });
+    expect(at(390)).toEqual({ square: 32, gap: 4, logoWidth: 134.8, logoHeight: 68 });
+    expect(at(768)).toEqual({ square: 34, gap: 4, logoWidth: 142.8, logoHeight: 72 });
+    expect(at(1280)).toEqual({ square: 34, gap: 4, logoWidth: 142.8, logoHeight: 72 });
   });
   it("never has a square under 32 px, never spends more than the bar holds, keeps the logo at its aspect ratio inside both rows' height", () => {
     for (let w = 280; w <= 1600; w += 1) {
@@ -43,7 +46,7 @@ describe("the two-row bar (Eric, 2026-11-21: enlarge City Edit, shrink the butto
     }
   });
   it("grows the squares past 32 px only while the logo still spans both rows at its own aspect ratio", () => {
-    // a bar cap wide enough for 40 px squares: 1.8 * (2 * 40 + 4) + 6 * 40 + 6 * 4 = 415.2 inside
+    // a bar cap wide enough for squares past 32: 460/232 * (2 * 39 + 4) + 6 * 39 + 6 * 4 = 420.6 inside
     const { square, logoWidth, logoHeight } = barSizesAt(1280, 440);
     expect(square).toBeGreaterThan(32);
     expect(logoHeight).toBeCloseTo(2 * square + 4, 6);
@@ -92,43 +95,43 @@ describe("Add's + and word are centred together (Eric, 11/21; it was the + alone
   });
 });
 
-describe("the CITY EDIT logo's letters sit in the middle of their boxes (Eric, 2026-11-22: stuck to the top on his iPad)", () => {
-  // the letters were text with dominant-baseline="central", which WebKit (every iPad browser) ignores: the baseline sat at the
-  // box's middle and the letter hung above it. They are drawn shapes now: no font, no baseline.
-  const boxes = [...CITY_EDIT.matchAll(/<rect x="(\d+)" y="(\d+)" width="16" height="16"\/>/g)].map((m) => ({ x: +m[1]!, y: +m[2]! }));
-  /** The bounding box of a path made of M, L, H, V, Q and Z with absolute numbers (a curve's ends: its bulge stays inside them). */
+describe("the CITY EDIT logo is sphericalharmonics.org's own, its letters in the middle of their tiles (Eric, 2026-11-24)", () => {
+  // Eric, 11/24: "use the correct CITY EDIT logo, the one shown on sphericalharmonics.org. Take the exact asset from the main site
+  // rather than redrawing it, and keep its letters centred in their boxes" (11/22: stuck to the top on his iPad, when they were text)
+  const file = readFileSync(fileURLToPath(new URL("./city-edit-2line.svg", import.meta.url)), "utf8");
+  it("is the site's file, byte for byte (actogon/sphericalharmonics assets/logos/city-edit-2line.svg)", () => {
+    expect(createHash("sha256").update(file).digest("hex")).toBe(SITE_LOGO_SHA256);
+    expect(CITY_EDIT).toBe(file);
+    expect(CITY_EDIT).not.toMatch(/<text|dominant-baseline|font-family|<image/); // shapes: no font, no baseline, no picture
+  });
+  it("keeps the mark's own shape: the bar's box is its 460 by 232", () => {
+    expect(CITY_EDIT).toContain('viewBox="-9 -9 460 232"');
+    expect(LOGO_ASPECT).toBe(460 / 232);
+  });
+  /** A path's box from its points (M, L, H, V, Q ends and Z, absolute): a glyph's outline has a point at each extreme. */
   const bounds = (d: string) => {
     const xs: number[] = [], ys: number[] = [];
     let x = 0, y = 0;
     for (const [, cmd, args] of d.matchAll(/([MLHVQZ])([^MLHVQZ]*)/g)) {
       const n = (args ?? "").trim().split(/[\s,]+/).filter(Boolean).map(Number);
-      if (cmd === "H") x = n[0]!; else if (cmd === "V") y = n[0]!;
-      else if (cmd === "Q") { x = n[2]!; y = n[3]!; } else if (cmd !== "Z") { x = n[0]!; y = n[1]!; }
-      if (cmd !== "Z") { xs.push(x); ys.push(y); }
+      // H and V move one way; Q's ends are every second pair; M and L are pairs; Z adds nothing
+      const pts: [number, number][] = cmd === "H" ? n.map((v) => [v, y]) : cmd === "V" ? n.map((v) => [x, v])
+        : cmd === "Q" ? Array.from({ length: n.length / 4 }, (_, i) => [n[4 * i + 2]!, n[4 * i + 3]!])
+        : cmd === "Z" ? [] : Array.from({ length: n.length / 2 }, (_, i) => [n[2 * i]!, n[2 * i + 1]!]);
+      for (const [px, py] of pts) { x = px; y = py; xs.push(x); ys.push(y); }
     }
     return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
   };
-  it("draws the eight letters, each a shape with no font and no baseline", () => {
-    expect(Object.keys(LOGO_GLYPHS).sort()).toEqual(["C", "D", "E", "I", "T", "Y"]);
-    expect(CITY_EDIT).not.toMatch(/<text|dominant-baseline|font-family|text-anchor/);
-    expect(boxes).toHaveLength(8);
-    expect(CITY_EDIT.match(/data-letter="/g)).toHaveLength(8);
-  });
-  it("centres every glyph in its 16-unit box, across and down", () => {
-    for (const [letter, d] of Object.entries(LOGO_GLYPHS)) {
-      const b = bounds(d);
-      expect({ letter, across: (b.x0 + b.x1) / 2, down: (b.y0 + b.y1) / 2 }).toEqual({ letter, across: 8, down: 8 });
-      expect(b.y1 - b.y0).toBeGreaterThan(6);   // a letter, not a speck
-      expect(b.y1 - b.y0).toBeLessThanOrEqual(10);
+  it("has eight tiles, C I T Y over E D I T, each letter's middle within a hundredth of the tile of the tile's middle", () => {
+    const tiles = [...CITY_EDIT.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].map((m) => ({ cx: +m[1]! + +m[3]! / 2, cy: +m[2]! + +m[4]! / 2, w: +m[3]! }));
+    const letters = [...CITY_EDIT.matchAll(/<path d="([^"]+)"/g)].map((m) => bounds(m[1]!));
+    expect(tiles).toHaveLength(8);
+    expect(letters).toHaveLength(8);
+    for (const [i, t] of tiles.entries()) {
+      const b = letters[i]!;
+      expect(Math.abs((b.x0 + b.x1) / 2 - t.cx), `letter ${i} across`).toBeLessThan(t.w / 100);
+      expect(Math.abs((b.y0 + b.y1) / 2 - t.cy), `letter ${i} down`).toBeLessThan(t.w / 100);
+      expect(b.y1 - b.y0, `letter ${i} height`).toBeGreaterThan(t.w * 0.4);
     }
-  });
-  it("puts each letter in its own box: C I T Y over E D I T, the box's middle the glyph's middle", () => {
-    const placed = [...CITY_EDIT.matchAll(/<path data-letter="(\w)" transform="translate\(([\d.]+) ([\d.]+)\)"/g)].map((m) => ({ letter: m[1], x: +m[2]!, y: +m[3]! }));
-    expect(placed.map((p) => p.letter).join("")).toBe("CITYEDIT");
-    for (const [i, p] of placed.entries()) expect({ x: p.x, y: p.y }).toEqual({ x: boxes.find((b) => b.y === (i < 4 ? 1 : 23) && b.x === 1 + 18 * (i % 4))!.x, y: i < 4 ? 1 : 23 });
-  });
-  it("leaves the boxes and the mark's shape as they were, so nothing around it moves", () => {
-    expect(CITY_EDIT).toContain('viewBox="0 0 72 40"');
-    expect(boxes.map((b) => `${b.x},${b.y}`).sort()).toEqual(["1,1", "1,23", "19,1", "19,23", "37,1", "37,23", "55,1", "55,23"]);
   });
 });

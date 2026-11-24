@@ -828,3 +828,11 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
   of twelve kinds or fewer is one level: Riverside's. A desk shows two columns (one for Riverside), a phone the first level,
   every person shut. The search is unchanged except that a kind's trail is its person. The tree can put the people an answer
   chose first, for the coming "what brings you here" question (not built yet). Check 63; checks 62, 27 and 47 read the new menu.
+
+## 2026-11-24: the CITY EDIT mark from sphericalharmonics.org (not shipped yet: branch cityedit-logo-2026-11-24)
+
+- The bar's mark is the site's own file (Eric, 11/24: "use the correct CITY EDIT logo, the one shown on sphericalharmonics.org.
+  Take the exact asset from the main site rather than redrawing it, and keep its letters centred in their boxes"):
+  `20-show-the-ground/city-edit-2line.svg`, a byte-for-byte copy, inlined so it takes the bar's ink, on both apps. Its letters
+  are outlines centred in their tiles (within half a pixel on screen). It is a little wider than the mark drawn before, so the
+  bar's squares are 34 px on a desk (35 before) and 32 at 390, and the touch bar is 487 px wide to keep 44 px squares. Check 64.
