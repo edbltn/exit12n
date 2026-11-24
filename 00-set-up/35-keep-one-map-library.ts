@@ -26,6 +26,7 @@ export const MAY_READ_THE_AREA = new Set([
   "15-scan-the-structures/05-lay-the-scan-grid.py", // the scan box
   "20-show-the-ground/70-lay-out-the-chrome.ts", // the panel+phases round's feature switches: the panel, or the windows
   "20-show-the-ground/80-ask-your-name.ts", // the panel+phases round's feature switches: the sign-in row
+  "20-show-the-ground/19-exaggerate-the-heights.ts", // the area's vertical exaggeration and whether it has contour lines (one number, one switch)
 ]);
 
 const SOURCE = /\.(ts|py|css|glsl|mjs|sh)$/;
@@ -91,6 +92,7 @@ export const INTERFACE_MAY_READ_THE_AREA = new Set([
   "40-vote-on-proposals/12-group-the-types.ts", // and the families they group under
   "20-show-the-ground/70-lay-out-the-chrome.ts", // the panel+phases round's feature switches: the panel, or the windows
   "20-show-the-ground/80-ask-your-name.ts", // the panel+phases round's feature switches: the sign-in row
+  "20-show-the-ground/19-exaggerate-the-heights.ts", // the area's vertical exaggeration and whether it has contour lines (one number, one switch)
   "30-draw-proposals/00-draw-proposals.ts", // the panel+phases round's feature switches, and the area's top-map switches
 ]);
 

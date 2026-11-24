@@ -33,6 +33,8 @@ import { AREA, FEATURES, topMapSwitchesOf } from "@show-the-ground/12-know-the-a
 import { OverlapTable, chooseTopMap, topInputOf, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, isChange, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { EXAGGERATION } from "@show-the-ground/19-exaggerate-the-heights";
+import { storeTrueHeights } from "./05-store-true-heights";
 import { untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
@@ -219,8 +221,10 @@ const NOT_SAVED_YET = "Not saved yet: the votes API did not answer. It stays on 
 
 export async function drawProposals(app: App, ground: Ground, opts: DrawOptions): Promise<DrawTools> {
   const { grid, grids, region } = ground;
-  /** The store behind the drawings now (swapped by setStore when the API answers late). */
-  let store = opts.store;
+  /** The store behind the drawings now (swapped by setStore when the API answers late), its heights the ground's as
+   *  drawn (05: the store keeps the measured ones). */
+  const lift = EXAGGERATION.k === 1 ? null : (x: number, y: number) => EXAGGERATION.liftOnShown(grids.heightAtLocal(x, y));
+  let store = storeTrueHeights(opts.store, lift);
   // Drawing reaches the whole neighbourhood: route on the 1 m inner grid or the 2 m one around it.
   const router = new SurfaceRouter(grids.list.slice(0, 2), await loadSurfaceMap(region));
   const act = (p: Promise<unknown>, what: string) => { p.catch((e: unknown) => app.report(e, what)); };
@@ -1078,7 +1082,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   return {
     get storeKind() { return app.state.storeKind; },
     async setStore(next) {
-      store = next.store;
+      store = storeTrueHeights(next.store, lift);
+      next = { ...next, store };
       void store.me().then((m) => { me = m; app.setMe(m); }, () => { /* an API without /me */ });
       await tool.setStore(next);
       tool.absorb(await store.list());

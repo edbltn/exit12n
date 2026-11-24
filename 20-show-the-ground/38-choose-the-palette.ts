@@ -39,6 +39,10 @@ export const palette = {
     /** The markings: off-white lines, a muted double yellow, and the faint wear band along each lane. */
     laneWhite: "#ebe7dd", laneYellow: "#d6b456", wear: "#4a4744", wearAlpha: 0.05,
   },
+  /** The contour lines (workshop proposal 42; Eric, 2026-11-23: "add contour lines"): a thin line every `minorM` of true
+   *  height and a stronger one every `majorM`, in a warm dark grey-brown laid over the ground at these opacities, each
+   *  fading out where its lines would crowd closer than a few pixels. Under the drawings and the objects. */
+  contours: { colour: "#3b342a", minorM: 2, majorM: 10, minorAlpha: 0.3, majorAlpha: 0.55, minorPx: 1.2, majorPx: 2 },
   /** The railways (Amtrak's West Side Line): a gravel-grey ballast bed, dark steel rails and weathered ties where the
    *  track is open or on its viaduct; where it runs in the tunnel, a dark grey dashed course at 40 %, so its line
    *  reads without pretending to be on the surface. */

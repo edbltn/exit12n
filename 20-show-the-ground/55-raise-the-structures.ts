@@ -17,6 +17,7 @@ import {
   GROUND_DATA_URL, SCAN_DATA_URL, buildingsIndexSchema, buildingsWebSchema, decksFileSchema, fetchBinary, fetchOptionalJson, groundViewUrl, piersFileSchema,
   scanSummarySchema, siteSchema, treesFileSchema, treesTableSchema, type Deck, type Landmark, type Pier, type ShoreLine, type Site, type SiteFeature, type TreeRow, type XY,
 } from "./15-read-the-data-files";
+import { EXAGGERATION } from "./19-exaggerate-the-heights";
 import type { GroundGrids } from "./20-load-the-ground";
 import type { Overlay } from "./45-paint-the-overlay";
 import { TREE_LOD, type PlacedTree, canopyOf, isConifer, modelledTrees, treeMeshes, treeVariant, treesFromTable, type TreeChunks, type TreeLevels } from "./56-raise-the-trees";
@@ -74,7 +75,7 @@ function loadTreeVariants(): Promise<TreeLevels> {
 /** Start loading the tree models now (once), so they come with the ground's data instead of after it. */
 export function startTheTreeModels(): void { loadTreeVariants().catch(() => {}); }
 
-interface ScanData { box: { south: number; north: number; west: number; east: number } | null; trees: TreeRow[]; lod2: Lod2 | null; decks: Deck[]; piers: Pier[]; lines: ShoreLine[] }
+export interface ScanData { box: { south: number; north: number; west: number; east: number } | null; trees: TreeRow[]; lod2: Lod2 | null; decks: Deck[]; piers: Pier[]; lines: ShoreLine[] }
 
 /** The crowns: the binary table when step 15 wrote it, else the readable trees.json. */
 async function loadTrees(): Promise<TreeRow[]> {
@@ -102,6 +103,30 @@ async function loadScan(): Promise<ScanData> {
   ]);
   return { box: summary?.box ?? null, trees, lod2, decks: decks?.decks ?? [], piers: piers?.piers ?? [], lines: piers?.lines ?? [] };
 }
+
+/** What the scan measured in absolute heights, moved up by what the exaggeration (19) moved its ground: `lift` is that
+ *  at a local point. A tree's foot and a deck's or a pier's every vertex by their own ground's; a building as a whole by
+ *  the least under its vertices, so no corner floats over a stretched slope (the uphill side goes a little further into
+ *  the ground) and it keeps its true height. In place. */
+export function liftTheScan(scan: ScanData, lift: (x: number, y: number) => number): void {
+  for (const t of scan.trees) if (t[2] !== null) t[2] += lift(t[0], t[1]);
+  if (scan.lod2) {
+    const { xyz } = scan.lod2;
+    for (const s of scan.lod2.spans) {
+      let least = Infinity;
+      for (let i = s.offset; i < s.offset + s.count; i++) least = Math.min(least, lift(xyz[3 * i]!, xyz[3 * i + 1]!));
+      if (!Number.isFinite(least)) continue;
+      for (let i = s.offset; i < s.offset + s.count; i++) xyz[3 * i + 2]! += least;
+    }
+  }
+  for (const d of scan.decks) d.z = d.z.map((z, i) => { const p = d.ring[Math.min(i, d.ring.length - 1)]; return p ? z + lift(p[0], p[1]) : z; });
+  for (const p of scan.piers) { const [x, y] = mid(p.ring); p.z += lift(x, y); }
+}
+const mid = (pts: readonly (readonly number[])[]): [number, number] => {
+  let x = 0, y = 0;
+  for (const p of pts) { x += p[0]!; y += p[1]!; }
+  return [x / Math.max(1, pts.length), y / Math.max(1, pts.length)];
+};
 
 /** The middle of an LOD2 building's vertices (local x, y), the test of whether it stands on the board. */
 function spanMiddle(xyz: Float32Array, s: { offset: number; count: number }): [number, number] {
@@ -208,6 +233,7 @@ export async function raiseStructures(app: App, grids: GroundGrids, overlay: Ove
       fetchOptionalJson(groundViewUrl("site.json"), siteSchema).then((s) => s ?? emptySite(grids.inner.meta.origin)),
       loadScan(),
     ]);
+    if (EXAGGERATION.k !== 1) liftTheScan(scan, (x, y) => EXAGGERATION.liftOnShown(h(x, y)));
     const local = new LocalMetres(site.origin);
     const digitised: SiteFeature[] = await digitisedFeatures(local);
     for (const g of Object.values(layers)) disposeAll(g);
