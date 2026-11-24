@@ -60,9 +60,9 @@ interface PanelTools {
   takeInstead?(mineId: string, targetId: string): Promise<void>;
   downvoteNearby?(targetId: string): Promise<void>;
   dismissSuggestion?(): void;
-  /** Keep mine on a placement's offer: the next proposal near it is offered in its place (nearest first), or the offer ends. */
-  nextSuggestion?(): void;
-  outlineSuggested?(ids: readonly string[]): void;
+  /** The offer on screen goes when it no longer holds (the other proposal is gone or already voted for). */
+  checkSuggestion?(): void;
+  outlineSuggested?(ties: readonly { id: string; tie: number }[]): void;
   linkVote?(mineId: string, targetId: string): Promise<void>;
   topMap?(): TopMapLike | null;
   me?(): Me | null;
@@ -589,11 +589,11 @@ function wireThePanel(w: PanelWiring): Visits {
         suggest();
       },
       failed: (e) => report(e, "Voting on a nearby proposal"),
-      outline: (ids) => tools.outlineSuggested?.(ids),
+      outline: (ties) => tools.outlineSuggested?.(ties.flatMap((t) => t.ids.map((id) => ({ id, tie: t.tie })))),
     });
-    /** Keep mine: the nearby proposal's offer goes, and I am not asked to vote for that same proposal straight after; the next
-     *  proposal near mine (nearest first) is offered in its place, one at a time, until none is left. */
-    const keepMine = () => { const near = app.state.suggestion; if (!near) return; dismissed.add(`vote:${near.targetId}`); if (tools.nextSuggestion) tools.nextSuggestion(); else tools.dismissSuggestion?.(); };
+    /** Keep mine: the nearby proposal's offer goes, and I am not asked to vote for that same proposal straight after. No other
+     *  proposal near mine is offered in its place (Eric, 11/23: no backlog to X out). */
+    const keepMine = () => { const near = app.state.suggestion; if (!near) return; dismissed.add(`vote:${near.targetId}`); tools.dismissSuggestion?.(); };
     const at = new Vector3();
     /** Where a point of the ground is on the screen, or null behind the camera. */
     const screenAt = (x: number, y: number) => {
@@ -604,6 +604,7 @@ function wireThePanel(w: PanelWiring): Visits {
     };
     const middle = (s: Submission) => { let x = 0, y = 0; for (const c of s.coords) { x += c[0]; y += c[1]; } const n = Math.max(1, s.coords.length); return screenAt(x / n, y / n); };
     function suggest(): void {
+      tools.checkSuggestion?.();   // an offer about a proposal that is gone, or one I have voted for since, goes before the strip is chosen
       const view = panel.current();   // (the strip is under the bar on every view, with the window open or closed)
       const me = myId(), who = tools.me?.() ?? null, mine = new Set(who?.placementIds ?? []);
       const map = tools.topMap?.() ?? null, joints = tools.joints?.() ?? [];

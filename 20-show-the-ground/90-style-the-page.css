@@ -1141,6 +1141,7 @@ body[data-one-bar] #notice-strip .status .textbtn { margin-left: 0; }
 body[data-one-bar] #notice-strip > #suggest-slot { position: static; display: block; flex: none; max-width: none; margin: 0; padding: 0; box-sizing: border-box; background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-blur); backdrop-filter: var(--plate-blur); border: 1px solid var(--plate-line); border-radius: 0; }
 body[data-one-bar] #notice-strip > #suggest-slot[hidden], body[data-one-bar] #notice-strip > #suggest-slot:empty { display: none; }
 body[data-one-bar] .strip-suggest { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; padding: var(--space-1) var(--pane-inset) var(--pane-inset); font-size: var(--type-body); line-height: 1.4; }   /* the window's own inner edge: its label under the logo's left edge, its X under the person */
+body[data-one-bar] .strip-suggest { border-left: 3px solid var(--tie, var(--accent)); }   /* the colour of its ring on the map (66's TIE_COLOURS): what it is about */
 body[data-one-bar] .strip-suggest + .strip-suggest { margin-top: var(--space-2); }   /* a placement's offer is two boxes, one under the other */
 /* the two boxes of a placement's offer are tight, so both stand above the phone's sheet: the X sits on the title's row, no label */
 body[data-one-bar] .strip-suggest.pair { position: relative; }

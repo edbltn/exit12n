@@ -34,7 +34,7 @@ export function chooseSuggestions(input: SuggestionInput): Suggestion[] {
   const n = input.nearby;
   if (n) {
     push({ id: `link:${n.mineId}:${n.targetId}`, kind: "link-my-vote", name: n.targetName, title: "Link your vote to the nearby proposal", body: `${suggestionWords(n)} ${linkedVoteWords()}`, actionLabel: "Link my vote", proposalIds: [n.mineId, n.targetId], run: () => input.link(n.mineId, n.targetId) });
-    push({ id: `downvote:${n.mineId}:${n.targetId}`, kind: "downvote-nearby", name: n.targetName, title: "Downvote the nearby proposal", body: `${suggestionWords(n)} Your − goes on that proposal and it opens; yours stays as it is.`, actionLabel: "Downvote it", proposalIds: [n.mineId, n.targetId], run: () => input.downvote(n.targetId) });
+    push({ id: `downvote:${n.mineId}:${n.targetId}`, kind: "downvote-nearby", name: n.targetName, title: "Downvote the nearby proposal", body: `${suggestionWords(n)} Your − goes on that proposal and it opens; yours stays as it is.`, actionLabel: "Downvote it", proposalIds: [n.targetId], run: () => input.downvote(n.targetId) });
   }
   // Eligible: in view, not voted on by me, not closed. Drawn uniformly, whatever the votes, order, age or id (sorted by id only
   // so that one random value always means the same proposal); the held pick stays while it is eligible.

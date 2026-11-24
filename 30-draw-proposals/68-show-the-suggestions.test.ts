@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Suggestion } from "./66-word-a-suggestion";
+import { TIE_COLOURS, type Suggestion } from "./66-word-a-suggestion";
 import { paneHeadHtml, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { chooseSuggestions } from "./67-choose-the-suggestions";
 import { actionOf, areaName, dismissedThisSession, inputFrom, listKey, mountSuggestions, seenAt, suggestionsHtml, type MapFacts } from "./68-show-the-suggestions";
@@ -88,7 +88,7 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
   });
   it("votes: its words, then the proposal view's vote (− count +, − on the left); the X is the panel header's, in the header", () => {
     const html = suggestionsHtml([s({ votes: 3 })]);
-    expect(html).toMatch(/^<div class="strip-suggest" id="suggestions">/);
+    expect(html).toMatch(/^<div class="strip-suggest" id="suggestions"[^>]*>/);
     expect(html).toMatch(/<span class="pane-lead strip-words" id="suggest-words">Vote on Tree<\/span>/);
     expect(html).toMatch(/<div class="pane-vote" id="suggest-vote" role="group" aria-label="Vote on Tree">/);
     expect(html).toMatch(/<button type="button" class="btn down" id="suggest-minus" data-suggest="0" data-dir="down" title="Vote − on Tree" aria-label="Vote − on Tree">/);
@@ -265,8 +265,8 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
     const slot = { innerHTML: "", hidden: true, addEventListener() {}, contains: () => true };
     vi.stubGlobal("document", { activeElement: null, getElementById: () => null });
     for (const name of ["HTMLElement", "HTMLInputElement", "HTMLTextAreaElement"]) vi.stubGlobal(name, class {});
-    const outlined: (readonly string[])[] = [];
-    const mounted = mountSuggestions(slot as unknown as HTMLElement, { dismiss() {}, failed() {}, outline: (ids) => outlined.push(ids) });
+    const outlined: (readonly { ids: readonly string[]; tie: number }[])[] = [];
+    const mounted = mountSuggestions(slot as unknown as HTMLElement, { dismiss() {}, failed() {}, outline: (ties) => outlined.push(ties) });
     /** What is on screen: how many suggestion elements, which words. */
     const shown = () => ({ boxes: (slot.innerHTML.match(/class="strip-suggest/g) ?? []).length, labels: (slot.innerHTML.match(/id="suggest-label/g) ?? []).length, words: /id="suggest-words"[^>]*>([^<]*)</.exec(slot.innerHTML)?.[1] ?? null, hidden: slot.hidden });
     return { mounted, shown, outlined };
@@ -275,7 +275,7 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
   const sug = (over: Partial<Suggestion>): Suggestion => ({ id: "vote:t", kind: "vote-in-view", name: "Tree", title: "Vote on Tree", body: "A proposal in view.", actionLabel: "Add my vote", proposalIds: ["t"], run() {}, against() {}, ...over });
   const vote = sug({}), vote2 = sug({ id: "vote:u", name: "Bench", title: "Vote on Bench", proposalIds: ["u"] });
   const move = sug({ id: "area:a", kind: "go-elsewhere", name: "an area", title: "Move to an area 240 m away", actionLabel: "Go there", against: undefined, proposalIds: ["a", "b"] });
-  const instead = sug({ id: "downvote:m:b", kind: "downvote-nearby", title: "Downvote the nearby proposal", actionLabel: "Downvote it", against: undefined, proposalIds: ["m", "b"] });
+  const instead = sug({ id: "downvote:m:b", kind: "downvote-nearby", title: "Downvote the nearby proposal", actionLabel: "Downvote it", against: undefined, proposalIds: ["b"] });
   const link = sug({ id: "link:m:b", kind: "link-my-vote", title: "Link your vote to the nearby proposal", actionLabel: "Link my vote", against: undefined, proposalIds: ["m", "b"] });
   const all = [vote, vote2, move, instead, link];
 
@@ -306,14 +306,23 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
     }
     expect(outlined.length).toBeGreaterThan(0);
   });
-  it("outlines on the map only what the one shown is about", () => {
+  it("outlines on the map only what the one shown is about, each box with its own tie", () => {
     const { mounted, outlined } = strip();
     mounted.show([link, instead]);
-    expect(outlined.at(-1)).toEqual(["m", "b"]);
-    mounted.show([vote, move]);
-    expect(outlined.at(-1)).toEqual(["t"]);
+    expect(outlined.at(-1)).toEqual([{ ids: ["m", "b"], tie: 0 }, { ids: ["b"], tie: 1 }]);
+    mounted.show([vote, vote2]);
+    expect(outlined.at(-1)).toEqual([{ ids: ["t"], tie: 0 }]);
+    mounted.show([move]);
+    expect(outlined.at(-1)).toEqual([{ ids: ["a", "b"], tie: 0 }]);   // the area to move to wears the tie too
     mounted.show([]);
     expect(outlined.at(-1)).toEqual([]);
+  });
+  it("marks each box of the strip with its tie colour, the one its ring on the map has; two boxes, two colours", () => {
+    const one = suggestionsHtml([vote]), two = suggestionsHtml([link, instead]);
+    expect(one).toContain(`--tie:${TIE_COLOURS[0]}`);
+    expect(two).toContain(`--tie:${TIE_COLOURS[0]}`);
+    expect(two).toContain(`--tie:${TIE_COLOURS[1]}`);
+    expect(TIE_COLOURS[0]).not.toBe(TIE_COLOURS[1]);
   });
   it("is one at a time, but the offer's two boxes, all the way from the map: a vote in view, then a placement's offers nearest first, then the vote again", () => {
     const proposals = [{ id: "t", name: "Tree", votes: 3, voted: false, at: { x: 800, y: 300 } }];

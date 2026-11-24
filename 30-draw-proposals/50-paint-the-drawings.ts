@@ -47,6 +47,7 @@ import { changeOf, isChange, lengthOf, type ExistingFootprint, type Submission }
 import type { Leg } from "./30-request-a-route";
 import { selectionBox, type DrawingTool, type ReshapeKind } from "./40-keep-the-drawing-state";
 import { HERE_TODAY, type Thing } from "./65-pick-what-is-there";
+import { TIE_COLOURS } from "./66-word-a-suggestion";
 import { selectionTip } from "./60-show-the-drawing-chrome";
 
 export type HandleKind = "corner" | "edge" | "rotate" | "start" | "end" | "bend";
@@ -71,8 +72,15 @@ interface Stroke { pts: [number, number][]; closed: boolean; color: string; widt
 
 /** Screen pixels of slack around a dirty box (a stroke's half width, the antialiasing). */
 const DIRTY_PAD_PX = 8;
-/** The suggestion's dotted outline: the page's one accent colour (90-style-the-page.css `--accent`), dots this long (m). */
-export const SUGGEST_COLOUR = "#E0A23A", SUGGEST_DOT_M = 0.35;
+/** The suggestion's dotted outline: dots this long (m); its colour is the tie colour of the box that is about it (66's TIE_COLOURS,
+ *  the first the page's one accent colour `--accent`), and a second box's ring stands this far outside the first's (m). */
+export const SUGGEST_DOT_M = 0.35, TIE_OUTSET_M = 0.35;
+/** A ring pushed outward from its middle by `m` metres, so two rings round one object are both seen. */
+export function outsetRing(pts: readonly [number, number][], m: number): [number, number][] {
+  if (!m || !pts.length) return pts.map(([x, y]) => [x, y]);
+  const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  return pts.map(([x, y]) => { const d = Math.hypot(x - cx, y - cy) || 1; return [cx + ((x - cx) * (d + m)) / d, cy + ((y - cy) * (d + m)) / d]; });
+}
 /** The selection box's ink, its lines and its handles' rims: white in every mode (Eric, 2026-11-21: an orange mark on the
  *  white box in Select several was inconsistent), never the drawing's colour or the accent. */
 export const SELECTION_BOX_INK = "#ffffff";
@@ -300,11 +308,14 @@ export class DrawingPainter {
     // every proposal in the selection wears the white ring (one or several)
     const chosen = this.tool.selectedIds();
     for (const id of chosen) { const s = this.tool.subs.get(id); if (s) ring(s, "#ffffff", 3); }
-    // "Vote for this instead": the other proposal, dotted in the accent colour while the suggestion is up
-    const target = this.tool.suggestion ? this.tool.subs.get(this.tool.suggestion.targetId) : undefined;
-    if (target && mayWearSuggestionRing(target.id, chosen)) ring(target, SUGGEST_COLOUR, 3, SUGGEST_DOT_M);
-    // and the proposals the window's suggestions are about (68), the same dotted ring: "Vote for Bench" says which bench
-    for (const id of this.tool.suggested) { const s = this.tool.subs.get(id); if (s && s !== target && !chosen.includes(id)) ring(s, SUGGEST_COLOUR, 3, SUGGEST_DOT_M); }
+    // the proposals each suggestion shown in the strip is about (68), dotted in that box's tie colour (the rule at its left edge in
+    // the strip): "Vote on Bench" says which bench; a placement's link and downvote are both about the one other proposal, the
+    // second ring standing just outside the first; and only while the suggestion shows
+    for (const { id, tie } of this.tool.suggested) {
+      const s = this.tool.subs.get(id);
+      if (!s || !mayWearSuggestionRing(id, chosen)) continue;
+      for (const r of outlineOf(asShown(s))) out.push({ ...r, pts: outsetRing(r.pts, tie * TIE_OUTSET_M), color: TIE_COLOURS[Math.min(tie, TIE_COLOURS.length - 1)]!, widthPx: 3, dashM: SUGGEST_DOT_M });
+    }
     const hover = this.hoverId && !chosen.includes(this.hoverId) ? this.tool.subs.get(this.hoverId) : undefined;
     if (hover && (this.tool.visible().includes(hover) || this.tool.visibleChanges().includes(hover))) ring(hover, "#e6e6e6", 2);
     const box = this.boxed();
