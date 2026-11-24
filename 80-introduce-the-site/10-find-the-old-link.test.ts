@@ -9,7 +9,7 @@ describe("an address people hold from before the front page", () => {
     const held = [
       "?p=9182b5cc-add-bike-lane", "?p=9182b5cc", "?j=9182b5cc.7ca531b5", "?panel=top", "?panel=top&phase=1", "?panel=mine", "?panel=menu",
       "?view=ramp", "?view=park&pitch=18", "?distance=300", "?name=Eric", "?marker=camera&figure=before",
-      "?phaseVotes=exact&ghosts=always&phases=pool", "?device=phone-a", "?perf=1", "?profile=1", "?tiling=plain", "?fxms=300",
+      "?phaseVotes=exact&ghosts=always&phases=pool", "?mode=vote", "?device=phone-a", "?perf=1", "?profile=1", "?tiling=plain", "?fxms=300",
       "?p=9182b5cc-add-bike-lane&view=top&utm_source=slack",
     ];
     for (const q of held) expect(at(q), q).toBe(`/map/${q}`);

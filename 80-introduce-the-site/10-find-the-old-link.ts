@@ -8,7 +8,7 @@
  *  (so: no outside names, no helper functions). */
 export function mapAddressFor(pathname: string, search: string, hash: string, map: string): string | null {
   void pathname; // any path counts: GitHub Pages' not-found page, which serves the front page's 404, asks the same question
-  const names = ["p", "j", "panel", "phase", "view", "pitch", "distance", "name", "marker", "figure", "phaseVotes", "ghosts", "phases", "device", "perf", "profile", "tiling", "fxms", "stats", "tip", "fakeEmail", "fakeSub"];
+  const names = ["p", "j", "panel", "phase", "view", "pitch", "distance", "name", "marker", "figure", "phaseVotes", "ghosts", "phases", "device", "perf", "profile", "tiling", "fxms", "stats", "tip", "fakeEmail", "fakeSub", "mode"];
   const asked = search.replace(/^\?/, "").split("&").map((pair) => { const raw = (pair.split("=")[0] ?? "").replace(/\+/g, " "); try { return decodeURIComponent(raw); } catch (e) { return raw; } });
   const app = asked.some((name) => names.indexOf(name) >= 0) || hash === "#signed-in" || hash === "#sign-in-failed";
   return app ? map + search + hash : null;
