@@ -26,7 +26,7 @@ setTimeout(() => { console.log("watchdog: 9 minutes, stopping"); process.exit(3)
 const gl = opt("--gl", "swiftshader");
 const glArgs = gl === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${gl}`, "--enable-gpu"];
 log(`starting (${tag})`);
-const browser = await chromium.launch({ headless: true, args: [...glArgs, "--ignore-gpu-blocklist", "--enable-webgl"] });
+const browser = await chromium.launch({ headless: true, ...(process.env.CHECK_CHROME ? { executablePath: process.env.CHECK_CHROME } : {}), args: [...glArgs, "--ignore-gpu-blocklist", "--enable-webgl"] });
 const errors = [];
 const verdicts = new Map();
 const say = (name, ok, pass, fail = "") => { verdicts.set(name, ok); console.log(ok ? `${name}: PASS (${pass})` : `${name}: FAIL${fail ? ` (${fail})` : ""}`); };
@@ -136,7 +136,9 @@ try {
   const first = await step("Tap opens Add", async () => {
     const s = await tapOpen();
     if (!s) throw new Error("no tap opened the Add menu");
-    const st = s.st;
+    // the kite is drawn in the next frame, which software rendering (swiftshader) can take a few hundred ms to finish
+    await page.waitForSelector(".tap-spot", { state: "attached", timeout: 4000 }).catch(() => undefined);
+    const st = { ...s.st, spot: (await state()).spot };
     const near = phone ? true : st.plate && Math.abs(st.plate.left - (s.sx + 8)) <= 2 && (Math.abs(st.plate.top - (s.sy + 8)) <= 2 || Math.abs(st.plate.top + st.plate.h - (s.sy - 8)) <= 2 || st.plate.top <= s.sy);
     await shot("1-tap-opens-add");
     say("Tap opens Add", st.focus === "preset-search" && st.atPoint && st.spot && near,
