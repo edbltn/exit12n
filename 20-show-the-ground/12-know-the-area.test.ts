@@ -81,23 +81,18 @@ describe("the features a page has (the panel+phases round, 2026-11-19)", () => {
     const f = featuresOf(null);
     for (const name of FEATURE_NAMES) expect(f[name]).toBe(true);
   });
-  it("are all off for an area that names none: Riverside stays as it is", async () => {
-    const { featuresOf, FEATURE_NAMES, FEATURES } = await import("./12-know-the-area");
-    for (const name of FEATURE_NAMES) expect(featuresOf(areaOf("riverside-85-120"))[name]).toBe(false);
-    expect(FEATURES.panel).toBe(true); // this test runs as Exit 12N
+  it("are all on for every area too: Riverside has Exit 12N's menus and behaviour, only its extent and catalogue differ (Eric, 11/24)", async () => {
+    const { featuresOf, FEATURE_NAMES } = await import("./12-know-the-area");
+    for (const name of FEATURE_NAMES) expect(featuresOf(areaOf("riverside-85-120"))[name]).toBe(true);
+    const a = areaOf("f", file({ features: { panel: true } }));
+    for (const name of FEATURE_NAMES) expect(featuresOf(a)[name]).toBe(true);
   });
-  it("are on in an area only where its file says so, and a joint vote needs the selection of several", async () => {
-    const { featuresOf } = await import("./12-know-the-area");
-    const a = areaOf("f", file({ features: { panel: true, suggestInstead: true } }));
-    expect(featuresOf(a)).toMatchObject({ panel: true, suggestInstead: true, accounts: false, phases: false });
-    const b = areaOf("f", file({ features: { jointVotes: true, conditionalMarker: true } }));
-    expect(featuresOf(b)).toMatchObject({ multiSelect: false, jointVotes: false, conditionalMarker: false });
-  });
-  it("have the one bar (2026-11-20) on for Exit 12N and off for Riverside; an area's file can turn it on", async () => {
-    const { featuresOf } = await import("./12-know-the-area");
-    expect(featuresOf(null).oneBar).toBe(true);
-    expect(featuresOf(areaOf("riverside-85-120")).oneBar).toBe(false);
-    expect(featuresOf(areaOf("f", file({ features: { oneBar: true } }))).oneBar).toBe(true);
+  it("are Exit 12N's exactly on Riverside, whose own file also names all ten on and asks no name (parity, Eric 11/24)", async () => {
+    const { featuresOf, FEATURE_NAMES } = await import("./12-know-the-area");
+    const riverside = areaOf("riverside-85-120");
+    expect(featuresOf(riverside)).toEqual(featuresOf(null));
+    for (const name of FEATURE_NAMES) expect(riverside!.features?.[name]).toBe(true);
+    expect(riverside!.askName).toBeUndefined();
   });
   it("refuse a name the page does not know", () => {
     expect(() => areaOf("f", file({ features: { panle: true } }))).toThrow(/features/);

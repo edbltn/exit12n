@@ -422,7 +422,7 @@ function wireThePanel(w: PanelWiring): Visits {
   button.setAttribute("aria-controls", "panel-top");
   if (chrome.bar) chrome.bar.row("top", button); else chrome.dock?.start.appendChild(button);
   const paintButton = () => { const on = panel.current()?.kind === "top"; button.setAttribute("aria-pressed", String(on)); button.classList.toggle("active", on); };
-  button.addEventListener("click", () => { app.setMenu(null); if (panel.current()?.kind === "top") { if (phone()) panel.open(null); } else panel.open({ kind: "top", phase: AREA ? null : app.state.mapPhase }); });
+  button.addEventListener("click", () => { app.setMenu(null); if (panel.current()?.kind === "top") { if (phone()) panel.open(null); } else panel.open({ kind: "top", phase: app.state.mapPhase }); });
 
   // any other route to the list (the voice's "show me the top proposals" sets the menu "top") lands in the panel's Top view
   app.on("menu", (m) => { if (m === "top") { app.setMenu(null); panel.open({ kind: "top", phase: null }); } });
