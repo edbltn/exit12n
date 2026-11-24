@@ -823,7 +823,7 @@ describe("a thing the menu has no kind for (Exit 12N log, 11/22)", () => {
   it("lets a fallback's guess of another kind give way to the thing named (no model: a gate is no bike lane) (page check, 11/24)", async () => {
     const lane = custom({ status: "place", place: pier, confidence: 0.9, how: "named" }, { action: "add:add-protected-bike-lane", confidence: 0.5, by: "fallback" });
     expect(await lane.flow.heard("add a gate by the old pier to keep kids from climbing onto the tracks")).toMatchObject({ did: "asked", action: { typeId: "create-your-own", name: "gate" } });
-    const play = custom({}, { action: "add:playground", confidence: 0.6, by: "fallback" });
+    const play = custom({}, { action: "add:playground", confidence: 0.9, by: "local" }); // the local match on the place's word
     expect(await play.flow.heard("build a little free library between the lawn and the playground")).toMatchObject({ did: "asked", action: { typeId: "create-your-own", label: "Little free library" } });
     // a fallback that names the kind said stays ("add a bench"), and the model's answer is never overruled
     const bench = custom({}, { action: "add:add-bench", confidence: 0.5, by: "fallback" });

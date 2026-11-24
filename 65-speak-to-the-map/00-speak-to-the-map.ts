@@ -6,7 +6,7 @@ import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { DrawTools } from "@draw-proposals/00-draw-proposals";
 import type { Visits } from "@draw-proposals/86-visit-the-proposals";
-import { nameOf, TYPES_BY_ID, MENU_IS_LIMITED } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, nameOf, TYPES_BY_ID, MENU_IS_LIMITED } from "@vote-on-proposals/10-define-proposal-types";
 import { AREA, AREA_KEY } from "@show-the-ground/12-know-the-area";
 import { buildLine } from "@show-the-ground/13-know-the-build";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
@@ -39,7 +39,8 @@ export function voiceActions(app: App, ground: Ground, tools: DrawTools, visits:
       if (TYPES_BY_ID.get(typeId)?.kind === "line") throw new Error("A path needs two ends");
       tools.select(null);
       tools.setMode("place");
-      await tools.setStyle({ typeId, ...(label ? { label } : {}) }); // a create-your-own said by name ("a fence") is saved under it
+      // a create-your-own said by name ("a fence") is armed and saved under it, as the Add menu's search does (setStyle keeps no name)
+      if (typeId === CUSTOM_TYPE_ID && label) tools.armCustom(label); else await tools.setStyle({ typeId });
       const [x, y] = at ?? ground.rig.state().focus;
       try {
         await tools.placeDot(ground.grid.local.toLatLon(x, y));
