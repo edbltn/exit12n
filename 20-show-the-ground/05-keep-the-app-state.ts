@@ -48,8 +48,11 @@ export interface AppState {
   myPhase: number;
   /** The phase the map and the Top view show; null follows myPhase (clamped to the top map's maxPhase). */
   mapPhase: number | null;
-  /** "Show all": the map shows every proposal, as before this round, instead of the top map. */
+  /** "Show all": the map shows every proposal the turn lets the visitor see (an admin: every one), instead of the top
+   *  map. What shows' "Top proposals only" switch is this, turned round (30/87). */
   showAll: boolean;
+  /** Vote mode: the map shows the final turn (every proposal, every vote counted) and nothing new is made (30/87). */
+  voteMode: boolean;
   /** The last top map computed (null until the first). */
   topMap: TopResult | null;
   /** The suggestion on screen, or none. */
@@ -81,6 +84,7 @@ export interface AppEvents {
   "my-phase": number;
   "map-phase": number | null;
   "show-all": boolean;
+  "vote-mode": boolean;
   "top-map": TopResult;
   suggestion: Suggestion | null;
   me: Me | null;
@@ -127,7 +131,7 @@ type Listener<K extends keyof AppEvents> = (value: AppEvents[K]) => void;
 export class App {
   readonly state: AppState = {
     phase: "starting", terrainLoaded: false, structuresLoaded: false, streetsLoaded: false,
-    vertices: {}, storeKind: "memory", submissions: [], selectedSubmissionId: null, selectedIds: [], groupMode: false, myPhase: 0, mapPhase: null, showAll: false, topMap: null, suggestion: null, me: null, adminOn: false,
+    vertices: {}, storeKind: "memory", submissions: [], selectedSubmissionId: null, selectedIds: [], groupMode: false, myPhase: 0, mapPhase: null, showAll: false, voteMode: false, topMap: null, suggestion: null, me: null, adminOn: false,
     cursorTier: null,
     layers: { trees: true, buildings: true, bridges: true, piers: true, features: true },
     camera: { focus: [0, 0, 0], heading: 0, distance: 0, pitch: 0 }, moving: false, menu: null, hover: null,
@@ -172,6 +176,7 @@ export class App {
   setMyPhase(n: number): void { if (n === this.state.myPhase) return; this.state.myPhase = n; this.emit("my-phase", n); }
   setMapPhase(n: number | null): void { if (n === this.state.mapPhase) return; this.state.mapPhase = n; this.emit("map-phase", n); }
   setShowAll(on: boolean): void { if (on === this.state.showAll) return; this.state.showAll = on; this.emit("show-all", on); }
+  setVoteMode(on: boolean): void { if (on === this.state.voteMode) return; this.state.voteMode = on; this.emit("vote-mode", on); }
   setTopMap(r: TopResult): void { if (r === this.state.topMap) return; this.state.topMap = r; this.emit("top-map", r); }
   setSuggestion(s: Suggestion | null): void {
     const was = this.state.suggestion;

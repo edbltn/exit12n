@@ -26,6 +26,7 @@ import { BOOT, startOnce, wearItsOwnStyle, type Starts } from "@show-the-ground/
 import { showTheProposals, type ProposalView } from "@show-the-proposals/00-show-the-proposals";
 import { sharePresence, type LiveStats } from "@draw-proposals/70-share-the-presence";
 import { visitTheProposals, type Visits } from "@draw-proposals/86-visit-the-proposals";
+import { voteOnEverything, type VoteMode } from "@draw-proposals/87-vote-on-everything";
 import { SurfaceRouter } from "@draw-proposals/30-request-a-route";
 import { photosInFlight } from "@draw-proposals/88-attach-a-photo";
 import { speakToTheMapHere } from "@speak-to-the-map/00-speak-to-the-map";
@@ -65,6 +66,8 @@ export interface DebugHandle {
   live?: LiveStats;
   /** The proposals' visits (30/86): the address bar, the top proposals, the flights. */
   visits?: Visits;
+  /** Vote mode (30/87): the map at the final turn, votes only; absent where the area has no top map. */
+  voteMode?: VoteMode;
   /** The microphone (step 65), absent without speech recognition; `voice.hear(text)` acts on a line as if heard. */
   voice?: Voice;
   structures?: Structures;
@@ -188,6 +191,8 @@ async function main(app: App, debug: DebugHandle) {
   // the address bar's proposal (`?p=`), Back and Forward, the top proposals and the flights (mobile-minimal, 11/10)
   debug.visits = visitTheProposals(app, ground, tools, { structures: () => debug.structures ?? null, voterId });
   tools.setFlight(debug.visits.flyTo); // undo and the suggestion fly through the visits, framing inside what the panel leaves (contract 9)
+  // Vote mode: the hamburger's row, What shows' "Top proposals only" and the address's `?mode=vote` (30/87)
+  debug.voteMode = voteOnEverything(app, ground, { mode: () => tools.mode(), setMode: (m) => tools.setMode(m), submissions: () => tools.submissions() }, FEATURES);
   tools.restoreWay(session.kept.way); // grab or pointer, and the armed Add type, as they were (20/06); from here the way is written down again
   // Others' placements as ghosts, the placement effect, and event-driven refreshes (step 30/70); only with the API.
   const goLive = () => {

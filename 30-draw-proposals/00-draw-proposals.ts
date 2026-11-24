@@ -30,7 +30,7 @@ import type { Ground, Pick } from "@show-the-ground/00-show-the-ground";
 import { PHONE } from "@show-the-ground/70-lay-out-the-chrome";
 import type { Session, Way } from "@show-the-ground/06-keep-the-session";
 import { AREA, FEATURES, topMapSwitchesOf } from "@show-the-ground/12-know-the-area";
-import { OverlapTable, chooseTopMap, topInputOf, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
+import { OverlapTable, chooseTopMap, finalTurnOf, topInputOf, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, isChange, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
@@ -42,6 +42,7 @@ import { DrawingTool, OUTSIDE, boxHits, edgeResized, plainName, scaledExtent, sc
 import { keepInStep } from "./72-keep-in-step-with-the-room";
 import type { Action, History } from "./45-remember-the-actions";
 import { deleteAction } from "./85-clear-up-as-admin";
+import { filterShown, turnShown } from "./87-vote-on-everything";
 import { DrawingPainter, metresPerPixel, type HandleKind } from "./50-paint-the-drawings";
 import { DrawingObjects } from "./55-raise-the-objects";
 import { PresetPictures } from "./58-picture-the-presets";
@@ -323,9 +324,10 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       if (sg && !restored) void flyThere?.([sg.mineId, sg.targetId]);   // a restored one is where the camera already is
     },
     onPhase: (n) => app.setMyPhase(n),
+    votesOnly: () => app.state.voteMode,   // Vote mode (87): nothing new is made
   });
-  // a phone votes on someone else's drawing; shaping it (a fork) is the desk's (mobile-minimal, 2026-11-10)
-  tool.forksOthers = () => !window.matchMedia(PHONE).matches;
+  // a phone votes on someone else's drawing; shaping it (a fork) is the desk's (mobile-minimal, 2026-11-10), and nobody's in Vote mode
+  tool.forksOthers = () => !window.matchMedia(PHONE).matches && !app.state.voteMode;
   painter = new DrawingPainter(ground, tool, startHandleDrag);
   objects = new DrawingObjects(ground, tool, (e, what) => app.report(e, what));
   const pictures = new PresetPictures(objects.kit);
@@ -1168,22 +1170,28 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   const switches = topMapSwitchesOf(AREA, window.location.search);
   let topQueued = false;
   function recomputeTopMap(): TopResult | null {
-    if (!FEATURES.topMap) { tool.setTopFilter(null); return null; }
+    // an area without turns (Riverside) shows every proposal unless Top proposals only is on (87, Eric 11/24: the same menus)
+    if (!FEATURES.topMap && app.state.showAll) { tool.setTopFilter(null); return null; }
     const { proposals, votes, ghosts } = topInputOf(tool.submissions(), tool.joints());
-    const top = chooseTopMap(proposals, votes, ghosts, { ...switches, viewerId: opts.authorId, viewerOwnIds: tool.placementIds(), phase: app.state.me?.admin ? (app.state.mapPhase ?? app.state.myPhase) : app.state.myPhase, overlaps });
+    // the turn the map shows (87): mine, the one an admin browses, or in Vote mode the final turn, where every proposal is seen;
+    // without turns it is always the final one
+    const admin = !!app.state.me?.admin, voteMode = app.state.voteMode || !FEATURES.topMap;
+    const phase = turnShown({ voteMode, admin, mapPhase: app.state.mapPhase, myPhase: app.state.myPhase, finalTurn: finalTurnOf(proposals, votes, ghosts) });
+    const top = chooseTopMap(proposals, votes, ghosts, { ...switches, viewerId: opts.authorId, viewerOwnIds: tool.placementIds(), phase, overlaps });
     app.setTopMap(top);
-    // the admin browsing a turn (the stepper) sees that turn's map and nothing else, their own losers included
-    const browsing = !!app.state.me?.admin && app.state.mapPhase !== null;
-    tool.setTopFilter(app.state.me?.admin && app.state.showAll ? null : { selected: new Set(top.selected), phase: top.phase, onlyChosen: browsing });
+    // the admin browsing a turn (the stepper) sees that turn's map and nothing else, their own losers included; so does
+    // Vote mode with Top proposals only; with it off, every proposal the turn lets the visitor see (87)
+    const own = new Set(tool.placementIds());
+    tool.setTopFilter(filterShown(top, { voteMode, admin, browsing: admin && app.state.mapPhase !== null, showAll: app.state.showAll }, tool.submissions(), (s) => s.authorId === opts.authorId || own.has(s.id)));
     return top;
   }
   /** Once per burst of changes (a poll that brings many, a vote and its answer), as soon as the call stack is clear. */
   function scheduleTopMap(): void {
-    if (topQueued || !FEATURES.topMap) return;
+    if (topQueued) return;
     topQueued = true;
     queueMicrotask(() => { topQueued = false; try { recomputeTopMap(); } catch (e) { app.report(e, "Choosing the top map"); } });
   }
-  app.on("my-phase", scheduleTopMap); app.on("map-phase", scheduleTopMap); app.on("show-all", scheduleTopMap);
+  app.on("my-phase", scheduleTopMap); app.on("map-phase", scheduleTopMap); app.on("show-all", scheduleTopMap); app.on("vote-mode", scheduleTopMap);
   // the joints and my phase: from the API at start (an older API without them reads as none, phase 0)
   const readJoints = async () => { try { tool.absorbJoints(await store.joints()); } catch { /* an API without joints */ } };
   try { me = await store.me(); tool.setMyPhase(me.phase); tool.setPlacements(me.placementIds ?? []); app.setMe(me); } catch { /* an API without /me: phase 0, counted from the placements this page makes */ }

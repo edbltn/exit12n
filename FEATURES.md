@@ -792,3 +792,13 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
   under the person it helps first, objects and paths together. A phone's first view is the six groups, shut. The search finds a kind by its
   name and then by a person's name ("dog" finds the Dog walker's kinds). "Unhoused neighbour" is kept out of the menu, the key and the search.
   Riverside's own list is grouped the same way. Check 62.
+## 2026-11-23: Vote mode (not shipped yet: branch votemode-2026-11-23)
+
+- Vote mode (Eric, 11/23: "redo it as the final turn, showing all proposals so people can vote on everything"): a
+  switch in the hamburger, under Add a proposal and Top proposals. On, the map shows the final turn: every proposal,
+  each open to + and −, with a line under the bar ("Vote mode: all 104 proposals", Leave). Nothing new is made while it
+  is on: Add is dimmed and says why, and the voice's "add" is refused. The address carries `?mode=vote`, which is the
+  link to it (what /final/ can point at).
+- What shows has a fifth switch, "Top proposals only": on (the default at one's own turn, as before) the map is the top
+  map; off, every proposal the turn lets the visitor see. Entering Vote mode turns it off, leaving turns it back on. In
+  Vote mode with it on the map is exactly the top map at the final turn, the set the static page at /final/ showed.
