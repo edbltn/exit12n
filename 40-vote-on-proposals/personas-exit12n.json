@@ -1,0 +1,1094 @@
+{
+ "version": "exit12n/2026-11-23 08:45",
+ "source": "Copied from ~/.local/state/herdr-shepherds/coding/batch-1123/personas/personas-exit12n.json (the picker's output for Exit 12N, made 2026-11-23 08:45, library park-personas/0). Only each persona's id and `applies` are read; a newer file of the same shape replaces this one by copying.",
+ "format": "park-personas-for-a-site/1",
+ "site": "Exit 12N",
+ "key": "exit12n",
+ "area": {
+  "note": "Eric's bounds of 2026-10-24 (the 'wedge' in exit12n 10-fetch-the-ground/easement.geojson): the Henry Hudson Parkway to Riverside Drive, the ramp's gore near W 118th St to St Clair Place / W 125th St; 111,231 m2.",
+  "centre": [
+   40.81325,
+   -73.964305
+  ],
+  "areaM2": 110989
+ },
+ "made": "2026-11-23 08:45",
+ "dataFetched": "2026-11-23",
+ "library": "park-personas/0",
+ "method": "picker/rules.py: a persona applies when any one of its rules is met. Straight-line distances from the area's edge; things in another borough or state do not count.",
+ "chosen": [
+  "transit-rider",
+  "student",
+  "cyclist",
+  "picnicker",
+  "dog-walker",
+  "walker",
+  "delivery-rider",
+  "driver",
+  "stroller-parent",
+  "racquet-player",
+  "artist",
+  "tourist",
+  "park-volunteer",
+  "lunch-break-worker",
+  "street-vendor",
+  "runner",
+  "birdwatcher",
+  "river-watcher",
+  "angler",
+  "school-run-family",
+  "school-kid",
+  "tree-steward",
+  "climber",
+  "market-shopper",
+  "performer",
+  "paddler",
+  "bench-regular",
+  "skater",
+  "older-adult",
+  "remote-worker",
+  "basketball-player",
+  "gardener",
+  "volleyball-player",
+  "teenager",
+  "handball-player",
+  "wheelchair-user",
+  "night-shift-worker",
+  "table-game-player",
+  "group-exerciser",
+  "soccer-player",
+  "congregation-member",
+  "shade-seeker"
+ ],
+ "numbers": {
+  "share_under_5": {
+   "value": 0.0365,
+   "detail": "ACS 2024 5-year, 13 tracts, 66,638 residents"
+  },
+  "city_share_under_5": {
+   "value": 0.0568,
+   "detail": ""
+  },
+  "share_5_14": {
+   "value": 0.0685,
+   "detail": "ACS 2024 5-year, 13 tracts, 66,638 residents"
+  },
+  "city_share_5_14": {
+   "value": 0.1122,
+   "detail": ""
+  },
+  "share_15_17": {
+   "value": 0.0223,
+   "detail": "ACS 2024 5-year, 13 tracts, 66,638 residents"
+  },
+  "city_share_15_17": {
+   "value": 0.0329,
+   "detail": ""
+  },
+  "share_18_24": {
+   "value": 0.24,
+   "detail": "ACS 2024 5-year, 13 tracts, 66,638 residents"
+  },
+  "city_share_18_24": {
+   "value": 0.0809,
+   "detail": ""
+  },
+  "share_65_plus": {
+   "value": 0.1648,
+   "detail": "ACS 2024 5-year, 13 tracts, 66,638 residents"
+  },
+  "city_share_65_plus": {
+   "value": 0.1655,
+   "detail": ""
+  },
+  "share_ambulatory": {
+   "value": 0.0719,
+   "detail": "ACS 2024 5-year, 13 tracts, 66,638 residents"
+  },
+  "city_share_ambulatory": {
+   "value": 0.0761,
+   "detail": ""
+  },
+  "share_vision": {
+   "value": 0.0246,
+   "detail": "ACS 2024 5-year, 13 tracts, 66,638 residents"
+  },
+  "city_share_vision": {
+   "value": 0.0271,
+   "detail": ""
+  },
+  "share_wfh": {
+   "value": 0.2553,
+   "detail": "ACS 2024 5-year, 13 tracts, 66,638 residents"
+  },
+  "city_share_wfh": {
+   "value": 0.1689,
+   "detail": ""
+  },
+  "share_big_buildings": {
+   "value": 0.8315,
+   "detail": "ACS 2024 5-year, 13 tracts, 66,638 residents"
+  },
+  "city_share_big_buildings": {
+   "value": 0.489,
+   "detail": ""
+  },
+  "share_car_households": {
+   "value": 0.2175,
+   "detail": "ACS 2024 5-year, 13 tracts, 66,638 residents"
+  },
+  "city_share_car_households": {
+   "value": 0.4467,
+   "detail": ""
+  },
+  "share_not_houses": {
+   "value": 0.9905,
+   "detail": "ACS 2024 5-year, 13 tracts, 66,638 residents"
+  },
+  "city_share_not_houses": {
+   "value": 0.8374,
+   "detail": ""
+  },
+  "density_per_km2": {
+   "value": 27927.0188,
+   "detail": "ACS 2024 5-year, 13 tracts, 66,638 residents"
+  },
+  "city_density_per_km2": {
+   "value": 10900.4805,
+   "detail": ""
+  },
+  "hvi": {
+   "value": 4,
+   "detail": "ZIP 10027: 4"
+  },
+  "flooding_per_km2": {
+   "value": 3.2635,
+   "detail": "3 complaints on 0.92 km2 of land"
+  },
+  "city_flooding_per_km2": {
+   "value": 31.484,
+   "detail": "24,504 complaints"
+  },
+  "share_trees_stewarded": {
+   "value": 0.476,
+   "detail": "397 of 834 trees"
+  },
+  "city_share_trees_stewarded": {
+   "value": 0.252,
+   "detail": ""
+  }
+ },
+ "personas": [
+  {
+   "id": "walker",
+   "name": "Walker",
+   "group": "getting-around",
+   "applies": true,
+   "rank": 6,
+   "evidence": [
+    {
+     "rule": "The neighbourhood within a ten-minute walk is at least as dense as the city on average",
+     "met": true,
+     "found": "residents per km2 in the tracts within 800 m: 27,927 (citywide 10,900); ACS 2024 5-year, 13 tracts, 66,638 residents",
+     "threshold": "at or above the citywide figure",
+     "source": "American Community Survey 5-year, census tracts whose centre is within 800 m (Census Bureau, through the Census Reporter API); tract land areas from TIGERweb",
+     "strength": 1.0
+    }
+   ]
+  },
+  {
+   "id": "school-run-family",
+   "name": "School-run family",
+   "group": "getting-around",
+   "applies": true,
+   "rank": 20,
+   "evidence": [
+    {
+     "rule": "A school within a five-minute walk",
+     "met": true,
+     "found": "Riverside Church Week Day School, 44 m away; also Saint Hilda's and Saint Hugh's School, 243 m away",
+     "threshold": "within 400 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.889
+    }
+   ]
+  },
+  {
+   "id": "wheelchair-user",
+   "name": "Wheelchair user",
+   "group": "getting-around",
+   "applies": true,
+   "rank": 36,
+   "evidence": [
+    {
+     "rule": "As many residents with an ambulatory difficulty as the city average, or more",
+     "met": false,
+     "found": "residents with an ambulatory difficulty: 7.2% (citywide 7.6%); ACS 2024 5-year, 13 tracts, 66,638 residents",
+     "threshold": "at or above the citywide figure",
+     "source": "American Community Survey 5-year, census tracts whose centre is within 800 m (Census Bureau, through the Census Reporter API)",
+     "strength": 0.0
+    },
+    {
+     "rule": "A hospital or nursing home within a ten-minute walk",
+     "met": true,
+     "found": "Mount Sinai Morningside (hospital), 522 m away",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.348
+    }
+   ]
+  },
+  {
+   "id": "blind-walker",
+   "name": "Blind or low-vision walker",
+   "group": "getting-around",
+   "applies": false,
+   "rank": null,
+   "evidence": [
+    {
+     "rule": "As many residents with a vision difficulty as the city average, or more",
+     "met": false,
+     "found": "residents with a vision difficulty: 2.5% (citywide 2.7%); ACS 2024 5-year, 13 tracts, 66,638 residents",
+     "threshold": "at or above the citywide figure",
+     "source": "American Community Survey 5-year, census tracts whose centre is within 800 m (Census Bureau, through the Census Reporter API)",
+     "strength": 0.0
+    }
+   ]
+  },
+  {
+   "id": "cyclist",
+   "name": "Cyclist",
+   "group": "getting-around",
+   "applies": true,
+   "rank": 3,
+   "evidence": [
+    {
+     "rule": "A bike lane or path within a five-minute walk",
+     "met": true,
+     "found": "Saint Clair Place, 6 m away; also Cherry Walk, 32 m away; West Harlem Piers Park Bike Path, 36 m away; 7 in all within 400 m",
+     "threshold": "within 400 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.986
+    },
+    {
+     "rule": "A Citi Bike dock within a five-minute walk",
+     "met": true,
+     "found": "W 120 St & Claremont Ave, 75 m away; also 12 Ave & W 125 St, 93 m away; W 116 St & Broadway, 194 m away; 7 in all within 400 m",
+     "threshold": "within 400 m",
+     "source": "Citi Bike station feed (GBFS station_information)",
+     "strength": 0.812
+    }
+   ]
+  },
+  {
+   "id": "delivery-rider",
+   "name": "Delivery rider",
+   "group": "getting-around",
+   "applies": true,
+   "rank": 7,
+   "evidence": [
+    {
+     "rule": "Thirty or more restaurants and fast-food places within a ten-minute walk",
+     "met": true,
+     "found": "87 within 800 m, the nearest Dinosaur Bar-B-Que, 61 m away",
+     "threshold": "30 or more within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 1.0
+    }
+   ]
+  },
+  {
+   "id": "transit-rider",
+   "name": "Bus and subway rider",
+   "group": "getting-around",
+   "applies": true,
+   "rank": 1,
+   "evidence": [
+    {
+     "rule": "A bus stop within a five-minute walk",
+     "met": true,
+     "found": "Riverside Drive & West 120th Street, on the site; also a bus stop on the site; Riverside Drive & West 119th Street, 20 m away; 20 in all within 400 m",
+     "threshold": "within 400 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 1.0
+    },
+    {
+     "rule": "A subway station within a ten-minute walk",
+     "met": true,
+     "found": "a subway station 188 m away; also 116th Street–Columbia University, 216 m away; 125th Street, 282 m away; 20 in all within 800 m",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.765
+    }
+   ]
+  },
+  {
+   "id": "driver",
+   "name": "Driver",
+   "group": "getting-around",
+   "applies": true,
+   "rank": 8,
+   "evidence": [
+    {
+     "rule": "A highway or highway ramp on or beside the site",
+     "met": true,
+     "found": "a highway or highway ramp on the site; also Henry Hudson Parkway, 6 m away; 4 in all within 100 m",
+     "threshold": "within 100 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 1.0
+    },
+    {
+     "rule": "As many households with a car as the city average, or more",
+     "met": false,
+     "found": "households with a car: 21.7% (citywide 44.7%); ACS 2024 5-year, 13 tracts, 66,638 residents",
+     "threshold": "at or above the citywide figure",
+     "source": "American Community Survey 5-year, census tracts whose centre is within 800 m (Census Bureau, through the Census Reporter API)",
+     "strength": 0.0
+    }
+   ]
+  },
+  {
+   "id": "night-shift-worker",
+   "name": "Night-shift worker",
+   "group": "getting-around",
+   "applies": true,
+   "rank": 37,
+   "evidence": [
+    {
+     "rule": "A hospital or a bus or train depot within a ten-minute walk",
+     "met": true,
+     "found": "Mount Sinai Morningside (hospital), 522 m away",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.348
+    }
+   ]
+  },
+  {
+   "id": "dog-walker",
+   "name": "Dog walker",
+   "group": "daily-regulars",
+   "applies": true,
+   "rank": 5,
+   "evidence": [
+    {
+     "rule": "A dog run within a ten-minute walk",
+     "met": true,
+     "found": "Morningside Park Dog Run, 741 m away; also Morningside Dog Run, 762 m away",
+     "threshold": "within 800 m",
+     "source": "NYC Parks Dog Runs (NYC Open Data hxx3-bwgv); OpenStreetMap (Overpass API)",
+     "strength": 0.073
+    },
+    {
+     "rule": "A vet, groomer or pet shop within a ten-minute walk",
+     "met": true,
+     "found": "Bond Vet, 493 m away; also Pet Market NYC, 707 m away",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.384
+    }
+   ]
+  },
+  {
+   "id": "runner",
+   "name": "Runner",
+   "group": "daily-regulars",
+   "applies": true,
+   "rank": 16,
+   "evidence": [
+    {
+     "rule": "A traffic-free path within a five-minute walk",
+     "met": true,
+     "found": "Cherry Walk, 32 m away; also West Harlem Piers Park Bike Path, 36 m away; West Harlem Piers Park Path, 116 m away; 4 in all within 400 m",
+     "threshold": "within 400 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.921
+    },
+    {
+     "rule": "A running track within a ten-minute walk",
+     "met": false,
+     "found": "none within 800 m; the nearest is 842 m away",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.0
+    }
+   ]
+  },
+  {
+   "id": "stroller-parent",
+   "name": "Parent with a small child",
+   "group": "daily-regulars",
+   "applies": true,
+   "rank": 9,
+   "evidence": [
+    {
+     "rule": "As many children under 5 as the city average, or more",
+     "met": false,
+     "found": "residents under 5: 3.7% (citywide 5.7%); ACS 2024 5-year, 13 tracts, 66,638 residents",
+     "threshold": "at or above the citywide figure",
+     "source": "American Community Survey 5-year, census tracts whose centre is within 800 m (Census Bureau, through the Census Reporter API)",
+     "strength": 0.0
+    },
+    {
+     "rule": "A daycare or pre-K within a five-minute walk",
+     "met": false,
+     "found": "none within 400 m; the nearest is Antioch Day Care, 486 m away",
+     "threshold": "within 400 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.0
+    },
+    {
+     "rule": "A playground within a five-minute walk",
+     "met": true,
+     "found": "Tot Lot 117, on the site; also (117th St. Playground) Children's Play Area, on the site; Tot Lot 116, 11 m away; 8 in all within 400 m",
+     "threshold": "within 400 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 1.0
+    }
+   ]
+  },
+  {
+   "id": "school-kid",
+   "name": "School-age kid",
+   "group": "daily-regulars",
+   "applies": true,
+   "rank": 21,
+   "evidence": [
+    {
+     "rule": "A school within a five-minute walk",
+     "met": true,
+     "found": "Riverside Church Week Day School, 44 m away; also Saint Hilda's and Saint Hugh's School, 243 m away",
+     "threshold": "within 400 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.889
+    },
+    {
+     "rule": "As many children aged 5 to 14 as the city average, or more",
+     "met": false,
+     "found": "residents aged 5 to 14: 6.8% (citywide 11.2%); ACS 2024 5-year, 13 tracts, 66,638 residents",
+     "threshold": "at or above the citywide figure",
+     "source": "American Community Survey 5-year, census tracts whose centre is within 800 m (Census Bureau, through the Census Reporter API)",
+     "strength": 0.0
+    }
+   ]
+  },
+  {
+   "id": "teenager",
+   "name": "Teenager",
+   "group": "daily-regulars",
+   "applies": true,
+   "rank": 34,
+   "evidence": [
+    {
+     "rule": "A high school within a ten-minute walk",
+     "met": true,
+     "found": "Junior High School 43, 492 m away",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.385
+    },
+    {
+     "rule": "As many residents aged 15 to 17 as the city average, or more",
+     "met": false,
+     "found": "residents aged 15 to 17: 2.2% (citywide 3.3%); ACS 2024 5-year, 13 tracts, 66,638 residents",
+     "threshold": "at or above the citywide figure",
+     "source": "American Community Survey 5-year, census tracts whose centre is within 800 m (Census Bureau, through the Census Reporter API)",
+     "strength": 0.0
+    }
+   ]
+  },
+  {
+   "id": "older-adult",
+   "name": "Older adult",
+   "group": "daily-regulars",
+   "applies": true,
+   "rank": 29,
+   "evidence": [
+    {
+     "rule": "As many residents 65 and over as the city average, or more",
+     "met": false,
+     "found": "residents 65 and over: 16.5% (citywide 16.6%); ACS 2024 5-year, 13 tracts, 66,638 residents",
+     "threshold": "at or above the citywide figure",
+     "source": "American Community Survey 5-year, census tracts whose centre is within 800 m (Census Bureau, through the Census Reporter API)",
+     "strength": 0.0
+    },
+    {
+     "rule": "An older adult centre or a nursing home within a ten-minute walk",
+     "met": true,
+     "found": "Morningside MRHS NORC (older adult centre), 361 m away; also PSS Manhattanville (older adult centre), 537 m away; Arc XVI Jackie Robinson Older Adult Center (older adult centre), 564 m away",
+     "threshold": "within 800 m",
+     "source": "NYC Aging contracted providers (NYC Open Data cqc8-am9x): older adult centres and NORCs",
+     "strength": 0.549
+    }
+   ]
+  },
+  {
+   "id": "bench-regular",
+   "name": "Bench regular",
+   "group": "daily-regulars",
+   "applies": true,
+   "rank": 27,
+   "evidence": [
+    {
+     "rule": "Half or more of the homes nearby are in buildings of 20 or more units",
+     "met": true,
+     "found": "homes in buildings of 20 or more units: 83.2%; ACS 2024 5-year, 13 tracts, 66,638 residents",
+     "threshold": "50.0% or more",
+     "source": "American Community Survey 5-year, census tracts whose centre is within 800 m (Census Bureau, through the Census Reporter API)",
+     "strength": 0.663
+    }
+   ]
+  },
+  {
+   "id": "remote-worker",
+   "name": "Remote worker",
+   "group": "daily-regulars",
+   "applies": true,
+   "rank": 30,
+   "evidence": [
+    {
+     "rule": "As many people working from home as the city average, or more",
+     "met": true,
+     "found": "workers who work from home: 25.5% (citywide 16.9%); ACS 2024 5-year, 13 tracts, 66,638 residents",
+     "threshold": "at or above the citywide figure",
+     "source": "American Community Survey 5-year, census tracts whose centre is within 800 m (Census Bureau, through the Census Reporter API)",
+     "strength": 0.511
+    }
+   ]
+  },
+  {
+   "id": "student",
+   "name": "College student",
+   "group": "daily-regulars",
+   "applies": true,
+   "rank": 2,
+   "evidence": [
+    {
+     "rule": "A college or university within a ten-minute walk",
+     "met": true,
+     "found": "Columbia University, 22 m away; also Columbia University, Manhattanville Campus, 24 m away; Barnard College, 112 m away; 10 in all within 800 m",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.972
+    },
+    {
+     "rule": "As many residents aged 18 to 24 as the city average, or more",
+     "met": true,
+     "found": "residents aged 18 to 24: 24.0% (citywide 8.1%); ACS 2024 5-year, 13 tracts, 66,638 residents",
+     "threshold": "at or above the citywide figure",
+     "source": "American Community Survey 5-year, census tracts whose centre is within 800 m (Census Bureau, through the Census Reporter API)",
+     "strength": 1.0
+    }
+   ]
+  },
+  {
+   "id": "lunch-break-worker",
+   "name": "Lunch-break worker",
+   "group": "daily-regulars",
+   "applies": true,
+   "rank": 14,
+   "evidence": [
+    {
+     "rule": "A hospital or a campus within a five-minute walk",
+     "met": true,
+     "found": "Columbia University (college or university), 22 m away; also Columbia University, Manhattanville Campus (college or university), 24 m away; Barnard College (college or university), 112 m away; 9 in all within 400 m",
+     "threshold": "within 400 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.944
+    },
+    {
+     "rule": "Ten or more offices within a five-minute walk",
+     "met": false,
+     "found": "9 within 400 m; the rule needs 10",
+     "threshold": "10 or more within 400 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.0
+    }
+   ]
+  },
+  {
+   "id": "unhoused-neighbour",
+   "name": "Unhoused neighbour",
+   "group": "daily-regulars",
+   "applies": false,
+   "rank": null,
+   "evidence": [
+    {
+     "rule": "A shelter or drop-in centre within a ten-minute walk",
+     "met": false,
+     "found": "no shelter or drop-in centre found within 2,000 m",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API); Directory of Homeless Drop-In Centers (NYC Open Data bmxf-3rd4)",
+     "strength": 0.0
+    }
+   ],
+   "sensitive": true
+  },
+  {
+   "id": "climber",
+   "name": "Climber",
+   "group": "players",
+   "applies": true,
+   "rank": 23,
+   "evidence": [
+    {
+     "rule": "A climbing gym or climbing rock within a twenty-minute walk",
+     "met": true,
+     "found": "Steep Rock, 245 m away; also The Cliffs at Harlem, 1,180 m away",
+     "threshold": "within 1,600 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.847
+    }
+   ]
+  },
+  {
+   "id": "outdoor-gym-regular",
+   "name": "Outdoor gym regular",
+   "group": "players",
+   "applies": false,
+   "rank": null,
+   "evidence": [
+    {
+     "rule": "Outdoor fitness equipment within a ten-minute walk",
+     "met": false,
+     "found": "none within 800 m; the nearest is 951 m away",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.0
+    }
+   ]
+  },
+  {
+   "id": "basketball-player",
+   "name": "Basketball player",
+   "group": "players",
+   "applies": true,
+   "rank": 31,
+   "evidence": [
+    {
+     "rule": "A basketball court within a ten-minute walk",
+     "met": true,
+     "found": "a basketball court 411 m away; 21 in all within 800 m",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.486
+    }
+   ]
+  },
+  {
+   "id": "handball-player",
+   "name": "Handball player",
+   "group": "players",
+   "applies": true,
+   "rank": 35,
+   "evidence": [
+    {
+     "rule": "A handball court within a ten-minute walk",
+     "met": true,
+     "found": "a handball court 497 m away; 8 in all within 800 m",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.378
+    }
+   ]
+  },
+  {
+   "id": "racquet-player",
+   "name": "Tennis and pickleball player",
+   "group": "players",
+   "applies": true,
+   "rank": 10,
+   "evidence": [
+    {
+     "rule": "A tennis or pickleball court within a twenty-minute walk",
+     "met": true,
+     "found": "Over the Tracks 119th Street Tennis Courts, on the site; also a tennis or pickleball court on the site; 23 in all within 1,600 m",
+     "threshold": "within 1,600 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 1.0
+    }
+   ]
+  },
+  {
+   "id": "soccer-player",
+   "name": "Soccer player",
+   "group": "players",
+   "applies": true,
+   "rank": 40,
+   "evidence": [
+    {
+     "rule": "A soccer field within a ten-minute walk",
+     "met": true,
+     "found": "a soccer field 778 m away",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.028
+    }
+   ]
+  },
+  {
+   "id": "volleyball-player",
+   "name": "Volleyball player",
+   "group": "players",
+   "applies": true,
+   "rank": 33,
+   "evidence": [
+    {
+     "rule": "A volleyball court within a twenty-minute walk",
+     "met": true,
+     "found": "a volleyball court 916 m away; 6 in all within 1,600 m",
+     "threshold": "within 1,600 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.428
+    }
+   ]
+  },
+  {
+   "id": "skater",
+   "name": "Skater",
+   "group": "players",
+   "applies": true,
+   "rank": 28,
+   "evidence": [
+    {
+     "rule": "A skate park within a twenty-minute walk",
+     "met": true,
+     "found": "Andy Kessler Skate Park, 615 m away; also Upper West Skates, 908 m away",
+     "threshold": "within 1,600 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.616
+    }
+   ]
+  },
+  {
+   "id": "table-game-player",
+   "name": "Chess and dominoes player",
+   "group": "players",
+   "applies": true,
+   "rank": 38,
+   "evidence": [
+    {
+     "rule": "Chess or ping-pong tables within a ten-minute walk",
+     "met": false,
+     "found": "none within 800 m; the nearest is 980 m away",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.0
+    },
+    {
+     "rule": "An older adult centre within a five-minute walk",
+     "met": true,
+     "found": "Morningside MRHS NORC, 361 m away",
+     "threshold": "within 400 m",
+     "source": "NYC Aging contracted providers (NYC Open Data cqc8-am9x): older adult centres and NORCs",
+     "strength": 0.097
+    }
+   ]
+  },
+  {
+   "id": "group-exerciser",
+   "name": "Tai chi and dance group",
+   "group": "players",
+   "applies": true,
+   "rank": 39,
+   "evidence": [
+    {
+     "rule": "A dance, yoga or martial-arts studio within a ten-minute walk",
+     "met": true,
+     "found": "Pilates Shop/Yoga Garage, 741 m away",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.074
+    }
+   ]
+  },
+  {
+   "id": "picnicker",
+   "name": "Picnicker",
+   "group": "gathering",
+   "applies": true,
+   "rank": 4,
+   "evidence": [
+    {
+     "rule": "A barbecue or picnic spot within a twenty-minute walk",
+     "met": true,
+     "found": "a barbecue or picnic spot 143 m away; 17 in all within 1,600 m",
+     "threshold": "within 1,600 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.911
+    },
+    {
+     "rule": "Nine in ten homes nearby are apartments, not houses with a yard",
+     "met": true,
+     "found": "homes that are not one-family houses: 99.1%; ACS 2024 5-year, 13 tracts, 66,638 residents",
+     "threshold": "90.0% or more",
+     "source": "American Community Survey 5-year, census tracts whose centre is within 800 m (Census Bureau, through the Census Reporter API)",
+     "strength": 0.101
+    }
+   ]
+  },
+  {
+   "id": "congregation-member",
+   "name": "Congregation member",
+   "group": "gathering",
+   "applies": true,
+   "rank": 41,
+   "evidence": [
+    {
+     "rule": "Three or more places of worship within a five-minute walk",
+     "met": true,
+     "found": "3 within 400 m, the nearest Riverside Church, 30 m away",
+     "threshold": "3 or more within 400 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.0
+    }
+   ]
+  },
+  {
+   "id": "performer",
+   "name": "Musician or dancer",
+   "group": "gathering",
+   "applies": true,
+   "rank": 25,
+   "evidence": [
+    {
+     "rule": "A music school, theatre or arts centre within a ten-minute walk",
+     "met": true,
+     "found": "Minor Latham Playhouse, 159 m away; also Lenfest Center for the Arts, 162 m away; Manhattan School of Music, 176 m away; 6 in all within 800 m",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.801
+    }
+   ]
+  },
+  {
+   "id": "artist",
+   "name": "Artist",
+   "group": "gathering",
+   "applies": true,
+   "rank": 11,
+   "evidence": [
+    {
+     "rule": "A gallery, museum or public artwork within a ten-minute walk",
+     "met": true,
+     "found": "Welcome to Harlem, on the site; also General Grant National Memorial, 38 m away; Rolling Benches, 58 m away; 26 in all within 800 m",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 1.0
+    }
+   ]
+  },
+  {
+   "id": "market-shopper",
+   "name": "Market shopper",
+   "group": "gathering",
+   "applies": true,
+   "rank": 24,
+   "evidence": [
+    {
+     "rule": "A farmers' market or market within a twenty-minute walk",
+     "met": true,
+     "found": "Columbia Greenmarket (farmers' market), 294 m away; also Uptown Good Food Farm Stand & CSA (farmers' market), 981 m away; Down to Earth Morningside Park Farmers Market (farmers' market), 1,052 m away; 7 in all within 1,600 m",
+     "threshold": "within 1,600 m",
+     "source": "NYC Farmers Markets (NYC Open Data 8vwk-6iz2), latest year",
+     "strength": 0.816
+    }
+   ]
+  },
+  {
+   "id": "street-vendor",
+   "name": "Street vendor",
+   "group": "gathering",
+   "applies": true,
+   "rank": 15,
+   "evidence": [
+    {
+     "rule": "A subway station, campus, hospital or market within a five-minute walk",
+     "met": true,
+     "found": "Columbia University (college or university), 22 m away; also Columbia University, Manhattanville Campus (college or university), 24 m away; Barnard College (college or university), 112 m away; 21 in all within 400 m",
+     "threshold": "within 400 m",
+     "source": "OpenStreetMap (Overpass API); NYC Farmers Markets (NYC Open Data 8vwk-6iz2), latest year",
+     "strength": 0.944
+    }
+   ]
+  },
+  {
+   "id": "tourist",
+   "name": "Visitor",
+   "group": "gathering",
+   "applies": true,
+   "rank": 12,
+   "evidence": [
+    {
+     "rule": "A landmark, museum or hotel within a ten-minute walk",
+     "met": true,
+     "found": "Amiable Child Memorial, on the site; also General Grant National Memorial, 38 m away; a landmark, museum or hotel 50 m away; 17 in all within 800 m",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 1.0
+    }
+   ]
+  },
+  {
+   "id": "gardener",
+   "name": "Community gardener",
+   "group": "nature-and-water",
+   "applies": true,
+   "rank": 32,
+   "evidence": [
+    {
+     "rule": "A community garden within a ten-minute walk",
+     "met": true,
+     "found": "Grant Shade Garden- Grant Houses (NYCHA), 433 m away; also Gatehouse Garden, 491 m away; a community garden 655 m away; 9 in all within 800 m",
+     "threshold": "within 800 m",
+     "source": "GreenThumb Garden Info (NYC Open Data p78i-pat6), active gardens; OpenStreetMap (Overpass API)",
+     "strength": 0.459
+    }
+   ]
+  },
+  {
+   "id": "tree-steward",
+   "name": "Tree steward",
+   "group": "nature-and-water",
+   "applies": true,
+   "rank": 22,
+   "evidence": [
+    {
+     "rule": "As many street trees showing stewardship as the city average, or more",
+     "met": true,
+     "found": "street trees within 400 m showing signs of stewardship: 47.6% (citywide 25.2%); 397 of 834 trees",
+     "threshold": "at or above the citywide figure",
+     "source": "2015 Street Tree Census (NYC Open Data uvpi-gqnh), living trees, steward not 'None'",
+     "strength": 0.889
+    }
+   ]
+  },
+  {
+   "id": "park-volunteer",
+   "name": "Park volunteer",
+   "group": "nature-and-water",
+   "applies": true,
+   "rank": 13,
+   "evidence": [
+    {
+     "rule": "A park on or beside the site",
+     "met": true,
+     "found": "Riverside Park, on the site; also West Harlem Piers Park, 30 m away",
+     "threshold": "within 100 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 1.0
+    }
+   ]
+  },
+  {
+   "id": "birdwatcher",
+   "name": "Birdwatcher",
+   "group": "nature-and-water",
+   "applies": true,
+   "rank": 17,
+   "evidence": [
+    {
+     "rule": "Woodland, wetland or a nature reserve within a ten-minute walk",
+     "met": false,
+     "found": "none within 800 m; the nearest is 1,225 m away",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.0
+    },
+    {
+     "rule": "The shoreline within a five-minute walk",
+     "met": true,
+     "found": "a shoreline 39 m away; 2 in all within 400 m",
+     "threshold": "within 400 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.901
+    }
+   ]
+  },
+  {
+   "id": "paddler",
+   "name": "Kayaker",
+   "group": "nature-and-water",
+   "applies": true,
+   "rank": 26,
+   "evidence": [
+    {
+     "rule": "The shoreline within a five-minute walk and a boathouse or launch within a twenty-minute walk",
+     "met": true,
+     "found": "a shoreline 39 m away; 2 in all within 400 m; and West Harlem Piers, 346 m away",
+     "threshold": "within 400 m; and within 1,600 m",
+     "source": "OpenStreetMap (Overpass API); NYC Parks kayak and canoe launches (NYC Open Data k3sr-iysq, 2019)",
+     "strength": 0.784
+    }
+   ]
+  },
+  {
+   "id": "angler",
+   "name": "Angler",
+   "group": "nature-and-water",
+   "applies": true,
+   "rank": 19,
+   "evidence": [
+    {
+     "rule": "A pier or fishing spot within a ten-minute walk",
+     "met": true,
+     "found": "a pier or fishing spot 86 m away; 3 in all within 800 m",
+     "threshold": "within 800 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.892
+    }
+   ]
+  },
+  {
+   "id": "river-watcher",
+   "name": "Sunset watcher",
+   "group": "nature-and-water",
+   "applies": true,
+   "rank": 18,
+   "evidence": [
+    {
+     "rule": "The shoreline within a five-minute walk",
+     "met": true,
+     "found": "a shoreline 39 m away; 2 in all within 400 m",
+     "threshold": "within 400 m",
+     "source": "OpenStreetMap (Overpass API)",
+     "strength": 0.901
+    }
+   ]
+  },
+  {
+   "id": "shade-seeker",
+   "name": "Heat-wave shade seeker",
+   "group": "heat-and-rain",
+   "applies": true,
+   "rank": 42,
+   "evidence": [
+    {
+     "rule": "The city's Heat Vulnerability Index is 4 or 5 here",
+     "met": true,
+     "found": "Heat Vulnerability Index (1 least, 5 most): 4; ZIP 10027: 4",
+     "threshold": "4 or more",
+     "source": "Heat Vulnerability Index Rankings by ZIP code area (NYC Open Data 4mhf-duep); the highest of the ZIP code areas the site touches",
+     "strength": 0.0
+    }
+   ]
+  },
+  {
+   "id": "flood-neighbour",
+   "name": "Neighbour on a street that floods",
+   "group": "heat-and-rain",
+   "applies": false,
+   "rank": null,
+   "evidence": [
+    {
+     "rule": "More street-flooding complaints per km2 than the city average",
+     "met": false,
+     "found": "street-flooding complaints per km2 of land within 400 m since 2020: 3 (citywide 31); 3 complaints on 0.92 km2 of land",
+     "threshold": "at or above the citywide figure",
+     "source": "311 Service Requests from 2020 (NYC Open Data erm2-nwe9), descriptors 'Street Flooding (SJ)' and 'Flooding on Street'",
+     "strength": 0.0
+    }
+   ]
+  }
+ ]
+}

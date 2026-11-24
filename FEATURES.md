@@ -767,3 +767,17 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
   it (Eric was refused at W 116th St and Riverside Drive, 70 m inside the south-west edge) is centred on the nearest
   point inside, also said to be approximate. Off the drawn area beyond the fix's reach it still says "You are outside …"
   and the view stays. The page's own question at opening moves nothing on such a fix.
+
+## The 11/23 pass: colour and the Add menu by the neighbour a thing helps
+- Recoloured by person (Eric, 11/23: "recolor Exit 12N: group by type of neighborhood person it helps instead of object type"): every kind
+  of proposal has a persona, the neighbour it helps first at the site (personas.json, v0: 46 personas in six groups, each of the 101 kinds
+  with its personas in order; personas-exit12n.json, the picker's file, says which 42 of them Exit 12N has; Riverside has all), and takes its group's
+  colour: Getting around blue, Daily regulars purple, Players vermillion, Gathering yellow, Nature and water green, Heat and rain sky blue
+  (the Okabe-Ito set, told apart under protan, deutan and tritan simulation by a test). The object's footprint and outline, the path, the pins
+  and their row pins, the lists' swatches and the card's quiet line all take it; the colour key names the groups; the court models keep the
+  courts' look. The unresolved create-your-own stays grey (Other). A proposal saved under the old family colours is read in its group's.
+  The heat's families are as before.
+- The Add menu by person (same words): the top level is the six groups, then the people (Dog walker, Cyclist, Climber ...), then each kind
+  under the person it helps first, objects and paths together. A phone's first view is the six groups, shut. The search finds a kind by its
+  name and then by a person's name ("dog" finds the Dog walker's kinds). "Unhoused neighbour" is kept out of the menu, the key and the search.
+  Riverside's own list is grouped the same way. Check 62.

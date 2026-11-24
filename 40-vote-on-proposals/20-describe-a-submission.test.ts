@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { typeColor } from "./12-group-the-types";
 import { EXISTING_KINDS, jointOf, jointSchema, meSchema, MemoryStore, changeOf, hasSupport, isChange, lengthOf, netVotes, othersVoted, submissionSchema, type Submission } from "./20-describe-a-submission";
 
 const sub = (id: string): Submission => ({ id, kind: "point", typeId: "add-tree", widthM: 1.5, shape: "circle", color: "#6f9b2c", coords: [[0, 0, 3]], authorId: "a", votes: [], createdAt: 1 });
@@ -47,6 +48,14 @@ describe("authors and others: saved with the author's +, always the author's, fo
     expect([parsed.othersVoted, parsed.forkedFrom]).toEqual([true, "orig-1"]);
     const bare = submissionSchema.parse({ ...api, forkedFrom: null });
     expect([bare.othersVoted, bare.forkedFrom]).toEqual([undefined, undefined]);
+  });
+});
+
+describe("a stored proposal's colour", () => {
+  it("is read as its type's colour now (the group's, 2026-11-23), whatever colour the row was saved with", () => {
+    const api = { ...sub("s1"), typeId: "dog-run", color: "#00a650", shape: "circle", waypoints: null, note: null, rotationDeg: null, label: null };
+    expect(submissionSchema.parse(api).color).toBe(typeColor("dog-run"));
+    expect(submissionSchema.parse({ ...api, typeId: "create-your-own", color: "#abcdef" }).color).toBe(typeColor("create-your-own"));
   });
 });
 

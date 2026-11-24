@@ -8,7 +8,7 @@
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
-import { familiesInUse, familyKey } from "@show-the-ground/74-key-the-colours";
+import { groupKey, groupsInUse } from "@show-the-ground/74-key-the-colours";
 import { doRow, proposalRow, sectionHtml } from "@show-the-ground/78-build-a-pane";
 import { rankSelectProposals } from "@draw-proposals/84-list-the-top-proposals";
 import { rowPin } from "@draw-proposals/56-design-the-pins";
@@ -241,7 +241,7 @@ export function showTheProposals(app: App, ground: Ground, opts: ProposalViewOpt
   app.on("submission-selected", () => renderProposals());
   /** The colour key under Colours: the families on the map (74), rebuilt with the drawings. */
   function renderKey(next: readonly Submission[]) {
-    keySlot.replaceChildren(familyKey(familiesInUse(next)));
+    keySlot.replaceChildren(groupKey(groupsInUse(next)));
   }
   renderProposals();
   app.on("submissions", (next) => { void update([...next]); });

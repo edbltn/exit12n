@@ -380,7 +380,7 @@ describe("a proposal's view in the panes' one system (Eric, 2026-11-21: every pa
     const html = proposalCardHtml(bench, mineFacts, () => "", nav, "pane");
     expect(html).not.toMatch(/class="head"|id="close"|class="title"/);
   });
-  it("reads in order: what it is, its family and by whom, the vote with its tally, the actions, then Details", () => {
+  it("reads in order: what it is, its group and by whom, the vote with its tally, the actions, then Details", () => {
     const html = proposalCardHtml(theirs, theirFacts, () => "", nav, "pane");
     const at = (s: string) => { const i = html.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
     expect(at('id="card-what"')).toBeLessThan(at('id="card-meta"'));
@@ -390,7 +390,7 @@ describe("a proposal's view in the panes' one system (Eric, 2026-11-21: every pa
     expect(at('id="copy"')).toBeLessThan(at('id="card-details-button"'));
     expect(at('id="card-details-button"')).toBeLessThan(at('id="card-details"'));
     expect(html).toMatch(/<p class="pane-lead peek-keep" id="card-what">A food truck or a food cart parked here<\/p>/);
-    expect(html).toMatch(/<p class="pane-hint peek-keep" id="card-meta"><span class="swatch" style="background:[^"]+" aria-hidden="true"><\/span>Food and markets · By Maya · 3\.5&nbsp;m radius, square<\/p>/);
+    expect(html).toMatch(/<p class="pane-hint peek-keep" id="card-meta"><span class="swatch" style="background:[^"]+" aria-hidden="true"><\/span>Gathering · By Maya · 3\.5&nbsp;m radius, square<\/p>/);
   });
   it("keeps every control's id: the vote, Share, Copy, Details, and the shaping fields", () => {
     const html = proposalCardHtml(bench, mineFacts, () => "", nav, "pane");

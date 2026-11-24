@@ -8,8 +8,8 @@
 // gone"; where it stands against the window and the map's controls is check 13's).
 // Key: it places a bench, a tree and a bike lane (each with its +) and reads the colour key, once as
 // 20-show-the-ground/74-key-the-colours.ts builds it (dev server) and once in the View window that places it
-// (its Colours group `#view-colours`; a SKIP line until it exists): every family of the drawings on the map is listed, in the families'
-// order, each swatch the family's own colour (recomputed here from proposal-families.json, as 40-vote-on-proposals/12-group-the-types.ts does). Every row
+// (its Colours group `#view-colours`; a SKIP line until it exists): every persona group of the drawings on the map is listed, in the groups'
+// order, each swatch the group's own colour (the first chosen persona of each type, from personas.json and personas-exit12n.json, the six colours written out here). Every row
 // it saved goes in a `finally`. It refuses the shared API (:5112) unless `--allow-shared`.
 import { chromium } from "playwright";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -26,17 +26,16 @@ const url = new URL(opt("--url", "http://localhost:5173/"));
 url.searchParams.set("tip", "0");
 if (/:5112\b/.test(api) && !flag("--allow-shared")) { console.log("Refusing the shared API (:5112): pass --api for your own, or --allow-shared"); process.exit(2); }
 
-// The families' colours, as 12-group-the-types.ts makes them: the family hue at saturation 0.72, lightness 0.5.
+// The groups' colours (Eric, 2026-11-23: colour by the person a thing helps): the type's first persona's group, from
+// personas.json, and the six colours as 13-serve-by-persona.ts names them (written out here so the check is its own witness);
+// the unresolved create-your-own is the grey of Other.
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const families = JSON.parse(readFileSync(join(root, "40-vote-on-proposals/proposal-families.json"), "utf8")).families;
-const hslHex = (h, s, l) => {
-  const a = s * Math.min(l, 1 - l);
-  const f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
-  return `#${f(0)}${f(8)}${f(4)}`;
-};
-const familyOfType = (typeId) => families.find((f) => typeId in f.types)?.id ?? "other";
-const familyHex = (id) => { const f = families.find((x) => x.id === id); return f ? hslHex(f.hue, 0.72, 0.5) : hslHex(0, 0, 0.62); };
-const familyOrder = [...families.map((f) => f.id), "other"];
+const personas = JSON.parse(readFileSync(join(root, "40-vote-on-proposals/personas.json"), "utf8"));
+const GROUP_HEX = { "getting-around": "#0072b2", "daily-regulars": "#cc79a7", players: "#d55e00", gathering: "#f0e442", "nature-and-water": "#009e73", "heat-and-rain": "#56b4e9", other: "#9e9e9e" };
+const chosen = new Set(JSON.parse(readFileSync(join(root, "40-vote-on-proposals/personas-exit12n.json"), "utf8")).personas.filter((p) => p.applies).map((p) => p.id));
+const groupOfType = (typeId) => { const list = personas.kinds[typeId]?.personas; if (typeId === "create-your-own" || !list) return "other"; const first = list.find((id) => chosen.has(id) && id !== "unhoused-neighbour") ?? "walker"; return personas.personas.find((p) => p.id === first).group; };
+const groupHex = (id) => GROUP_HEX[id] ?? GROUP_HEX.other;
+const groupOrder = [...personas.groups.map((g) => g.id), "other"];
 const rgbHex = (css) => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(css ?? ""); return m ? "#" + m.slice(1, 4).map((v) => (+v).toString(16).padStart(2, "0")).join("") : String(css); };
 
 const browser = await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl", "--disable-gpu-sandbox"] });
@@ -135,35 +134,35 @@ try {
   // window that places it (proposal-list's; a SKIP line until the window is in the tree).
   const readKey = () => {
     const onMap = window.exit12n.state.submissions.filter((s) => s.votes.some((v) => v.dir === 1)).map((s) => s.typeId);
-    const items = [...document.querySelectorAll("#colour-key [data-family]")].filter((el) => el.getBoundingClientRect().width > 0).map((el) => ({
-      family: el.getAttribute("data-family"), label: el.textContent.trim(), swatch: getComputedStyle(el.querySelector(".swatch") ?? el).backgroundColor,
+    const items = [...document.querySelectorAll("#colour-key [data-group]")].filter((el) => el.getBoundingClientRect().width > 0).map((el) => ({
+      group: el.getAttribute("data-group"), label: el.textContent.trim(), swatch: getComputedStyle(el.querySelector(".swatch") ?? el).backgroundColor,
     }));
     return { onMap, items };
   };
   const judge = (name, key) => {
-    const want = [...new Set(key.onMap.map(familyOfType))];
-    const listed = key.items.map((i) => i.family);
+    const want = [...new Set(key.onMap.map(groupOfType))];
+    const listed = key.items.map((i) => i.group);
     const missing = want.filter((f) => !listed.includes(f));
-    const wrong = key.items.filter((i) => rgbHex(i.swatch) !== familyHex(i.family)).map((i) => `${i.family} ${rgbHex(i.swatch)} ≠ ${familyHex(i.family)}`);
-    const inOrder = listed.every((f, i) => i === 0 || familyOrder.indexOf(listed[i - 1]) < familyOrder.indexOf(f));
+    const wrong = key.items.filter((i) => rgbHex(i.swatch) !== groupHex(i.group)).map((i) => `${i.group} ${rgbHex(i.swatch)} ≠ ${groupHex(i.group)}`);
+    const inOrder = listed.every((f, i) => i === 0 || groupOrder.indexOf(listed[i - 1]) < groupOrder.indexOf(f));
     verdict(name, key.items.length > 0 && !missing.length && !wrong.length && inOrder,
-      `listed ${key.items.map((i) => `${i.family} ${rgbHex(i.swatch)}`).join(", ") || "none"}; on the map ${want.join(", ")}${missing.length ? `; missing ${missing.join(", ")}` : ""}${wrong.length ? `; ${wrong.join("; ")}` : ""}${inOrder ? "" : "; out of order"}`);
+      `listed ${key.items.map((i) => `${i.group} ${rgbHex(i.swatch)}`).join(", ") || "none"}; on the map ${want.join(", ")}${missing.length ? `; missing ${missing.join(", ")}` : ""}${wrong.length ? `; ${wrong.join("; ")}` : ""}${inOrder ? "" : "; out of order"}`);
   };
   const built = await page.evaluate(async (readKeySrc) => {
     let m;
     try { m = await import("/20-show-the-ground/74-key-the-colours.ts"); } catch { return null; }
-    const el = m.familyKey(m.familiesInUse(window.exit12n.state.submissions));
+    const el = m.groupKey(m.groupsInUse(window.exit12n.state.submissions));
     el.style.cssText = "position:absolute;left:0;top:0;z-index:9999;background:#fff";
     document.body.appendChild(el);
     const key = (0, eval)(`(${readKeySrc})`)();
     el.remove();
     return key;
   }, readKey.toString());
-  if (built) judge("Colour key (familyKey)", built); else console.log("Colour key (familyKey): SKIP (not a dev server: the module's source is not served)");
+  if (built) judge("Colour key (groupKey)", built); else console.log("Colour key (groupKey): SKIP (not a dev server: the module's source is not served)");
   // The View window keeps the toolbar's `#layers-button`; its Colours group is `#view-colours` (proposal-list's).
   if (await page.$("#view-colours")) {
     await page.click("#view-button, #layers-button");
-    await page.waitForSelector("#view-colours #colour-key [data-family]", { state: "visible", timeout: 10_000 }).catch(() => {});
+    await page.waitForSelector("#view-colours #colour-key [data-group]", { state: "visible", timeout: 10_000 }).catch(() => {});
     const key = await page.evaluate(readKey);
     await shoot(page, out.replace(/\.png$/, "-key.png"));
     judge("Colour key (View window)", key);

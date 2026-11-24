@@ -2,6 +2,7 @@
 // with 50-find-proposal-areas), plus the store that keeps them and their votes.
 import { z } from "zod";
 import type { Kind, Shape } from "./10-define-proposal-types";
+import { typeColor } from "./12-group-the-types";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 
 export type { Kind, Shape, XYZ };
@@ -110,7 +111,7 @@ export const submissionSchema: z.ZodType<Submission, z.ZodTypeDef, unknown> = z.
   forkedFrom: z.string().nullish().transform((v) => v ?? undefined),
   existing: existingSchema.nullish().transform(absent),
   from: xyz.nullish().transform(absent),
-});
+}).transform((s) => ({ ...s, color: typeColor(s.typeId) })); // a row saved under the families' colours is drawn in its group's (2026-11-23)
 
 export interface JointVote { voterId: string; submissionId: string; phase?: number }
 export interface Joint { id: string; members: string[]; votes: JointVote[] }
