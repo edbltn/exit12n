@@ -264,3 +264,58 @@ def test_exit12n_restored_streets_resolve_to_a_point_on_the_board(said, label):
     assert match.sure and leaf['label'] == label
     region = json.loads((ROOT / '10-fetch-the-ground/data/region.json').read_text())
     assert point_in_polygons((leaf['x'], leaf['y']), region['neighbourhood']['outlines'])
+
+
+# The production log of 2026-11-22: a thing asked for at the mouth of the railway tunnel found no place, because the
+# index had no railway. The open tracks and the mouth where the line leaves its tunnel are places on Exit 12N's board
+# (site.json's rails); Riverside's line runs under the park the whole way, so it gets neither. Made-up wordings.
+@pytest.mark.parametrize("said,label", [
+    ("the tunnel", "Railway tunnel mouth"),
+    ("where the trains come out of the tunnel", "Railway tunnel mouth"),
+    ("the amtrak tunnel exit", "Railway tunnel mouth"),
+    ("the railroad tunnel", "Railway tunnel mouth"),
+    ("the train tracks", "Railway tracks"),
+    ("the amtrak line", "Railway tracks"),
+])
+def test_the_railway_and_its_tunnel_mouth_are_places_on_exit12n(said, label):
+    index = bvi.build("", ROOT)
+    got, leaf = resolve(index, said)
+    assert got.sure and leaf and leaf["label"] == label, (said, got, leaf)
+    site = json.loads((ROOT / "10-fetch-the-ground/data/site.json").read_text())
+    rails = [f for f in site["features"] if f["kind"] == "rail"]
+    if label == "Railway tunnel mouth":  # where an underground stretch of a line meets an open one
+        mouths = [p for u in rails if u["underground"] for o in rails if not o["underground"] and o["name"] == u["name"]
+                  for p in (u["pts"][0], u["pts"][-1]) for q in (o["pts"][0], o["pts"][-1]) if math.hypot(p[0] - q[0], p[1] - q[1]) < 8]
+        assert min(math.hypot(leaf["x"] - p[0], leaf["y"] - p[1]) for p in mouths) < 10, leaf
+
+
+def test_riverside_has_no_railway_place_its_line_is_underground():
+    index = bvi.build("riverside-85-120", ROOT)
+    assert not [x for x in leaves(index) if x["label"] in ("Railway tunnel mouth", "Railway tracks")]
+
+
+# The roads the ramp joins, as the workshop and the log say them ("the highway", "the road"): the parkway and 12th
+# Avenue, each once, where they pass nearest the ramp; and Sakura Park by its trees. Made-up wordings.
+@pytest.mark.parametrize("said,label", [
+    ("the highway", "Henry Hudson Parkway at the ramp"),
+    ("the west side highway", "Henry Hudson Parkway at the ramp"),
+    ("the parkway", "Henry Hudson Parkway at the ramp"),
+    ("12th avenue", "12th Avenue at the ramp"),
+    ("twelfth avenue", "12th Avenue at the ramp"),
+    ("the cherry blossoms", "Sakura Park"),
+])
+def test_the_roads_the_ramp_joins_and_the_cherry_trees(said, label):
+    index = bvi.build("", ROOT)
+    got, leaf = resolve(index, said)
+    assert got.sure and leaf and leaf["label"] == label, (said, got, leaf)
+    if "at the ramp" in label:
+        ramp = [x for x in leaves(index) if x["kind"] == "ramp"]
+        assert min(math.hypot(leaf["x"] - r["x"], leaf["y"] - r["y"]) for r in ramp) < 120, leaf
+
+
+def test_the_bare_cherry_trees_are_not_sakura_park():
+    # Cherry Walk is the cherry path: the bare words name no one park (review, 11/23, finding g)
+    index = bvi.build("", ROOT)
+    for said in ("the cherry trees", "cherry trees"):
+        got, leaf = resolve(index, said)
+        assert not (got.sure and leaf and leaf["label"] == "Sakura Park"), (said, got, leaf)

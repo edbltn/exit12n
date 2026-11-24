@@ -273,6 +273,34 @@ describe("VoiceFlow, with the voice log", () => {
     expect(turns[1]).toMatchObject({ outcome: { did: "asked", confirm: "confirmed" } });
   });
 
+  it("records a turn whose action threw, so no try leaves no trace (log, 11/22)", async () => {
+    const { flow, sent, settle } = await logged({ action: "go:p3" });
+    (flow as unknown as { deps: { actions: VoiceActions } }).deps.actions.goToProposal = () => { throw new Error("no camera yet"); };
+    expect((await flow.heard("show me the basketball court")).did).toBe("not-understood");
+    await settle();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ heard: "show me the basketball court", error: "flow: no camera yet", outcome: { did: "error", line: "That did not work. Please say it again." } });
+    expect(flow.view.line).toBe("That did not work. Please say it again.");
+  });
+
+  it("ends a turn that threw as superseded, and leaves the view alone, when a newer line took over (e)", async () => {
+    const { flow, sent, settle } = await logged({ action: "hide-trees" });
+    const actions = (flow as unknown as { deps: { actions: VoiceActions } }).deps.actions;
+    let fail!: () => void;
+    actions.setLayer = () => new Promise<void>((_, no) => { fail = () => no(new Error("no ground yet")); });
+    const slow = flow.heard("hide the trees");
+    await settle(); await settle();
+    actions.setLayer = async () => {};
+    await flow.heard("hide the trees");
+    const line = flow.view.line;
+    fail();
+    await slow;
+    await settle();
+    expect(flow.view.line).toBe(line);
+    const first = sent.find((r) => r.error?.includes("no ground yet"));
+    expect(first?.outcome?.did).toBe("superseded");
+  });
+
   it("records a line done at once, with the action and the line shown", async () => {
     const { flow, sent, settle } = await logged({ action: "go:p3" });
     await flow.heard("show me the basketball court");
@@ -738,5 +766,100 @@ describe("his six tries: paths said in the ways he said them", () => {
     await flow.heard("hide the trees");
     expect(findRoute).not.toHaveBeenCalled();
     expect(decide.mock.calls.at(-1)![0]).toBe("hide the trees");
+  });
+});
+
+// The production log of 2026-11-22 (13:44): a thing the Add menu has no kind for, asked for by a place with a reason
+// with a reason holding "from", was refused with "Which kind of path should
+// connect those places?". The workshop drew the same thing by hand as a create-your-own. Made-up lines of its shape.
+describe("a thing the menu has no kind for (Exit 12N log, 11/22)", () => {
+  const pier = { id: "old-pier", label: "Old pier", kind: "landmark", x: 40, y: -60 };
+  function custom(found: Partial<FoundPlace> = {}, answer: Partial<Decided> = { action: null, confidence: 0.09, by: "model" }) {
+    const did: string[] = [];
+    const flow = new VoiceFlow({
+      actions: {
+        submissions: () => [], openProposal: () => null, goToProposal: (id) => { did.push(`go ${id}`); }, goToPlace: (v) => { did.push(`place ${v}`); },
+        openTop: () => {}, firstView: () => {}, vote: async () => {}, setLayer: () => {},
+        startAdding: async (t, at, note, label) => { did.push(`add ${t}${at ? ` at ${at.join(",")}` : ""} named ${label ?? "-"} note ${note ?? "-"}`); },
+        startPath: async () => { did.push("path"); },
+        goToSpot: (x, y) => { did.push(`spot ${x},${y}`); }, focus: () => [0, 0],
+      },
+      decide: async () => ({ action: null, confidence: 0.9, by: "local", cached: false, ...answer }),
+      findPlace: async () => ({ status: "none", place: null, node: null, by: "local", confidence: 0, ...found }),
+      findRoute: async () => ({ status: "none", from: null, to: null, by: "local", confidence: 0 }),
+      show: () => {},
+    });
+    return { flow, did };
+  }
+
+  it("offers it under its own name at the place said, with the reason as its note, after the tap", async () => {
+    const { flow, did } = custom({ status: "place", place: pier, confidence: 0.9, how: "named" });
+    const o = await flow.heard("Add a gate by the old pier to keep kids from climbing onto the rocks");
+    expect(o).toMatchObject({ did: "asked", action: { kind: "add", typeId: "create-your-own", name: "gate", label: "Gate" } });
+    expect(flow.view.line).toBe("Put a new gate at Old pier?");
+    expect(did).toEqual(["spot 40,-60"]);
+    expect(await flow.confirm()).toBe(true);
+    expect(did.at(-1)).toBe("add create-your-own at 40,-60 named Gate note A gate to keep kids from climbing onto the rocks");
+  });
+
+  it("never asks which kind of path when no path was named", async () => {
+    const { flow } = custom();
+    const o = await flow.heard("build a little free library between the lawn and the playground");
+    expect(flow.view.line).not.toMatch(/kind of path/i);
+    expect(o).toMatchObject({ did: "asked", action: { typeId: "create-your-own", label: "Little free library" } });
+  });
+
+  it("keeps a line without an adding verb, a request with no thing, or a known kind as before", async () => {
+    for (const said of ["blorp the snargle", "what is the weather", "I want to go to the playground", "add it", "put the trees back"]) {
+      const { flow, did } = custom();
+      expect((await flow.heard(said)).did, said).toBe("not-understood");
+      expect(did, said).toEqual([]);
+    }
+    const known = custom({}, { action: "add:add-bench", confidence: 0.8, by: "local" });
+    expect(await known.flow.heard("add a bench")).toMatchObject({ did: "asked", action: { typeId: "add-bench" } });
+  });
+
+  // the second review (11/23)
+  it("adds another of a thing named outright even when one by that name is already proposed (page check, 11/24)", async () => {
+    const { flow } = custom({ status: "place", place: pier, confidence: 0.9, how: "named" }, { action: "go:g1", confidence: 0.9, by: "local" });
+    const deps = (flow as unknown as { deps: { actions: VoiceActions } }).deps;
+    deps.actions.submissions = () => [{ id: "g1", kind: "point", typeId: "create-your-own", label: "Gate", widthM: 1, coords: [[0, 0, 0]], authorId: "a", createdAt: 1, votes: [], note: null, color: "#888" } as Submission];
+    expect(await flow.heard("add a gate by the old pier")).toMatchObject({ did: "asked", action: { typeId: "create-your-own", name: "gate" } });
+  });
+
+  it("lets a fallback's guess of another kind give way to the thing named (no model: a gate is no bike lane) (page check, 11/24)", async () => {
+    const lane = custom({ status: "place", place: pier, confidence: 0.9, how: "named" }, { action: "add:add-protected-bike-lane", confidence: 0.5, by: "fallback" });
+    expect(await lane.flow.heard("add a gate by the old pier to keep kids from climbing onto the tracks")).toMatchObject({ did: "asked", action: { typeId: "create-your-own", name: "gate" } });
+    const play = custom({}, { action: "add:playground", confidence: 0.9, by: "local" }); // the local match on the place's word
+    expect(await play.flow.heard("build a little free library between the lawn and the playground")).toMatchObject({ did: "asked", action: { typeId: "create-your-own", label: "Little free library" } });
+    // a fallback that names the kind said stays ("add a bench"), and the model's answer is never overruled
+    const bench = custom({}, { action: "add:add-bench", confidence: 0.5, by: "fallback" });
+    expect(await bench.flow.heard("add a bench")).toMatchObject({ action: { typeId: "add-bench" } });
+    const model = custom({}, { action: "add:add-protected-bike-lane", confidence: 0.8, by: "model" });
+    expect((await model.flow.heard("add a gate")).action).toMatchObject({ typeId: "add-protected-bike-lane" });
+  });
+
+  it("never makes a create-your-own of a known kind the model was unsure of (a)", async () => {
+    const { flow } = custom({}, { action: "add:add-bench", confidence: 0.2, by: "model" });
+    const o = await flow.heard("add a bench made of old railway sleepers");
+    expect(o.action?.kind === "add" && o.action.typeId === "create-your-own").toBe(false);
+  });
+
+  it("keeps the said casing of a create-your-own's name in the confirm line (g)", async () => {
+    const { flow } = custom({ status: "place", place: pier, confidence: 0.9, how: "named" });
+    const o = await flow.heard("add a Little Free Library by the old pier");
+    expect(o).toMatchObject({ did: "asked", action: { typeId: "create-your-own", name: "Little Free Library", label: "Little Free Library" } });
+    expect(flow.view.line).toBe("Put a new Little Free Library at Old pier?");
+  });
+
+  it("puts a path's reason into its note (f)", async () => {
+    const notes: (string | null)[] = [];
+    const { flow } = custom({}, { action: "add:add-bike-lane", confidence: 0.8, by: "local" });
+    const deps = (flow as unknown as { deps: { actions: VoiceActions; findRoute: unknown } }).deps;
+    deps.actions.startPath = async (_t, _a, _b, note) => { notes.push(note ?? null); };
+    deps.findRoute = async () => ({ status: "route", from: { id: "a", label: "the tennis courts", kind: "court", x: 0, y: 0 }, to: { id: "b", label: "the river", kind: "river", x: 90, y: 0 }, confidence: 0.9, by: "local" });
+    expect(await flow.heard("add a bike path so kids can ride safely from the tennis courts to the river")).toMatchObject({ did: "asked" });
+    expect(await flow.confirm()).toBe(true);
+    expect(notes).toEqual(["So kids can ride safely"]);
   });
 });
