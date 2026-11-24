@@ -14,6 +14,7 @@ import {
 import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { App, LayerName } from "./05-keep-the-app-state";
 import { AREA, AREA_KEY, FEATURES, type Area } from "./12-know-the-area";
+import { EXAGGERATION } from "./19-exaggerate-the-heights";
 import { GroundGrid, GroundGrids } from "./20-load-the-ground";
 import { Region, type Bounds, type Tier } from "./25-mark-the-region";
 import { COMPACT_STARTUP, GROUND_PHOTO } from "./15-read-the-data-files";
@@ -414,7 +415,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   const raiseOnce = (): Promise<Structures> => (raising ??= raise());
   void (async () => {
     const textured = profile.time("textures", textureTheSurfaces(shared));
-    const laid = profile.time("streets", layTheStreets(shared)).then(COMPACT_STARTUP && !GROUND_PHOTO ? async (l) => {
+    const laid = profile.time("streets", layTheStreets(shared, EXAGGERATION.k === 1 ? undefined : (x, y) => EXAGGERATION.liftOnShown(grids.heightAtLocal(x, y)))).then(COMPACT_STARTUP && !GROUND_PHOTO ? async (l) => {
       await profile.time("coarsen phone ground", coarsenPhoneGroundOffThread(terrain.sets.flatMap((s) => s.tiles)));
       streets = l;
       if (l) terrain.group.add(l.group);

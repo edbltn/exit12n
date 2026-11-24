@@ -2,6 +2,7 @@
 // around the easement, the 2 m grid over the neighbourhood, the 8 m context for the
 // fog of war), with bilinear sampling and the cell <-> lat/lon <-> local-metre
 // bookkeeping every later step relies on.
+import { EXAGGERATION } from "./19-exaggerate-the-heights";
 import { restoreHeightDifferences } from "./21-restore-height-differences";
 import { LocalMetres, type XYZ } from "./10-measure-in-metres";
 import { COMPACT_STARTUP, GROUND_DATA_URL, MissingFile, decodeInt16, fetchBinary, fetchJson, groundMetaSchema, type GroundMeta } from "./15-read-the-data-files";
@@ -18,7 +19,8 @@ export class GroundGrid {
   }
 
   /** A grid's metadata and heights: the int16 centimetres when the fetch step wrote them (and their
-   *  `.gz` sibling), else the float32 file. */
+   *  `.gz` sibling), else the float32 file; stretched by the page's exaggeration (19), so everything that reads them
+   *  stands on the ground as drawn. */
   static async load(metaFile = "heights.json"): Promise<GroundGrid> {
     const meta = await fetchJson(GROUND_DATA_URL + metaFile, groundMetaSchema).catch((e: unknown) => {
       if (e instanceof MissingFile) throw new Error(`${metaFile} is missing: run 10-fetch-the-ground first (00-set-up/00-start-everything.sh does)`);
@@ -30,7 +32,7 @@ export class GroundGrid {
         ? restoreHeightDifferences(new Int16Array(await fetchBinary(GROUND_DATA_URL + enc.file)), meta.width)
         : new Int16Array(await fetchBinary(GROUND_DATA_URL + enc.file)), enc.scale, enc.offset, enc.noData)
       : new Float32Array(await fetchBinary(GROUND_DATA_URL + meta.heightsFile));
-    return new GroundGrid(meta, heights);
+    return new GroundGrid(meta, EXAGGERATION.stretch(heights));
   }
 
   get west() { return this.meta.bbox[0]; }
