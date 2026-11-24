@@ -37,6 +37,7 @@ import { untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
 import { pressOnOf, releasedWithoutADrag, routeAPress, toggledByATap, waypointUnder, type PathOnScreen } from "./46-route-a-press";
+import { pressIs, tapDoes, type PressKind } from "./47-tell-a-tap";
 import { DrawingTool, OUTSIDE, boxHits, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
 import { keepInStep } from "./72-keep-in-step-with-the-room";
 import type { Action, History } from "./45-remember-the-actions";
@@ -231,6 +232,13 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   let there: WhatIsThere | null = null, thereStats: ThereStats | null = null;
   /** Where the pointer last put the ghost (the placement to come). */
   let ghostAt: Pick | null = null;
+  /** A path chosen in a tap's Add (47): its first waypoint, the tapped point; the next tap is its second. */
+  let secondFor: Pick | null = null;
+  function endSecondWait(): void {
+    secondFor = null;
+    delete document.body.dataset.secondWaypoint;
+    chrome?.setPromptLine(null);
+  }
   /** A copy under way (the card's Copy, or Cmd/Ctrl+V): the type armed for it, and the note and name the copy gets. */
   let copying: { typeId: string; note: string | null; label: string | null; lengthM?: number } | null = null;
   /** The one line a copy under way shows (Eric, 2026-11-16: nothing else, and nothing else moves), or null. */
@@ -271,6 +279,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     // a copy under way ends when its placement is no longer armed (Escape, Select, another preset, or it was put down)
     if (copying && (tool.mode === "select" || tool.style.typeId !== copying.typeId)) copying = null;
     syncCopyChrome();
+    // a path chosen at a tap waits for its second waypoint only while its draft and Draw path last (Escape, Cancel, Select)
+    if (secondFor && (tool.mode !== "path" || !tool.draft)) endSecondWait();
     if (c.paint) { painter?.paint(); objects?.render(); changes?.render(tool.visibleChanges()); }
     if (c.handles) { painter?.renderHandles(); objects?.render(); refreshGhost(); }
     // a vote with others changes what a pin wears (its conditional mark), and nothing else on the map
@@ -583,6 +593,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       armTouch(ev);
       return;
     }
+    // a path waiting for its second waypoint: the press is the camera's (a drag pans), and its tap is that waypoint (onClick)
+    if (tool.mode === "path" && secondFor) return;
     if (tool.mode === "path") {
       const p = ground.pick(ev.clientX, ev.clientY);
       if (!p) return;
@@ -825,25 +837,60 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     if (!objects?.ghost && !ghostAt && !painter?.ghostThing) return;
     showGhost(ghostAt);
   }
-  app.on("menu", () => refreshGhost());
+  app.on("menu", (m) => { refreshGhost(); if (m !== "presets") painter?.setSpot(null); });
   // The wheel, a two-finger scroll and a trackpad pinch (ctrl and the wheel) are the camera's everywhere, over the
   // ghost and the selection too: a drawing is turned and sized only by its selection box (Eric, 2026-11-04).
 
   // ── clicks: place, select ──────────────────────────────────────────────
   let down: { x: number; y: number; button: number } | null = null;
   canvas.addEventListener("pointerdown", (ev) => { down = { x: ev.clientX, y: ev.clientY, button: ev.button }; });
+  // A tap or a drag (47): the press's farthest wander, its time and the most fingers down at once, from the window's capture
+  // (before the dropdown and the list hear the press and close), with what was open and selected when it came down.
+  const fingersDown = new Set<number>();
+  let trace: { id: number; x: number; y: number; t: number; movedPx: number; fingers: number; pointer: "mouse" | "touch" | "pen"; openBefore: boolean; selected: boolean } | null = null;
+  window.addEventListener("pointerdown", (ev) => {
+    // a first pointer starts afresh (a release outside the window may never have been heard)
+    if (ev.isPrimary) fingersDown.clear();
+    fingersDown.add(ev.pointerId);
+    if (trace && ev.pointerId !== trace.id && fingersDown.has(trace.id)) { trace.fingers = Math.max(trace.fingers, fingersDown.size); return; }
+    trace = ev.target === canvas ? { id: ev.pointerId, x: ev.clientX, y: ev.clientY, t: ev.timeStamp, movedPx: 0, fingers: fingersDown.size, pointer: pointerOf(ev),
+      openBefore: !!app.state.menu || !!chrome?.pickListOpen, selected: tool.selectedIds().length > 0 || !!tool.selectedThing } : null;
+  }, { capture: true });
+  window.addEventListener("pointermove", (ev) => { if (trace && ev.pointerId === trace.id) trace.movedPx = Math.max(trace.movedPx, Math.hypot(ev.clientX - trace.x, ev.clientY - trace.y)); }, { capture: true });
+  const lift = (ev: PointerEvent) => { fingersDown.delete(ev.pointerId); if (ev.type === "pointercancel" && trace?.id === ev.pointerId) trace = null; };
+  window.addEventListener("pointerup", lift, { capture: true });
+  window.addEventListener("pointercancel", lift, { capture: true });
+  /** What the press now being let go was (47), or null when it was not one that began on the map. */
+  const pressNow = (ev: PointerEvent): PressKind | null => trace && trace.id === ev.pointerId
+    ? pressIs({ pointer: trace.pointer, movedPx: Math.max(trace.movedPx, Math.hypot(ev.clientX - trace.x, ev.clientY - trace.y)), ms: ev.timeStamp - trace.t, fingers: trace.fingers })
+    : null;
+  // After a finger's tap opens Add, the browser's own mouse events for that tap follow: their press on the map must not
+  // take the focus from the search (the keyboard would go down again). Kept off for a moment after such a tap.
+  let keepFocusUntil = 0;
+  window.addEventListener("mousedown", (ev) => { if (ev.timeStamp < keepFocusUntil && ev.target === canvas) ev.preventDefault(); }, { capture: true });
   // whether the last press was a finger's (a pin gives a finger a few pixels more than a mouse: 57's TAP_SLOP)
   container.addEventListener("pointerdown", (ev) => { lastPressTouch = ev.pointerType === "touch"; }, { capture: true });
   canvas.addEventListener("pointerup", (ev) => {
     const d = down; down = null;
+    const kind = pressNow(ev);
+    const facts = trace && trace.id === ev.pointerId ? { openBefore: trace.openBefore, selected: trace.selected } : null;
+    trace = null;
     if (!d || d.button !== 0 || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > (ev.pointerType === "touch" ? RIG.touchTapSlopPx : DRAG_PX)) return;
-    onClick(ev.clientX, ev.clientY);
+    onClick(ev.clientX, ev.clientY, kind === "tap" && facts ? { ...facts, touch: ev.pointerType !== "mouse", timeStamp: ev.timeStamp } : null);
   });
   // A double-click recentres the camera, only with the select tool.
   ground.rig.recentreOnDoubleClick = () => tool.mode === "select" && !pressTaken; // not a double-click on a waypoint or an object
-
-  function onClick(clientX: number, clientY: number) {
+  /** A click, or a tap let go on the map. `tap` is set for a short still press that began on the map (47): what was open and
+   *  selected when it came down. */
+  function onClick(clientX: number, clientY: number, tap: { openBefore: boolean; selected: boolean; touch: boolean; timeStamp: number } | null = null) {
     const p = ground.pick(clientX, clientY);
+    // a path chosen at a tap: this tap (or click) is its second waypoint, wherever it lands
+    if (secondFor && tool.mode === "path") {
+      if (!p) return;
+      if (tapDoes({ mode: "path", groupMode: false, on: "nothing", selected: false, openBefore: false, inRegion: p.inRegion, awaitingSecond: true }) === "refuse") { refuse(p); return; }
+      secondWaypoint(p);
+      return;
+    }
     if (tool.mode === "place") {
       if (!p) return;
       showGhost(null);
@@ -865,8 +912,66 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     // a thing already there (a tree in front, or the court or path on the ground): its panel, and no cluster selected
     const thing = thingUnder(clientX, clientY, p, hit);
     if (thing) { tool.selectExisting(thing); canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: null })); return; }
+    // a tap on empty ground with nothing selected and nothing open opens Add there (47); outside the drawable area it is refused
+    const does = tap && !hit ? tapDoes({ mode: "select", groupMode: !!(FEATURES.multiSelect && app.state.groupMode), on: "nothing", selected: tap.selected, openBefore: tap.openBefore, inRegion: p.inRegion, awaitingSecond: false }) : null;
+    if (does === "open-add" || does === "refuse") {
+      tool.select(null);
+      canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: { x: p.x, y: p.y, drawingId: null } }));
+      if (does === "refuse") refuse(p); else openAddHere(p, clientX, clientY, tap!);
+      return;
+    }
     tool.select(hit ? hit.id : null);
     canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_CLICK, { detail: { x: p.x, y: p.y, drawingId: hit?.id ?? null } }));
+  }
+
+  /** Open Add at a tapped point (47): a grey kite marks the spot while the menu is open, and what is chosen goes down there,
+   *  through the same placement as a click with it armed (the same refusals, save, undo and nearby offer); a path starts
+   *  there and waits for its second waypoint. Called in the pointerup that was the tap, so the search's focus is the
+   *  gesture's (a phone's keyboard comes up). */
+  function openAddHere(at: Pick, clientX: number, clientY: number, tap: { touch: boolean; timeStamp: number }): void {
+    if (!chrome) return;
+    painter?.setSpot({ x: at.x, y: at.y });
+    if (tap.touch) keepFocusUntil = tap.timeStamp + 1000;
+    chrome.openPresetsAt({ x: clientX, y: clientY }, (kind) => {
+      painter?.setSpot(null);
+      canvas.focus({ preventScroll: true }); // the keys (Escape) are the map's again, and a phone's keyboard goes
+      if (kind === "point") {
+        // where the tap was on the screen now (the camera may have moved since): a report pin goes on a building there
+        const c = clientOf(at.x, at.y);
+        showGhost(null);
+        place(at, c?.[0] ?? null, c?.[1] ?? null);
+        return;
+      }
+      if (!at.inRegion) { refuse(at); return; }
+      tool.beginPath(at);
+      secondFor = at;
+      promptSecond();
+    });
+  }
+  function promptSecond(): void {
+    // the kites and pins let the press through to the map meanwhile: the live end's kite sits under the cursor (90's CSS)
+    document.body.dataset.secondWaypoint = "";
+    chrome?.setPromptLine({ text: `${clickOrTap(undefined, true)} to place the second waypoint`, cancel: () => { tool.setMode("select"); app.clearStatus(); } });
+  }
+  /** The second waypoint of a path chosen at a tap: the path between the two, routed as a drag would route it, saved with
+   *  my + and selected. Too near the first (under half a metre), or no way found, and it waits for another tap. */
+  function secondWaypoint(p: Pick): void {
+    const first = secondFor;
+    if (!first) return;
+    if (Math.hypot(p.x - first.x, p.y - first.y) < 0.5) { app.status(`${clickOrTap(undefined, true)} a little further from the first waypoint`, "info"); return; }
+    endSecondWait();
+    const copy = copying;
+    act((async () => {
+      await tool.pathTo(p);
+      const s = await tool.endPath(copy ? `place a copy of ${plainName(copy)}` : undefined);
+      if (s) { if (copy) await finishCopy(s, copy); app.status(tool.isUnsaved(s) ? NOT_SAVED_YET : "Saved with your +", tool.isUnsaved(s) ? "error" : "info"); return; }
+      // no way there: the path starts again at the first waypoint and waits for another tap
+      if (tool.mode !== "path") return;
+      tool.beginPath(first);
+      secondFor = first;
+      promptSecond();
+      app.status(`No way found to there: ${clickOrTap()} another spot`, "info");
+    })(), "Drawing the path");
   }
 
   /** Select what a pin stands for, as a click on the thing itself does: the proposal; for a removal, the thing it would
@@ -942,6 +1047,15 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
         setHoverThing(null);
         painter?.setNode(null);
         showGhost(p);
+        return;
+      }
+      if (tool.mode === "path" && secondFor) {
+        // waiting for the second waypoint: the path follows the cursor from the first, as a drag shows it
+        app.setCursorTier(p ? p.tier : null);
+        setHoverThing(null);
+        setHover(null);
+        canvas.style.cursor = p?.inRegion ? "crosshair" : "not-allowed";
+        if (p?.inRegion) act(tool.pathTo(p), "Routing the path");
         return;
       }
       if (tool.mode === "path") {

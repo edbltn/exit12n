@@ -167,6 +167,8 @@ export class DrawingPainter {
   private readonly cutBounds: Bounds;
   private cutPainted = new Map<string, Painted>();
   private cursor: CSS2DObject | null = null;
+  /** The spot a tap opened Add at (47): a grey kite there while the menu is open. */
+  private spot: CSS2DObject | null = null;
   /** The hollow circle under the pointer, and where it stands (kept through a redraw of the handles). */
   private node: CSS2DObject | null = null;
   private nodeSpot: NodeSpot | null = null;
@@ -667,6 +669,21 @@ export class DrawingPainter {
     this.ground.requestRender();
   }
 
+  /** Where a tap on empty ground opened the Add menu (47): a grey kite on the spot, so what is chosen is seen to go there
+   *  (null takes it away). */
+  setSpot(at: { x: number; y: number } | null): void {
+    if (!at) { if (this.spot) { this.ground.scene.remove(this.spot); this.spot.element.remove(); this.spot = null; this.ground.requestRender(); } return; }
+    if (!this.spot) {
+      const el = document.createElement("div");
+      el.className = "kite-anchor cursor-kite tap-spot";
+      el.setAttribute("aria-hidden", "true");
+      el.innerHTML = `<div class="kite"><span class="kite-glyph">◆</span><span class="kite-stem"></span></div>`;
+      this.spot = new CSS2DObject(el);
+      this.ground.scene.add(this.spot);
+    }
+    this.spot.position.copy(this.world(at.x, at.y, 0.2));
+    this.ground.requestRender();
+  }
   /** With Draw path armed over open ground: a kite where the path would start, and a short hint (null hides it). */
   setCursorKite(at: { x: number; y: number } | null): void {
     if (!at) { if (this.cursor) { this.ground.scene.remove(this.cursor); this.cursor.element.remove(); this.cursor = null; this.ground.requestRender(); } return; }
