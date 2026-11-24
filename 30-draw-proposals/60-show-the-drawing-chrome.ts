@@ -35,7 +35,7 @@ import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { mountDropdown, type Dropdown } from "@show-the-ground/65-drop-a-menu";
-import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Kind, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
@@ -71,13 +71,18 @@ const shortLabel = (label: string) => { const s = label.replace(/^add (an? )?/i,
 const TREE = presetTree();
 /** Where the Add menu's last open groups are kept between visits. */
 const OPEN_KEY = "exit12n.add-menu.open";
-/** What a first visit shows (Eric, 2026-11-23, "keep it short on a phone"): on a phone the sheet's six groups, all shut, the search above them; on
- *  a desk the first group open, so its people and their types stand in the columns beside it. */
-const firstShown = (): string[] => (window.matchMedia(NARROW).matches ? [] : TREE[0] ? [TREE[0].key] : []);
+/** What a first visit shows (Eric, 2026-11-23, "keep it short on a phone"): on a phone the sheet's first level (the people,
+ *  and the types that stand on their own), every person shut, the search above them; on a desk the first person open, so
+ *  their types stand in the column beside it. */
+const firstShown = (): string[] => { const first = TREE.find((n) => !n.typeId); return window.matchMedia(NARROW).matches || !first ? [] : [first.key]; };
+/** Whether the menu is one level (twelve types or fewer: Riverside's). */
+const FLAT = TREE.every((n) => !!n.typeId);
 const keptOpen = (): string[] => {
   try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "null") as unknown; return Array.isArray(v) && v.every((k) => typeof k === "string" && findNode(TREE, k)) ? v as string[] : firstShown(); } catch { return firstShown(); }
 };
 const rowId = (n: PresetNode) => (n.suggest ? `preset-suggest-${n.key.slice(2)}` : n.typeId ? `preset-${n.typeId}` : `group-${n.key.replace(/:/g, "-")}`);
+/** Whether a type row is an object or a path (Eric, 11/24: "icons showing whether an item is an object or a path"). */
+const kindIcon = (kind: Kind | undefined) => (kind ? `<span class="kind-icon" data-kind="${kind}" role="img" aria-label="${kind === "line" ? "a path" : "an object"}" title="${kind === "line" ? "A path" : "An object"}">${kind === "line" ? PANE_ICONS.path : PANE_ICONS.object}</span>` : "");
 const swatch = (n: PresetNode) => (n.colour ? `<span class="swatch" style="background:${n.colour}" aria-hidden="true"></span>` : "");
 
 /** Whether the drawing shortcuts (Backspace, Delete, Escape) apply with the focus where it is: on the page itself
@@ -848,7 +853,7 @@ export class DrawingChrome {
   private typeRow(n: PresetNode, counts: Map<string, number>, trail = ""): string {
     const id = n.typeId!, on = !n.suggest && id === this.tool.style.typeId;
     return `<div class="row type ${n.suggest ? "suggest" : ""} ${on ? "active" : ""} ${n.key === this.active ? "cursor" : ""}" role="treeitem" aria-level="${n.level}" id="${rowId(n)}" data-key="${n.key}" data-type="${id}" aria-selected="${on}">
-      ${this.icon(id)}<span class="name">${escapeHtml(n.label)}${trail ? `<span class="trail">${escapeHtml(trail)}</span>` : ""}</span><span class="n">${n.suggest ? "" : counts.get(id) ?? ""}</span></div>`;
+      ${this.icon(id)}<span class="name">${escapeHtml(n.label)}${trail ? `<span class="trail">${escapeHtml(trail)}</span>` : ""}</span><span class="n">${n.suggest ? "" : counts.get(id) ?? ""}</span>${kindIcon(n.suggest ?? n.kind)}</div>`;
   }
   private groupRow(n: PresetNode): string {
     const open = this.open.includes(n.key);
@@ -858,8 +863,9 @@ export class DrawingChrome {
   private rowsOf(nodes: PresetNode[], counts: Map<string, number>): string {
     return nodes.map((n) => (n.typeId ? this.typeRow(n, counts) : this.groupRow(n))).join("");
   }
-  /** Columns (wide): the groups, the open group's people, the open person's types. A sheet (narrow): each
-   *  group's rows under it while it is open. A search: the matching types, each with its trail. */
+  /** Columns (wide): the first level (people, and the types on their own), the open person's types; one column when the
+   *  menu is one level. A sheet (narrow): each person's types under them while they are open. A search: the matching
+   *  types, each with its trail. */
   private renderList(): void {
     const list = this.presets.querySelector<HTMLElement>("#preset-list");
     if (!list || this.presets.hidden) return;
@@ -868,7 +874,7 @@ export class DrawingChrome {
     const narrow = window.matchMedia(NARROW).matches;
     const hits = searchPresets(TREE, this.search);
     this.hits = hits.map((h) => h.node);
-    list.className = this.search.trim() ? "found" : narrow ? "sheet" : "columns";
+    list.className = this.search.trim() ? "found" : narrow ? "sheet" : FLAT ? "columns flat" : "columns";
     if (this.search.trim()) {
       list.innerHTML = hits.length ? hits.map((h) => this.typeRow(h.node, counts, h.trail)).join("") : `<div class="empty muted">Nothing matches.</div>`;
     } else if (narrow) {
@@ -876,11 +882,10 @@ export class DrawingChrome {
         : `${this.groupRow(n)}${this.open.includes(n.key) ? `<div class="kids" role="group">${nested(n.children)}</div>` : ""}`)).join("");
       list.innerHTML = nested(TREE);
     } else {
-      const group = findNode(TREE, this.open[0] ?? ""), person = findNode(TREE, this.open[1] ?? "");
+      const person = findNode(TREE, this.open[0] ?? "");
       list.innerHTML = `
-        <div class="col" role="group" data-col="1">${this.rowsOf(TREE, counts)}</div>
-        <div class="col" role="group" data-col="2">${group ? this.rowsOf(group.children, counts) : ""}</div>
-        <div class="col" role="group" data-col="3">${person ? this.rowsOf(person.children, counts) : `<div class="empty muted">${forTheHand({ touch: "Tap", mouse: "Hover" })} someone to see what helps them.</div>`}</div>`;
+        <div class="col" role="group" data-col="1">${this.rowsOf(TREE, counts)}</div>`
+        + (FLAT ? "" : `<div class="col" role="group" data-col="2">${person && !person.typeId ? this.rowsOf(person.children, counts) : `<div class="empty muted">${forTheHand({ touch: "Tap", mouse: "Hover" })} someone to see what helps them.</div>`}</div>`);
     }
     list.querySelectorAll<HTMLElement>(".row").forEach((r) => {
       const key = r.dataset.key!;

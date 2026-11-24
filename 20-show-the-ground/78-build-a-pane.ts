@@ -44,6 +44,9 @@ export const PANE_ICONS = {
   square: icon(`<rect x="3.5" y="3.5" width="11" height="11"/>`),
   /** Here, where the figure stands (the map line's "Place here"): a spot in a ring. */
   here: icon(`<circle cx="9" cy="9" r="6"/><circle cx="9" cy="9" r="2"/>`),
+  /** What a type of the Add menu is: an object (one thing on a spot: a pin's head) or a path (a line between two ends). */
+  object: icon(`<circle cx="9" cy="7" r="3.5"/><path d="M9 10.5V16"/>`),
+  path: icon(`<circle cx="3.5" cy="14" r="1.5"/><circle cx="14.5" cy="4" r="1.5"/><path d="M5 13c3-1 2-6 5-6.5s2.5-1.5 3.5-1.8"/>`),
 } as const;
 
 /** The five rows: the whole set. */

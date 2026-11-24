@@ -54,10 +54,14 @@ describe("the Riverside menu", () => {
     }
     for (const small of ["add-bench", "drinking-fountain", "litter-and-recycling-bins", "add-planter-boxes", "wayfinding-sign"]) expect(ids).toContain(small);
   });
-  it("has Harrison's five report pins, each a point, each in the menu, none a model of a building", () => {
-    expect([...own].sort()).toEqual(["bathroom-problem", "bathroom-wanted", "ponding-after-rain", "tree-not-doing-well", "tree-wanted"]);
+  it("has Harrison's report pins and the Sinkhole, each a point, each in the menu, none a model of a building", () => {
+    expect([...own].sort()).toEqual(["bathroom-problem", "bathroom-wanted", "ponding-after-rain", "sinkhole", "tree-not-doing-well", "tree-wanted"]);
     for (const t of area?.types ?? []) { expect(t.kind).toBe("point"); expect(t.pin).toBe(true); expect(ids).toContain(t.id); }
     expect(area?.types?.find((t) => t.id === "ponding-after-rain")?.photo).toBe(true);
+    // the Riverside Park Conservancy's volunteer program by its name (granola, from the Harrison notes, 11/24); the id stays, so reports kept stay this type
+    expect(area?.types?.find((t) => t.id === "ponding-after-rain")?.label).toBe("Flooding or ponding (Rain Corps)");
+    expect(area?.types?.find((t) => t.id === "sinkhole")).toMatchObject({ label: "Sinkhole", kind: "point", pin: true, photo: true });
+    expect(ids.length).toBe(12); // Riverside's simple mode: twelve kinds, one level in the Add menu
     expect(area?.types?.find((t) => t.id === "tree-not-doing-well")?.snapToTree).toBe(true);
     expect(area?.families?.[0]?.id).toBe("reports");
     expect(Object.keys(area?.families?.[0]?.types ?? {}).sort()).toEqual([...own].sort());

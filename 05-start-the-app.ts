@@ -185,7 +185,7 @@ async function main(app: App, debug: DebugHandle) {
   await named;
   const tools = await drawProposals(app, ground, { store, authorId, voterId, pollMs: app.state.storeKind === "api" ? 3000 : 0, session });
   const views = showTheProposals(app, ground, { eligibleRows: FEATURES.topMap ? () => tools.eligibleRows() : undefined, me: { authorId, voterId }, selectDrawing: (id) => tools.select(id), hidden: tools.viewerHidden, hiddenOfMine: () => tools.hiddenOfMine(), showAgain: (id) => tools.showAgain(id),
-    remember: (label, undo, redo) => tools.remember(label, undo, redo) });
+    remember: (label, undo, redo) => tools.remember(label, undo, redo), fileKey: AREA_KEY });
   views.onLooks(() => tools.setOpacity((s) => views.opacityOf(s)));
   tools.setOthersHere(() => []); // the card's "Here too" rows: the proposals stacked or overlapping at its spot, no cluster mates
   // the address bar's proposal (`?p=`), Back and Forward, the top proposals and the flights (mobile-minimal, 11/10)

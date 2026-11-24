@@ -12,7 +12,7 @@ describe("the menu's sections (Eric, 2026-11-21: clearer hierarchy and sections)
     expect(new Set(all).size).toBe(all.length);
     expect(MENU_SECTIONS.find((s) => s.key === "you")!.rows).toEqual(["account"]);
     expect(MENU_SECTIONS.find((s) => s.key === "propose")!.rows).toEqual(["add", "top", "vote"]);   // Vote mode joined them (Eric, 2026-11-23)
-    expect(MENU_SECTIONS.find((s) => s.key === "help")!.rows).toEqual(["help", "about", "export"]);
+    expect(MENU_SECTIONS.find((s) => s.key === "help")!.rows).toEqual(["help", "about", "export", "csv"]);
   });
   it("no longer hold what has another home: Undo and Redo, grab and the pointer, the eye's four switches and their section (the bar), my votes, Log out and Admin (the account view), the list of every proposal (Top proposals)", () => {
     const all = MENU_SECTIONS.flatMap((s) => [...s.rows]) as string[];
@@ -35,6 +35,7 @@ describe("where a row stands", () => {
     expect(menuRowOf({ id: "help-button" })).toBe("help");
     expect(menuRowOf({ id: "about-button" })).toBe("about");
     expect(menuRowOf({ id: "more-export" })).toBe("export");
+    expect(menuRowOf({ id: "more-csv" })).toBe("csv");
     expect(menuRowOf({ id: "anything", row: "add" })).toBe("add");
     expect(menuRowOf({ id: "more-mine" })).toBeNull(); // my votes are the account view's now
     expect(menuRowOf({ id: "who-knows" })).toBeNull();

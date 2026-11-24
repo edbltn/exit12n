@@ -3130,7 +3130,13 @@
    {
     "id": "ponding-after-rain",
     "names": [
-     "Ponding after rain"
+     "Flooding or ponding (Rain Corps)"
+    ]
+   },
+   {
+    "id": "sinkhole",
+    "names": [
+     "Sinkhole"
     ]
    },
    {
@@ -3429,14 +3435,26 @@
    },
    {
     "id": "add:ponding-after-rain",
-    "label": "Put a new Ponding after rain here",
-    "description": "Create a new proposal for one more Ponding after rain at this spot (add, put, build, I want one here): Water that stands here after a storm; add a photo to help build the case",
+    "label": "Put a new Flooding or ponding (Rain Corps) here",
+    "description": "Create a new proposal for one more Flooding or ponding (Rain Corps) at this spot (add, put, build, I want one here): Water that floods or stands here after a storm; add a photo to help build the case (the Conservancy’s Rain Corps)",
     "keywords": [
-     "add Ponding after rain",
-     "put Ponding after rain",
-     "place Ponding after rain",
-     "Ponding after rain here",
-     "new Ponding after rain"
+     "add Flooding or ponding (Rain Corps)",
+     "put Flooding or ponding (Rain Corps)",
+     "place Flooding or ponding (Rain Corps)",
+     "Flooding or ponding (Rain Corps) here",
+     "new Flooding or ponding (Rain Corps)"
+    ]
+   },
+   {
+    "id": "add:sinkhole",
+    "label": "Put a new Sinkhole here",
+    "description": "Create a new proposal for one more Sinkhole at this spot (add, put, build, I want one here): Ground that has sunk or caved in; add a photo",
+    "keywords": [
+     "add Sinkhole",
+     "put Sinkhole",
+     "place Sinkhole",
+     "Sinkhole here",
+     "new Sinkhole"
     ]
    },
    {
