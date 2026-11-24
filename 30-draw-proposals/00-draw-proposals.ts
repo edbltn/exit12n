@@ -228,8 +228,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   const { grid, grids, region } = ground;
   /** The store behind the drawings now (swapped by setStore when the API answers late), its heights the ground's as
    *  drawn (05: the store keeps the measured ones). */
-  const lift = EXAGGERATION.k === 1 ? null : (x: number, y: number) => EXAGGERATION.liftOnShown(grids.heightAtLocal(x, y));
-  let store = storeTrueHeights(opts.store, lift);
+  const groundLift = EXAGGERATION.k === 1 ? null : (x: number, y: number) => EXAGGERATION.liftOnShown(grids.heightAtLocal(x, y));
+  let store = storeTrueHeights(opts.store, groundLift);
   // Drawing reaches the whole neighbourhood: route on the 1 m inner grid or the 2 m one around it.
   const router = new SurfaceRouter(grids.list.slice(0, 2), await loadSurfaceMap(region));
   const act = (p: Promise<unknown>, what: string) => { p.catch((e: unknown) => app.report(e, what)); };
@@ -1255,7 +1255,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   return {
     get storeKind() { return app.state.storeKind; },
     async setStore(next) {
-      store = storeTrueHeights(next.store, lift);
+      store = storeTrueHeights(next.store, groundLift);
       next = { ...next, store };
       void store.me().then((m) => { me = m; app.setMe(m); }, () => { /* an API without /me */ });
       await tool.setStore(next);
