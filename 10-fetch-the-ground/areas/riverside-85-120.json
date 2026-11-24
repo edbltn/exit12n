@@ -76,7 +76,18 @@
     "wayfinding-sign"
   ],
   "fixedSizes": true,
-  "askName": true,
+  "features": {
+    "panel": true,
+    "suggestInstead": true,
+    "accounts": true,
+    "multiSelect": true,
+    "jointVotes": true,
+    "phases": true,
+    "topMap": true,
+    "undoFlight": true,
+    "conditionalMarker": true,
+    "oneBar": true
+  },
   "types": [
     {
       "id": "ponding-after-rain",

@@ -98,13 +98,11 @@ export const AREA: Area | null = areaOf(AREA_KEY);
  *  pin wears it on the map, so the panel's mark agrees. */
 export const EXIT12N_FEATURES: Features = Object.fromEntries(FEATURE_NAMES.map((n) => [n, true])) as Features;
 
-/** The features a page has: Exit 12N's, or an area's own (each off unless its file turns it on). A joint vote needs the
- *  selection of several, and the conditional marker needs joint votes. */
-export function featuresOf(area: Area | null): Features {
-  const f: Features = area ? Object.fromEntries(FEATURE_NAMES.map((n) => [n, area.features?.[n] === true])) as Features : { ...EXIT12N_FEATURES };
-  if (!f.multiSelect) f.jointVotes = false;
-  if (!f.jointVotes) f.conditionalMarker = false;
-  return f;
+/** The features a page has: all of them, for Exit 12N and every area alike. Eric, 11/24: "Riverside must have exactly the
+ *  same menus and functionality as Exit 12N"; an area differs only by its extent and its catalogue. An area file's
+ *  `features` is still read (an old file stays valid) but turns nothing off. */
+export function featuresOf(_area: Area | null): Features {
+  return { ...EXIT12N_FEATURES };
 }
 /** This page's features. */
 export const FEATURES: Features = featuresOf(AREA);
