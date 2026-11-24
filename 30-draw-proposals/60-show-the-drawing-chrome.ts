@@ -1,8 +1,8 @@
 // The drawing chrome, one menu at a time. Two tools in the toolbar: Add ▾, a button of fixed
 // width naming what is armed ("Add : Bench", the name cut with an ellipsis), and Select. Add
 // drops a plate below it, the Add menu: a search field over the presets' tree
-// (59-group-the-presets: Objects and Paths, their families with a swatch of the family's
-// colour, the types with their pictures). Wide, the tree is three columns and hovering a group
+// (59-group-the-presets: the six groups of neighbours, each with a swatch of its colour, the people in a group, the types
+// each person is served by, with their pictures; objects and paths together). Wide, the tree is three columns and hovering a group
 // shows what it holds in the next; under 900 px it is a sheet whose groups open in place at a
 // tap. Searching flattens it to the matching types, then (unless one is exactly what was typed)
 // offers the typed words in quotes · Add as object and · Add as path: a small grey create-your-own
@@ -41,7 +41,7 @@ import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
 import { type DrawingTool, type Mode } from "./40-keep-the-drawing-state";
 import type { PresetPictures } from "./58-picture-the-presets";
-import { findNode, pathTo, presetTree, searchPresets, stepPresets, suggestedStyle, type PresetKey, type PresetNode } from "./59-group-the-presets";
+import { findNode, pathTo, presetTree, presetsOfKind, searchPresets, stepPresets, suggestedStyle, type PresetKey, type PresetNode } from "./59-group-the-presets";
 import { pieceOf, thingName, type Thing } from "./65-pick-what-is-there";
 import { countWords } from "./84-list-the-top-proposals";
 import { openAddAt } from "./47-tell-a-tap";
@@ -50,7 +50,7 @@ import { PhotoClient, photoRowHtml, takesPhoto } from "./88-attach-a-photo";
 import { AREA, FEATURES } from "@show-the-ground/12-know-the-area";
 import { clickOrTap, forTheHand } from "@show-the-ground/76-word-it-for-the-hand";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
-import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
+import { groupOfType } from "@vote-on-proposals/12-group-the-types";
 import { RAISE_THE_SHEET, detailsNeedTheSheetOpen, holdSheetHeight } from "@show-the-ground/79-hold-the-sheet";
 import { onAPhone, pointerNow, watchTheLayout } from "@show-the-ground/63-choose-the-layout";
 import { askAreYouSure } from "@show-the-ground/82-ask-are-you-sure";
@@ -71,8 +71,11 @@ const shortLabel = (label: string) => { const s = label.replace(/^add (an? )?/i,
 const TREE = presetTree();
 /** Where the Add menu's last open groups are kept between visits. */
 const OPEN_KEY = "exit12n.add-menu.open";
+/** What a first visit shows (Eric, 2026-11-23, "keep it short on a phone"): on a phone the sheet's six groups, all shut, the search above them; on
+ *  a desk the first group open, so its people and their types stand in the columns beside it. */
+const firstShown = (): string[] => (window.matchMedia(NARROW).matches ? [] : TREE[0] ? [TREE[0].key] : []);
 const keptOpen = (): string[] => {
-  try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "null") as unknown; return Array.isArray(v) && v.every((k) => typeof k === "string" && findNode(TREE, k)) ? v as string[] : ["b:objects"]; } catch { return ["b:objects"]; }
+  try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "null") as unknown; return Array.isArray(v) && v.every((k) => typeof k === "string" && findNode(TREE, k)) ? v as string[] : firstShown(); } catch { return firstShown(); }
 };
 const rowId = (n: PresetNode) => (n.suggest ? `preset-suggest-${n.key.slice(2)}` : n.typeId ? `preset-${n.typeId}` : `group-${n.key.replace(/:/g, "-")}`);
 const swatch = (n: PresetNode) => (n.colour ? `<span class="swatch" style="background:${n.colour}" aria-hidden="true"></span>` : "");
@@ -145,8 +148,8 @@ export interface CardView {
   hint: string;
   /** A Copy button in the header (a drawing's card: place another like it). */
   copy?: boolean;
-  /** Its family, a datum: the swatch and the family's name in the pane's quiet line. */
-  family?: { label: string; color: string };
+  /** Its group, a datum: the swatch and the group's name in the pane's quiet line. */
+  group?: { label: string; color: string };
   /** The Cast row: − and +, then the net and the tally's parts ("1&nbsp;for · 0&nbsp;against"), right-aligned. */
   cast: { downPressed: boolean; downDisabled: boolean; downTitle: string; downAria: string; upPressed: boolean; upTitle: string; upAria: string; net: number; tally: string };
   /** Who is for and who against, by name ("" for nobody), with their words ("For", "For keeping it"). */
@@ -247,7 +250,7 @@ export function cardHtml(v: CardView): string {
       </div>`;
 }
 /** The same view in the panes' one system (Eric, 2026-11-21): no head (the window's header carries the name) and no
- *  close of its own. In order: one sentence of what it is; a quiet line (its family's swatch and name, what kind of
+ *  close of its own. In order: one sentence of what it is; a quiet line (its group's swatch and name, what kind of
  *  thing it is when that says something, by whom and how big); a hidden row or the area's help when there is one; the
  *  vote (− count +, its tally beside it), the view's primary action; on the same line Share, Copy and Details, the same button as − and + (a row of its own only for Previous and Next); and behind
  *  Details the sections What it is (the name of a create-your-own, the shaping fields, the note), People (who is for and
@@ -257,8 +260,8 @@ export function paneCardHtml(v: CardView): string {
   const nameField = /^<input /.test(v.name) ? v.name : "";
   // "Proposal" and "Route proposal" say nothing the sentence above them has not; "Here today" and "hidden" do
   const kind = v.eyebrow.replace(/^(Route proposal|Proposal)( · )?/, "");
-  const family = v.family ? `<span class="swatch" style="background:${escapeHtml(v.family.color)}" aria-hidden="true"></span>${escapeHtml(v.family.label)}` : "";
-  const meta = [family, kind, v.meta].filter(Boolean).join(" · ");
+  const group = v.group ? `<span class="swatch" style="background:${escapeHtml(v.group.color)}" aria-hidden="true"></span>${escapeHtml(v.group.label)}` : "";
+  const meta = [group, kind, v.meta].filter(Boolean).join(" · ");
   const help = /<div class="caption help" id="area-help">([\s\S]*?)<\/div>/.exec(v.hint);
   const hidden = help ? v.hint.replace(help[0], "") : v.hint;
   const people = sectionHtml({ label: "People", id: "card-people", rows: [
@@ -329,7 +332,7 @@ export interface CardFacts {
   mine: boolean; editable: boolean; shapeable: boolean; myVote: -1 | 0 | 1; provisional: boolean; unsaved: boolean;
   displayedScore?: number; inherited?: number;
   unsavedWhy?: string | null;
-  /** The type switcher's tree shown, and which of its families is open. */
+  /** The type switcher's tree shown, and which of its people is open. */
   typesShown?: boolean; popupOpen?: string | null;
   /** The other proposals at this spot, for the "Other proposals" rows. */
   others?: readonly OtherHere[];
@@ -340,17 +343,17 @@ export interface CardFacts {
 export function helpFor(typeId: string): string | null {
   return /^tree-/.test(typeId) ? AREA?.help?.tree ?? null : null;
 }
-/** The panel's type: a button that shows the same tree under it (the families of the selection's branch, then their
- *  types; a tap opens a family), the selection's own family open at first. */
+/** The panel's type: a button that shows the same tree under it (the people who serve a type of the selection's kind, in their
+ *  groups' colours, then their types; a tap opens a person), the selection's own person open at first. */
 function typeSwitcher(s: Submission, f: CardFacts, icon: (typeId: string) => string, as: CardStyle = "card"): string {
   const fieldRow = rowFor(as);
-  const branch = TREE[s.kind === "line" ? 1 : 0]!;
+  const people = presetsOfKind(TREE, s.kind);
   const label = escapeHtml(TYPES_BY_ID.get(s.typeId)?.label ?? s.typeId);
   const rows = (nodes: PresetNode[]): string => nodes.map((n) => n.typeId
     ? `<button type="button" class="row type ${n.typeId === s.typeId ? "active" : ""}" data-type="${n.typeId}">${icon(n.typeId)}<span class="name">${escapeHtml(n.label)}</span></button>`
     : `<button type="button" class="row group ${f.popupOpen === n.key ? "open" : ""}" data-key="${n.key}" aria-expanded="${f.popupOpen === n.key}">${swatch(n)}<span class="name">${escapeHtml(n.label)}</span><span class="more" aria-hidden="true">›</span></button>${f.popupOpen === n.key ? `<div class="kids">${rows(n.children)}</div>` : ""}`).join("");
   return fieldRow("Type", `<button type="button" class="type-button" id="pop-type" aria-expanded="${!!f.typesShown}"><span class="name">${label}</span>${PANE_ICONS.down}</button>`)
-    + (f.typesShown ? `<div class="${as === "pane" ? "pane-part " : ""}type-tree" id="pop-types">${rows(branch.children)}</div>` : "");
+    + (f.typesShown ? `<div class="${as === "pane" ? "pane-part " : ""}type-tree" id="pop-types">${rows(people)}</div>` : "");
 }
 /** The values a size slider can take: from `min` to `max`, 0.1 m apart under 5 m and 0.5 m apart above, the last one the
  *  maximum itself. The slider moves over these by index (its own step is 1), so the arrow keys take one stop each. */
@@ -428,10 +431,10 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
   const note = editable
     ? fieldRow("Note", `<textarea id="note" rows="2" maxlength="500" placeholder="What goes here, and why?">${escapeHtml(sel.note ?? "")}</textarea>`, { forId: "note", cls: "note" })
     : sel.note ? fieldRow("Note", `<div class="description"${sel.note.length > NOTE_SHOWN_CHARS ? ` title="${escapeHtml(sel.note)}"` : ""}>${escapeHtml(noteShown(sel.note))}</div>`, { cls: "note" }) : "";
-  const family = familyOf(sel.typeId);
+  const group = groupOfType(sel.typeId);
   return (as === "pane" ? paneCardHtml : cardHtml)({
     icon: icon(sel.typeId),
-    family: { label: family.label, color: familyColor(family.id) },
+    group: { label: group.label, color: group.color },
     eyebrow: `${change ? `Here today · ${removal ? "removal" : "move"}` : sel.kind === "line" ? "Route proposal" : "Proposal"}${!unsaved && !provisional && !hasSupport(sel) ? " · hidden (no +)" : ""}`,
     // a drawing whose save failed says so where it shows, under its name
     line: `${unsaved ? `<span id="unsaved" title="${escapeHtml(f.unsavedWhy ?? "")}">not saved yet</span> · ` : ""}${escapeHtml(oneLineOf(sel))}`,
@@ -490,7 +493,7 @@ export class DrawingChrome {
   private hits: PresetNode[] = [];
   private open: string[] = keptOpen();
   private popupFor: string | null = null;
-  /** The panel's type switcher: shown or not, and which of its families is open. */
+  /** The panel's type switcher: shown or not, and which of its people is open. */
   private typesShown = false;
   private popupOpen: string | null = null;
   /** The selection the card's Details state belongs to. */
@@ -793,7 +796,7 @@ export class DrawingChrome {
     this.app.clearStatus();
   }
 
-  // ── the Add menu: Objects and Paths, by family, as columns or a sheet ──
+  // ── the Add menu: by the neighbour each thing helps, as columns or a sheet ──
   private openPresets(open: boolean): void {
     if (open && this.copyLine) return;
     this.search = ""; this.active = null;
@@ -855,7 +858,7 @@ export class DrawingChrome {
   private rowsOf(nodes: PresetNode[], counts: Map<string, number>): string {
     return nodes.map((n) => (n.typeId ? this.typeRow(n, counts) : this.groupRow(n))).join("");
   }
-  /** Columns (wide): the branches, the open branch's families, the open family's types. A sheet (narrow): each
+  /** Columns (wide): the groups, the open group's people, the open person's types. A sheet (narrow): each
    *  group's rows under it while it is open. A search: the matching types, each with its trail. */
   private renderList(): void {
     const list = this.presets.querySelector<HTMLElement>("#preset-list");
@@ -873,11 +876,11 @@ export class DrawingChrome {
         : `${this.groupRow(n)}${this.open.includes(n.key) ? `<div class="kids" role="group">${nested(n.children)}</div>` : ""}`)).join("");
       list.innerHTML = nested(TREE);
     } else {
-      const branch = findNode(TREE, this.open[0] ?? ""), family = findNode(TREE, this.open[1] ?? "");
+      const group = findNode(TREE, this.open[0] ?? ""), person = findNode(TREE, this.open[1] ?? "");
       list.innerHTML = `
         <div class="col" role="group" data-col="1">${this.rowsOf(TREE, counts)}</div>
-        <div class="col" role="group" data-col="2">${branch ? this.rowsOf(branch.children, counts) : ""}</div>
-        <div class="col" role="group" data-col="3">${family ? this.rowsOf(family.children, counts) : `<div class="empty muted">${forTheHand({ touch: "Tap", mouse: "Hover" })} a family to see its types.</div>`}</div>`;
+        <div class="col" role="group" data-col="2">${group ? this.rowsOf(group.children, counts) : ""}</div>
+        <div class="col" role="group" data-col="3">${person ? this.rowsOf(person.children, counts) : `<div class="empty muted">${forTheHand({ touch: "Tap", mouse: "Hover" })} someone to see what helps them.</div>`}</div>`;
     }
     list.querySelectorAll<HTMLElement>(".row").forEach((r) => {
       const key = r.dataset.key!;
@@ -997,9 +1000,9 @@ export class DrawingChrome {
       if (this.statusNow.text === selectionTip("point") || this.statusNow.text === selectionTip("line")) this.app.clearStatus();
       return;
     }
-    // a new selection: the switcher folded, its own family the one to open
+    // a new selection: the switcher folded, its own person the one to open
     const fresh = this.popupFor !== sel.id;
-    if (fresh) { this.typesShown = false; this.popupOpen = pathTo(TREE, `t:${sel.kind === "line" ? "paths" : "objects"}:${sel.typeId}`)[1] ?? null; }
+    if (fresh) { this.typesShown = false; this.popupOpen = pathTo(TREE, `t:${sel.typeId}`)[1] ?? null; }
     this.popupFor = sel.id;
     renderKeepingFocus(this.card, this.cardHtml(sel));
     this.bindCard(sel);

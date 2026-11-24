@@ -10,7 +10,7 @@
 // Original drawings, in this set's own hand:
 // no path is taken from an icon library. Inline paths, no request, no font.
 
-import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
+import { typeColor } from "@vote-on-proposals/12-group-the-types";
 
 /** One icon: its strokes (an SVG path, stroked 2 wide) and its solid dots (a path, filled), on the 24 px grid. */
 export interface Icon { d: string; dots?: string }
@@ -279,15 +279,15 @@ export function rowPinSvg(typeId: string, colour: string): string {
     + `<g transform="translate(${at} ${at}) scale(${PIN.iconK})"><path d="${ic.d}" fill="none" stroke="${ink}" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round"/>`
     + (ic.dots ? `<path d="${ic.dots}" fill="${ink}" stroke="none"/>` : "") + `</g></svg>`;
 }
-/** A type's row pin in its family's colour, the colour the map's pin takes (57). */
+/** A type's row pin in its group's colour, the colour the map's pin takes (57). */
 export function rowPin(typeId: string): string {
-  return rowPinSvg(typeId, familyColor(familyOf(typeId).id));
+  return rowPinSvg(typeId, typeColor(typeId));
 }
 
 /** How a pin stands: which of its states it wears. */
 export interface PinLook {
   typeId: string;
-  /** The family's colour (the key's swatch). */
+  /** The group's colour (the key's swatch). */
   colour: string;
   /** The head's width on the screen, before the selected and faint scales. */
   headPx: number;

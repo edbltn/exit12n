@@ -34,7 +34,7 @@ export const palette = {
     playground: "#cdb9a3",
     water: "#8fa3ad", waterSheen: "#dfe7eb",
     /** The tennis and basketball courts: the hues of 2026-10-24's #3b7fb8 and #b8643c, 15 % less saturated (the
-     *  Tennis court and Basketball court presets, 40-vote-on-proposals/proposal-families.json, use the same). */
+     *  court models' surfaces; the presets' footprint and pin colour is the Players' group, 13-serve-by-persona.ts, since 2026-11-23). */
     courts: { tennis: "#447eaf", basketball: "#af6745" },
     /** The markings: off-white lines, a muted double yellow, and the faint wear band along each lane. */
     laneWhite: "#ebe7dd", laneYellow: "#d6b456", wear: "#4a4744", wearAlpha: 0.05,

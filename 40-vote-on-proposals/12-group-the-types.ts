@@ -1,13 +1,14 @@
 // The proposal types in two levels, so the heat can find agreement: families (Greening,
 // Cycling, ...), each with one hue, 30° apart around the wheel and anchored on the bike-lane
-// green (#00a650, FHWA IA-14, City Edit's bike colour), and the types in each family. A type's
-// colour is its family's hue with a lightness step of its own, so a family reads as one colour
-// from afar and its types separate up close; a family may pin a type to an exact colour (the
-// tennis and basketball courts take the colours of the courts drawn on the map). The data (families, hues, members, the resolver's
-// synonyms and keywords, Exit 12N's presets) is proposal-families.json, read here and by
+// green (#00a650, FHWA IA-14, City Edit's bike colour), and the types in each family. The families
+// are for the heat and the resolver; the COLOUR of a type is no longer its family's (Eric, 2026-11-23): it is
+// the colour of the group of the neighbour the type helps first (13-serve-by-persona.ts), six colours in all,
+// the unresolved create-your-own and any type the data does not know staying grey. The data (families, hues,
+// members, the resolver's synonyms and keywords, Exit 12N's presets) is proposal-families.json, read here and by
 // 52-resolve-the-type.py.
 import { z } from "zod";
 import { AREA } from "@show-the-ground/12-know-the-area";
+import { serving } from "./13-serve-by-persona";
 import data from "./proposal-families.json";
 
 export interface Family {
@@ -19,7 +20,7 @@ export interface Family {
   typeIds: string[];
 }
 
-interface FamilyData { id: string; label: string; hue: number; keywords: string[]; types: Record<string, string[]>; colours?: Record<string, string> }
+interface FamilyData { id: string; label: string; hue: number; keywords: string[]; types: Record<string, string[]> }
 
 /** The unnamed "create your own" until it is resolved, and any type id this table does not know: grey. */
 export const OTHER_FAMILY: Family = { id: "other", label: "Other", hue: 0, typeIds: ["create-your-own"] };
@@ -36,28 +37,9 @@ const FAMILY_DATA: FamilyData[] = [...((AREA?.families ?? []) as unknown as Fami
 export const FAMILIES: Family[] = FAMILY_DATA.map((f) => ({ id: f.id, label: f.label, hue: f.hue, typeIds: Object.keys(f.types) }));
 export const FAMILIES_BY_ID: ReadonlyMap<string, Family> = new Map([...FAMILIES, OTHER_FAMILY].map((f) => [f.id, f]));
 const FAMILY_OF_TYPE = new Map<string, Family>(FAMILIES.flatMap((f) => f.typeIds.map((t) => [t, f] as const)));
-/** Types pinned to an exact colour (the courts, to match the courts drawn on the map). */
-const PINNED = new Map<string, string>(FAMILY_DATA.flatMap((f) => Object.entries(f.colours ?? {})));
-
 /** The family a type belongs to (Other for an unknown id or the unresolved create-your-own). */
 export function familyOf(typeId: string): Family {
   return FAMILY_OF_TYPE.get(typeId) ?? OTHER_FAMILY;
-}
-
-/** Saturation of every family colour, and the lightness band its types spread over. */
-const SATURATION = 0.72;
-const MID_LIGHTNESS = 0.5;
-const MAX_STEP = 0.08;
-const BAND = 0.3;
-
-/** A type's lightness: its family's types spread evenly around MID_LIGHTNESS, at most MAX_STEP apart and within BAND. */
-export function lightnessOf(typeId: string): number {
-  const f = familyOf(typeId);
-  const n = f.typeIds.length;
-  const i = Math.max(0, f.typeIds.indexOf(typeId));
-  if (n <= 1) return MID_LIGHTNESS;
-  const step = Math.min(MAX_STEP, BAND / (n - 1));
-  return MID_LIGHTNESS + (i - (n - 1) / 2) * step;
 }
 
 /** #rrggbb for an HSL colour (h in degrees, s and l in [0, 1]). */
@@ -71,18 +53,21 @@ export function hslHex(h: number, s: number, l: number): string {
   return `#${f(0)}${f(8)}${f(4)}`;
 }
 
-/** A type's colour: its family's hue at its own lightness (Other is a neutral grey), unless the family pins it. */
+/** What no group colours: the unresolved create-your-own, and a type the persona data does not know. */
+export const OTHER_COLOUR = hslHex(0, 0, 0.62);
+
+/** A type's colour: its group's (the group of the neighbour it helps first at this site; 13-serve-by-persona.ts), grey for
+ *  the unresolved create-your-own, which is not yet sorted into anyone's group. The map's objects, paths and pins, the
+ *  lists' swatches, the Add menu's group rows and the colour key all take it from here. */
 export function typeColor(typeId: string): string {
-  const pinned = PINNED.get(typeId);
-  if (pinned) return pinned;
-  const f = familyOf(typeId);
-  return hslHex(f.hue, f === OTHER_FAMILY ? 0 : SATURATION, f === OTHER_FAMILY ? 0.62 : lightnessOf(typeId));
+  return groupOfType(typeId).color;
 }
 
-/** A family's own colour (its middle lightness): the swatch for the family as a whole. */
-export function familyColor(familyId: string): string {
-  const f = FAMILIES_BY_ID.get(familyId) ?? OTHER_FAMILY;
-  return hslHex(f.hue, f === OTHER_FAMILY ? 0 : SATURATION, f === OTHER_FAMILY ? 0.62 : MID_LIGHTNESS);
+/** The group a type's colour belongs to, as the key and the card name it: the persona group's id, name and colour, or Other
+ *  (grey) for the unresolved create-your-own and a type the persona data does not know. */
+export function groupOfType(typeId: string): { id: string; label: string; color: string } {
+  const g = familyOf(typeId) === OTHER_FAMILY ? null : serving.groupOf(typeId);
+  return g ? { id: g.id, label: g.label, color: g.colour } : { id: OTHER_FAMILY.id, label: OTHER_FAMILY.label, color: OTHER_COLOUR };
 }
 
 /** What the type resolver (52-resolve-the-type.py, POST /api/resolve-type) answers. */

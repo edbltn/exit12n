@@ -1,6 +1,6 @@
 {
   "format": "exit12n.proposal_families/1",
-  "about": "Two levels: families (one hue each, 30 degrees apart, anchored on the bike-lane green #00a650 at 149 degrees) and the proposal types in each (in lightness order, darkest first). Read by 12-group-the-types.ts and 52-resolve-the-type.py. Synonyms and keywords feed the resolver's local fallback. A family's `colours` pins a type to an exact colour instead (the courts match the courts drawn on the map, 20-show-the-ground/38-choose-the-palette.ts; the sand its buff). Presets x13 onward are the NYC parkitecture of 2026-11-01 (parkitecture-research.md).",
+  "about": "Two levels: families (one hue each, 30 degrees apart, anchored on the bike-lane green #00a650 at 149 degrees) and the proposal types in each (in lightness order, darkest first). Read by 12-group-the-types.ts and 52-resolve-the-type.py. Synonyms and keywords feed the resolver's local fallback. (A type's colour is its persona group's, 13-serve-by-persona.ts, not its family's.) Presets x13 onward are the NYC parkitecture of 2026-11-01 (parkitecture-research.md).",
   "anchor": { "familyId": "cycling", "hex": "#00a650", "hue": 149 },
   "presets": [
     { "id": "x01", "label": "Food truck", "kind": "point", "description": "A food truck or a food cart parked here." },
@@ -182,8 +182,7 @@
         "spray-shower": ["spray shower", "splash pad", "sprinkler", "sprinklers", "water play", "spray"],
         "mini-pitch": ["mini pitch", "soccer field", "soccer pitch", "futsal", "turf field", "football pitch", "cricket", "ball field"],
         "jogging-loop": ["jogging loop", "running track", "track", "jogging path", "running path", "fitness trail"]
-      },
-      "colours": { "tennis-court": "#447eaf", "clay-tennis-court": "#b5573a", "basketball-court": "#af6745", "pickleball-court": "#447eaf", "sand-volleyball-court": "#d9c6a0", "mini-pitch": "#98b27c" }
+      }
     },
     {
       "id": "park", "label": "Park facilities", "hue": 119,

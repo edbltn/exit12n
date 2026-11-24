@@ -27,7 +27,7 @@ import { Vector3 } from "three";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { nameOf } from "@vote-on-proposals/10-define-proposal-types";
-import { familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
+import { typeColor } from "@vote-on-proposals/12-group-the-types";
 import { lengthOf, netVotes, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import { HAIRLINE, INK_LIGHT, PIN, alphaOf, badgeSpots, drawCount, drawPinBody, drawVote, drawnHeadPx, pinDistance, type PinLook } from "./56-design-the-pins";
 
@@ -271,7 +271,7 @@ export class Pins {
       if (!e || e.key !== key) {
         const at = spotOf(s);
         e = { id: s.id, typeId: s.typeId, key, at: new Vector3(at[0], this.ground.surfaceHeightAt(at[0], at[1]), -at[1]),
-          sub: s, colour: familyColor(familyOf(s.typeId).id), net: 0, state, said: "" };
+          sub: s, colour: typeColor(s.typeId), net: 0, state, said: "" };
         this.entries.set(s.id, e);
       }
       e.state = state;

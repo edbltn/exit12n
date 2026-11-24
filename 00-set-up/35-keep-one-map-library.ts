@@ -89,6 +89,7 @@ export const INTERFACE_MAY_READ_THE_AREA = new Set([
   "30-draw-proposals/86-visit-the-proposals.ts", // what the place is called in a shared link
   "40-vote-on-proposals/10-define-proposal-types.ts", // the area's vote types
   "40-vote-on-proposals/12-group-the-types.ts", // and the families they group under
+  "40-vote-on-proposals/13-serve-by-persona.ts", // the neighbours the area has (its personas file), whom its types serve
   "20-show-the-ground/70-lay-out-the-chrome.ts", // the panel+phases round's feature switches: the panel, or the windows
   "20-show-the-ground/80-ask-your-name.ts", // the panel+phases round's feature switches: the sign-in row
   "30-draw-proposals/00-draw-proposals.ts", // the panel+phases round's feature switches, and the area's top-map switches

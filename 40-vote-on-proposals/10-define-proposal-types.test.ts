@@ -119,9 +119,9 @@ describe("proposal types", () => {
   });
   it("has the standard NYC parkitecture (2026-11-01): courts, pits, rings and the rest, sized to the standards", () => {
     // courts and pits: the square footprint is the outline and the stamp; the model paves the real envelope inside it
-    expect(TYPES_BY_ID.get("pickleball-court")).toMatchObject({ kind: "point", shape: "square", defaultWidthM: 18.3, color: "#447eaf" }); // the map's court blue, as the tennis courts
+    expect(TYPES_BY_ID.get("pickleball-court")).toMatchObject({ kind: "point", shape: "square", defaultWidthM: 18.3, color: typeColor("tennis-court") }); // the courts take the Players' colour (2026-11-23), the model keeps its court blue
     expect(TYPES_BY_ID.get("sand-volleyball-court")).toMatchObject({ kind: "point", shape: "square", defaultWidthM: 20 });
-    expect(TYPES_BY_ID.get("sand-volleyball-court")!.color).not.toBe(typeColor("playground")); // a sand buff of its own
+    expect(TYPES_BY_ID.get("sand-volleyball-court")!.color).toBe(typeColor("tennis-court")); // every court is a player's, one colour (it was a sand buff before 2026-11-23)
     expect(TYPES_BY_ID.get("ring-trek")).toMatchObject({ kind: "point", shape: "square", defaultWidthM: 5 });
     expect(TYPES_BY_ID.get("handball-court")).toMatchObject({ kind: "point", shape: "square", defaultWidthM: 10.4 });
     expect(TYPES_BY_ID.get("bocce-court")).toMatchObject({ kind: "point", shape: "square", defaultWidthM: 18.3 });
@@ -284,15 +284,12 @@ describe("fixed-size objects (Eric, 2026-11-16: a drinking fountain is not 40 m 
 });
 
 describe("Clay Tennis Court (Eric, 2026-11-16: all tennis courts render blue, including the clay ones)", () => {
-  it("is a type named exactly so, beside Tennis Court in the Add list, in a clay colour and not the hard courts' blue", () => {
+  it("is a type named exactly so, beside Tennis Court in the Add list, in the colour of Tennis Court (the group's, 2026-11-23: the model keeps the blue)", () => {
     const t = TYPES_BY_ID.get("clay-tennis-court");
     expect(t?.label).toBe("Clay Tennis Court");
     expect(t?.kind).toBe("point");
     const ids = PLACE_PRESETS.map((p) => p.id);
     expect(ids.indexOf("clay-tennis-court")).toBe(ids.indexOf("tennis-court") + 1);
-    expect(TYPES_BY_ID.get("tennis-court")!.color).toBe("#447eaf"); // the hard courts stay blue
-    expect(t!.color).not.toBe("#447eaf");
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(t!.color.slice(i, i + 2), 16));
-    expect(r!).toBeGreaterThan(b! + 40); // red-brown, not blue
+    expect(t!.color).toBe(TYPES_BY_ID.get("tennis-court")!.color); // the Players' colour, whichever surface
   });
 });

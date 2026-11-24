@@ -1,0 +1,2376 @@
+{
+ "version": "v1",
+ "source": "Copied from ~/.local/state/herdr-shepherds/coding/batch-1123/personas/personas-v1.json (the coding shepherd's park personas v1, 2026-11-23, the workshop notes folded in; 51 personas, built from exit12n origin/main 810f8f8). A later version has the same shape: copy it over this file.",
+ "format": "park-personas/1",
+ "about": "Who uses NYC parks (personas), what each uses, and which Exit 12N object kinds serve each. kinds[kind].personas is ordered: the first is the kind's primary persona (its colour and Add-menu group), the rest also benefit. Persona ids are stable across versions. `signal` is the rule the picker applies, in plain words; the picker's output per site (personas-<site>.json) says which personas apply there, with evidence.",
+ "kindsFrom": "exit12n origin/main 810f8f8 (2026-11-22): 40-vote-on-proposals/nyc-proposal-types.json, proposal-families.json (kind id = slug of the label, as 10-define-proposal-types.ts), and the five voice-only report kinds of 58-voice-kinds.json",
+ "groups": [
+  {
+   "id": "getting-around",
+   "label": "Getting around"
+  },
+  {
+   "id": "daily-regulars",
+   "label": "Daily regulars"
+  },
+  {
+   "id": "players",
+   "label": "Players"
+  },
+  {
+   "id": "gathering",
+   "label": "Gathering"
+  },
+  {
+   "id": "nature-and-water",
+   "label": "Nature and water"
+  },
+  {
+   "id": "heat-and-rain",
+   "label": "Heat and rain"
+  }
+ ],
+ "personas": [
+  {
+   "id": "walker",
+   "name": "Walker",
+   "group": "getting-around",
+   "who": "Lives within a ten-minute walk and crosses the site on foot to the train, the store or the river.",
+   "uses": [
+    "sidewalks",
+    "crosswalks and signals",
+    "paths and stairs",
+    "signs",
+    "car-free streets"
+   ],
+   "kinds": [
+    "fix-dangerous-intersection",
+    "add-pedestrian-signal",
+    "fix-signal-timing",
+    "daylight-this-corner",
+    "add-curb-extension",
+    "add-raised-crosswalk",
+    "add-pedestrian-refuge-island",
+    "ban-turn-on-red",
+    "add-intersection-lighting",
+    "add-traffic-calming",
+    "add-crosswalk",
+    "widen-sidewalk",
+    "lower-speed-limit",
+    "add-tree",
+    "street-redesign",
+    "improve-sidewalk",
+    "add-pedestrian-bridge",
+    "add-tree-lined-street",
+    "fix-broken-sidewalk",
+    "add-a-path",
+    "create-your-own",
+    "wayfinding-sign",
+    "add-stairs",
+    "boardwalk",
+    "granite-blocks",
+    "remove-path",
+    "move-path",
+    "remove-road",
+    "remove-building",
+    "ponding-after-rain"
+   ],
+   "primaryKinds": [
+    "fix-dangerous-intersection",
+    "add-pedestrian-signal",
+    "add-curb-extension",
+    "ban-turn-on-red",
+    "add-crosswalk",
+    "widen-sidewalk",
+    "street-redesign",
+    "improve-sidewalk",
+    "add-pedestrian-bridge",
+    "fix-broken-sidewalk",
+    "add-a-path",
+    "create-your-own",
+    "add-stairs",
+    "granite-blocks",
+    "remove-path",
+    "move-path",
+    "remove-road"
+   ],
+   "signal": "The neighbourhood within a ten-minute walk is at least as dense as the city on average."
+  },
+  {
+   "id": "school-run-family",
+   "name": "School-run family",
+   "group": "getting-around",
+   "who": "A parent and child, or a child alone, walking to a school a few blocks away at 8 and at 3.",
+   "uses": [
+    "safe crossings",
+    "slow streets",
+    "clear corners",
+    "wide sidewalks"
+   ],
+   "kinds": [
+    "fix-dangerous-intersection",
+    "add-pedestrian-signal",
+    "daylight-this-corner",
+    "add-raised-crosswalk",
+    "ban-turn-on-red",
+    "add-traffic-calming",
+    "add-crosswalk",
+    "lower-speed-limit",
+    "granite-blocks"
+   ],
+   "primaryKinds": [
+    "daylight-this-corner",
+    "add-raised-crosswalk",
+    "add-traffic-calming",
+    "lower-speed-limit"
+   ],
+   "signal": "A school within a five-minute walk."
+  },
+  {
+   "id": "wheelchair-user",
+   "name": "Wheelchair user",
+   "group": "getting-around",
+   "who": "Rolls rather than steps, in a wheelchair, with a walker or on a mobility scooter; one missing curb ramp closes a route.",
+   "uses": [
+    "curb ramps",
+    "step-free paths",
+    "station elevators",
+    "smooth pavement",
+    "accessible parking"
+   ],
+   "kinds": [
+    "add-raised-crosswalk",
+    "widen-sidewalk",
+    "improve-sidewalk",
+    "improve-accessibility",
+    "fix-curb-cut",
+    "add-curb-cut",
+    "extend-crossing-time",
+    "add-subway-elevator",
+    "fix-broken-elevator",
+    "add-accessible-parking-space",
+    "clear-sidewalk-obstruction",
+    "fix-broken-sidewalk"
+   ],
+   "primaryKinds": [
+    "improve-accessibility",
+    "fix-curb-cut",
+    "add-curb-cut",
+    "add-subway-elevator",
+    "fix-broken-elevator",
+    "add-accessible-parking-space",
+    "clear-sidewalk-obstruction"
+   ],
+   "signal": "As many residents with an ambulatory difficulty as the city average, or more; or a hospital or nursing home within a ten-minute walk."
+  },
+  {
+   "id": "blind-walker",
+   "name": "Blind or low-vision walker",
+   "group": "getting-around",
+   "who": "Navigates by cane, guide dog and sound, and crosses by the signal's voice.",
+   "uses": [
+    "tactile paving",
+    "audible signals",
+    "clear sidewalks"
+   ],
+   "kinds": [
+    "add-tactile-paving",
+    "add-audible-pedestrian-signal",
+    "extend-crossing-time",
+    "clear-sidewalk-obstruction"
+   ],
+   "primaryKinds": [
+    "add-tactile-paving",
+    "add-audible-pedestrian-signal"
+   ],
+   "signal": "As many residents with a vision difficulty as the city average, or more."
+  },
+  {
+   "id": "cyclist",
+   "name": "Cyclist",
+   "group": "getting-around",
+   "who": "Rides the greenway for the loop, alone or with a club, on their own bike or a Citi Bike.",
+   "uses": [
+    "bike lanes",
+    "greenway links",
+    "bike racks",
+    "Citi Bike docks",
+    "repair stands",
+    "drinking fountains"
+   ],
+   "kinds": [
+    "fix-dangerous-intersection",
+    "daylight-this-corner",
+    "ban-turn-on-red",
+    "add-protected-bike-lane",
+    "add-traffic-calming",
+    "lower-speed-limit",
+    "street-redesign",
+    "add-bike-lane",
+    "add-bike-parking",
+    "add-citibike-station",
+    "add-pedestrian-bridge",
+    "bike-repair-stand",
+    "drinking-fountain",
+    "remove-road"
+   ],
+   "primaryKinds": [
+    "add-protected-bike-lane",
+    "add-bike-lane",
+    "add-bike-parking",
+    "add-citibike-station",
+    "bike-repair-stand"
+   ],
+   "signal": "A bike lane or path within a five-minute walk; or a Citi Bike dock within a five-minute walk."
+  },
+  {
+   "id": "bike-commuter",
+   "name": "Bike commuter",
+   "group": "getting-around",
+   "who": "Rides to work every day at commuting speed and wants a direct lane of their own, apart from people strolling.",
+   "uses": [
+    "a direct bike lane apart from walkers",
+    "lighting",
+    "bike parking",
+    "Citi Bike docks"
+   ],
+   "kinds": [
+    "add-intersection-lighting",
+    "add-protected-bike-lane",
+    "street-redesign",
+    "add-bike-lane",
+    "add-bike-parking",
+    "add-citibike-station",
+    "bike-repair-stand"
+   ],
+   "primaryKinds": [],
+   "signal": "A bike lane or path within a five-minute walk, and as many people cycling to work as the city average or more."
+  },
+  {
+   "id": "learner-rider",
+   "name": "Kid learning to ride",
+   "group": "getting-around",
+   "who": "Four to ten, wobbling on a first bike or a scooter with a parent jogging behind; in the way on the greenway.",
+   "uses": [
+    "a flat car-free path apart from fast bikes",
+    "car-free streets",
+    "plazas"
+   ],
+   "kinds": [
+    "add-protected-bike-lane",
+    "add-traffic-calming",
+    "add-pedestrian-plaza",
+    "add-a-path",
+    "granite-blocks",
+    "remove-road"
+   ],
+   "primaryKinds": [],
+   "signal": "A playground or school and a traffic-free path, both within a five-minute walk."
+  },
+  {
+   "id": "taxi-driver",
+   "name": "Taxi driver",
+   "group": "getting-around",
+   "who": "Drives a yellow cab or for-hire car for a living; knows every ramp and loses money when one closes.",
+   "uses": [
+    "ramps and signals",
+    "relief stands",
+    "a bathroom"
+   ],
+   "kinds": [
+    "fix-signal-timing",
+    "street-redesign",
+    "comfort-station",
+    "remove-road"
+   ],
+   "primaryKinds": [],
+   "signal": "A taxi relief stand within a ten-minute walk; or a highway or ramp on or beside the site, and a taxi stand or gas station within a ten-minute walk."
+  },
+  {
+   "id": "delivery-rider",
+   "name": "Delivery rider",
+   "group": "getting-around",
+   "who": "A deliverista on an e-bike working the dinner rush for the restaurants nearby, with nowhere to rest between orders.",
+   "uses": [
+    "protected bike lanes",
+    "bike parking",
+    "a bathroom",
+    "a seat out of the rain",
+    "water"
+   ],
+   "kinds": [
+    "add-protected-bike-lane",
+    "add-bike-lane",
+    "add-bike-parking",
+    "bike-repair-stand",
+    "comfort-station",
+    "bathroom-wanted"
+   ],
+   "primaryKinds": [],
+   "signal": "Thirty or more restaurants and fast-food places within a ten-minute walk."
+  },
+  {
+   "id": "transit-rider",
+   "name": "Bus and subway rider",
+   "group": "getting-around",
+   "who": "Waits for the bus or climbs to the train here twice a day.",
+   "uses": [
+    "bus shelters",
+    "bus lanes",
+    "station elevators",
+    "lit places to wait"
+   ],
+   "kinds": [
+    "fix-signal-timing",
+    "add-bus-lane",
+    "street-redesign",
+    "add-bus-shelter",
+    "add-subway-elevator",
+    "fix-broken-elevator"
+   ],
+   "primaryKinds": [
+    "add-bus-lane",
+    "add-bus-shelter"
+   ],
+   "signal": "A bus stop within a five-minute walk; or a subway station within a ten-minute walk."
+  },
+  {
+   "id": "driver",
+   "name": "Driver",
+   "group": "getting-around",
+   "who": "Keeps a car in the neighbourhood or comes off the highway here; has a stake in every lane and signal that changes.",
+   "uses": [
+    "signals",
+    "turns",
+    "parking",
+    "the ramp itself"
+   ],
+   "kinds": [
+    "fix-signal-timing",
+    "street-redesign",
+    "add-accessible-parking-space",
+    "remove-road"
+   ],
+   "primaryKinds": [
+    "fix-signal-timing"
+   ],
+   "signal": "A highway or highway ramp on or beside the site; or as many households with a car as the city average, or more."
+  },
+  {
+   "id": "night-shift-worker",
+   "name": "Night-shift worker",
+   "group": "getting-around",
+   "who": "A nurse, a bus operator or a porter walking to or from work after dark.",
+   "uses": [
+    "street lighting",
+    "lit shelters",
+    "open bathrooms",
+    "short safe routes"
+   ],
+   "kinds": [
+    "add-intersection-lighting",
+    "add-bus-shelter"
+   ],
+   "primaryKinds": [
+    "add-intersection-lighting"
+   ],
+   "signal": "A hospital or a bus or train depot within a ten-minute walk."
+  },
+  {
+   "id": "dog-walker",
+   "name": "Dog walker",
+   "group": "daily-regulars",
+   "who": "Out three times a day in every weather; knows the off-leash hours (before 9 am, after 9 pm) and every other dog by name.",
+   "uses": [
+    "dog runs",
+    "lawns in off-leash hours",
+    "water",
+    "bins",
+    "lit loops"
+   ],
+   "kinds": [
+    "add-a-path",
+    "lawn",
+    "drinking-fountain",
+    "litter-and-recycling-bins",
+    "dog-run",
+    "remove-path",
+    "move-path"
+   ],
+   "primaryKinds": [
+    "dog-run"
+   ],
+   "signal": "A dog run within a ten-minute walk; or a vet, groomer or pet shop within a ten-minute walk."
+  },
+  {
+   "id": "runner",
+   "name": "Runner",
+   "group": "daily-regulars",
+   "who": "Runs the same loop before work and counts the miles by landmarks.",
+   "uses": [
+    "uninterrupted paths",
+    "loops",
+    "drinking fountains",
+    "stairs for repeats",
+    "lighting",
+    "bathrooms"
+   ],
+   "kinds": [
+    "add-intersection-lighting",
+    "add-crosswalk",
+    "add-pedestrian-bridge",
+    "add-a-path",
+    "fitness-station",
+    "jogging-loop",
+    "add-stairs",
+    "comfort-station",
+    "drinking-fountain",
+    "remove-path",
+    "move-path",
+    "bathroom-wanted"
+   ],
+   "primaryKinds": [
+    "jogging-loop",
+    "drinking-fountain"
+   ],
+   "signal": "A traffic-free path within a five-minute walk; or a running track within a ten-minute walk."
+  },
+  {
+   "id": "stroller-parent",
+   "name": "Parent with a small child",
+   "group": "daily-regulars",
+   "who": "A parent, grandparent or nanny with a stroller and a toddler who needs an hour outside before the nap.",
+   "uses": [
+    "playgrounds",
+    "swings",
+    "spray showers",
+    "shade",
+    "bathrooms with changing tables",
+    "ramps"
+   ],
+   "kinds": [
+    "add-curb-extension",
+    "widen-sidewalk",
+    "improve-sidewalk",
+    "improve-accessibility",
+    "fix-curb-cut",
+    "add-curb-cut",
+    "add-subway-elevator",
+    "fix-broken-elevator",
+    "playground",
+    "swings",
+    "spray-shower",
+    "shade-sail",
+    "comfort-station",
+    "remove-playground",
+    "move-playground",
+    "bathroom-wanted",
+    "bathroom-problem"
+   ],
+   "primaryKinds": [
+    "playground",
+    "swings",
+    "remove-playground",
+    "move-playground"
+   ],
+   "signal": "As many children under 5 as the city average, or more; or a daycare or pre-K within a five-minute walk; or a playground within a five-minute walk."
+  },
+  {
+   "id": "school-kid",
+   "name": "School-age kid",
+   "group": "daily-regulars",
+   "who": "Six to twelve, let out at 3 pm with energy to burn before homework.",
+   "uses": [
+    "playgrounds",
+    "things to climb",
+    "spray showers",
+    "fields",
+    "courts"
+   ],
+   "kinds": [
+    "playground",
+    "ring-trek",
+    "swings",
+    "climbing-boulder",
+    "spray-shower",
+    "mini-pitch",
+    "remove-playground",
+    "move-playground"
+   ],
+   "primaryKinds": [
+    "spray-shower"
+   ],
+   "signal": "A school within a five-minute walk; or as many children aged 5 to 14 as the city average, or more."
+  },
+  {
+   "id": "teenager",
+   "name": "Teenager",
+   "group": "daily-regulars",
+   "who": "Thirteen to nineteen, wants somewhere to be with friends that isn't home, school or a store.",
+   "uses": [
+    "basketball and handball courts",
+    "skate spots",
+    "ping-pong",
+    "steps to sit on"
+   ],
+   "kinds": [
+    "ping-pong-table",
+    "skate-park",
+    "basketball-court",
+    "handball-court",
+    "climbing-boulder",
+    "mini-pitch"
+   ],
+   "primaryKinds": [],
+   "signal": "A high school within a ten-minute walk; or as many residents aged 15 to 17 as the city average, or more."
+  },
+  {
+   "id": "older-adult",
+   "name": "Older adult",
+   "group": "daily-regulars",
+   "who": "Sixty-five and up, out every day for the walk and the company, planning the route by benches and bathrooms.",
+   "uses": [
+    "benches with backs",
+    "shade",
+    "level paths",
+    "long crossing times",
+    "chess and bocce",
+    "bathrooms"
+   ],
+   "kinds": [
+    "fix-dangerous-intersection",
+    "add-pedestrian-signal",
+    "add-curb-extension",
+    "add-pedestrian-refuge-island",
+    "improve-accessibility",
+    "add-bench",
+    "add-bus-shelter",
+    "extend-crossing-time",
+    "add-subway-elevator",
+    "fix-broken-sidewalk",
+    "pickleball-court",
+    "bocce-court",
+    "chess-tables",
+    "comfort-station",
+    "bathroom-wanted",
+    "bathroom-problem"
+   ],
+   "primaryKinds": [
+    "add-pedestrian-refuge-island",
+    "extend-crossing-time",
+    "bocce-court",
+    "comfort-station",
+    "bathroom-wanted"
+   ],
+   "signal": "As many residents 65 and over as the city average, or more; or an older adult centre or a nursing home within a ten-minute walk."
+  },
+  {
+   "id": "bench-regular",
+   "name": "Bench regular",
+   "group": "daily-regulars",
+   "who": "Has a bench: reads the paper there, watches the block, greets everyone.",
+   "uses": [
+    "benches",
+    "movable chairs",
+    "shade",
+    "plazas"
+   ],
+   "kinds": [
+    "add-pedestrian-plaza",
+    "add-bench",
+    "add-seating",
+    "pergola",
+    "remove-plaza",
+    "move-plaza"
+   ],
+   "primaryKinds": [
+    "add-pedestrian-plaza",
+    "add-bench",
+    "add-seating",
+    "remove-plaza",
+    "move-plaza"
+   ],
+   "signal": "Half or more of the homes nearby are in buildings of 20 or more units."
+  },
+  {
+   "id": "remote-worker",
+   "name": "Remote worker",
+   "group": "daily-regulars",
+   "who": "Works from a small apartment and takes the laptop or the phone call outside.",
+   "uses": [
+    "tables and chairs",
+    "shade",
+    "coffee",
+    "quiet corners"
+   ],
+   "kinds": [
+    "add-seating",
+    "cafe-kiosk"
+   ],
+   "primaryKinds": [],
+   "signal": "As many people working from home as the city average, or more."
+  },
+  {
+   "id": "student",
+   "name": "College student",
+   "group": "daily-regulars",
+   "who": "At one of the campuses nearby; studies, eats and meets outdoors between classes.",
+   "uses": [
+    "lawns",
+    "seating",
+    "cheap food",
+    "ping-pong",
+    "bike racks",
+    "steps to sit on"
+   ],
+   "kinds": [
+    "add-bike-parking",
+    "add-citibike-station",
+    "food-truck",
+    "add-seating",
+    "ping-pong-table",
+    "amphitheater",
+    "lawn"
+   ],
+   "primaryKinds": [],
+   "signal": "A college or university within a ten-minute walk; or as many residents aged 18 to 24 as the city average, or more."
+  },
+  {
+   "id": "lunch-break-worker",
+   "name": "Lunch-break worker",
+   "group": "daily-regulars",
+   "who": "Works at the hospital, campus or offices nearby and has thirty minutes to eat outside.",
+   "uses": [
+    "food trucks",
+    "kiosks",
+    "tables",
+    "shade"
+   ],
+   "kinds": [
+    "food-truck",
+    "add-seating",
+    "cafe-kiosk"
+   ],
+   "primaryKinds": [
+    "cafe-kiosk"
+   ],
+   "signal": "A hospital or a campus within a five-minute walk; or ten or more offices within a five-minute walk."
+  },
+  {
+   "id": "unhoused-neighbour",
+   "name": "Unhoused neighbour",
+   "group": "daily-regulars",
+   "who": "Has no home to go back to and spends much of the day in public space.",
+   "uses": [
+    "bathrooms",
+    "water",
+    "benches",
+    "shelter from rain"
+   ],
+   "kinds": [
+    "comfort-station",
+    "drinking-fountain",
+    "bathroom-wanted"
+   ],
+   "primaryKinds": [],
+   "signal": "A shelter or drop-in centre within a ten-minute walk.",
+   "sensitive": true
+  },
+  {
+   "id": "climber",
+   "name": "Climber",
+   "group": "players",
+   "who": "Climbs at the gym nearby and wants rock, holds or bars outdoors on a good day.",
+   "uses": [
+    "boulders",
+    "climbing walls",
+    "rings and bars"
+   ],
+   "kinds": [
+    "ring-trek",
+    "fitness-station",
+    "climbing-boulder"
+   ],
+   "primaryKinds": [
+    "climbing-boulder"
+   ],
+   "signal": "A climbing gym or climbing rock within a twenty-minute walk."
+  },
+  {
+   "id": "outdoor-gym-regular",
+   "name": "Outdoor gym regular",
+   "group": "players",
+   "who": "Trains on the bars: pull-ups, dips and rings, in the calisthenics tradition Harlem's bar parks made famous.",
+   "uses": [
+    "pull-up and dip bars",
+    "rings",
+    "fitness stations"
+   ],
+   "kinds": [
+    "ring-trek",
+    "fitness-station"
+   ],
+   "primaryKinds": [
+    "ring-trek",
+    "fitness-station"
+   ],
+   "signal": "Outdoor fitness equipment within a ten-minute walk."
+  },
+  {
+   "id": "basketball-player",
+   "name": "Basketball player",
+   "group": "players",
+   "who": "Plays pickup after school or work and knows which court has the best run.",
+   "uses": [
+    "full courts",
+    "lights",
+    "fountains",
+    "somewhere to wait for next"
+   ],
+   "kinds": [
+    "basketball-court",
+    "remove-court",
+    "move-court"
+   ],
+   "primaryKinds": [
+    "basketball-court",
+    "remove-court",
+    "move-court"
+   ],
+   "signal": "A basketball court within a ten-minute walk."
+  },
+  {
+   "id": "handball-player",
+   "name": "Handball player",
+   "group": "players",
+   "who": "Plays one-wall handball, the city's own game, wherever there is a wall.",
+   "uses": [
+    "handball walls"
+   ],
+   "kinds": [
+    "handball-court",
+    "remove-court",
+    "move-court"
+   ],
+   "primaryKinds": [
+    "handball-court"
+   ],
+   "signal": "A handball court within a ten-minute walk."
+  },
+  {
+   "id": "racquet-player",
+   "name": "Tennis and pickleball player",
+   "group": "players",
+   "who": "Holds a Parks tennis permit or brings a paddle and a portable net.",
+   "uses": [
+    "tennis courts",
+    "pickleball courts",
+    "a wall to hit against"
+   ],
+   "kinds": [
+    "tennis-court",
+    "pickleball-court",
+    "clay-tennis-court",
+    "remove-court",
+    "move-court"
+   ],
+   "primaryKinds": [
+    "tennis-court",
+    "pickleball-court",
+    "clay-tennis-court"
+   ],
+   "signal": "A tennis or pickleball court within a twenty-minute walk."
+  },
+  {
+   "id": "soccer-player",
+   "name": "Soccer player",
+   "group": "players",
+   "who": "Plays small-sided pickup or in a youth or adult league that is always short of field time.",
+   "uses": [
+    "turf pitches",
+    "goals",
+    "lights"
+   ],
+   "kinds": [
+    "mini-pitch"
+   ],
+   "primaryKinds": [
+    "mini-pitch"
+   ],
+   "signal": "A soccer field within a ten-minute walk."
+  },
+  {
+   "id": "volleyball-player",
+   "name": "Volleyball player",
+   "group": "players",
+   "who": "Brings a net and friends to any patch of sand or grass.",
+   "uses": [
+    "sand courts",
+    "lawns"
+   ],
+   "kinds": [
+    "sand-volleyball-court",
+    "remove-court",
+    "move-court"
+   ],
+   "primaryKinds": [
+    "sand-volleyball-court"
+   ],
+   "signal": "A volleyball court within a twenty-minute walk."
+  },
+  {
+   "id": "skater",
+   "name": "Skater",
+   "group": "players",
+   "who": "On a skateboard, roller skates or a scooter, looking for smooth ground and something to ride.",
+   "uses": [
+    "skate parks",
+    "smooth plazas",
+    "ledges"
+   ],
+   "kinds": [
+    "skate-park"
+   ],
+   "primaryKinds": [
+    "skate-park"
+   ],
+   "signal": "A skate park within a twenty-minute walk."
+  },
+  {
+   "id": "table-game-player",
+   "name": "Chess and dominoes player",
+   "group": "players",
+   "who": "Plays chess, dominoes or ping-pong at the same table most afternoons, with an audience.",
+   "uses": [
+    "game tables",
+    "ping-pong tables",
+    "bocce",
+    "shade"
+   ],
+   "kinds": [
+    "ping-pong-table",
+    "bocce-court",
+    "chess-tables"
+   ],
+   "primaryKinds": [
+    "ping-pong-table",
+    "chess-tables"
+   ],
+   "signal": "Chess or ping-pong tables within a ten-minute walk; or an older adult centre within a five-minute walk."
+  },
+  {
+   "id": "group-exerciser",
+   "name": "Tai chi and dance group",
+   "group": "players",
+   "who": "Meets at the same spot every morning for tai chi, Zumba or yoga, or in the evening to dance.",
+   "uses": [
+    "level open ground",
+    "lawns",
+    "plazas",
+    "a pavilion when it rains"
+   ],
+   "kinds": [
+    "add-pedestrian-plaza",
+    "pergola",
+    "lawn"
+   ],
+   "primaryKinds": [],
+   "signal": "A dance, yoga or martial-arts studio within a ten-minute walk."
+  },
+  {
+   "id": "picnicker",
+   "name": "Picnicker",
+   "group": "gathering",
+   "who": "Has no backyard, so the birthday, the cookout and the Sunday blanket all happen in the park.",
+   "uses": [
+    "picnic tables",
+    "grills",
+    "lawns",
+    "shade",
+    "bins",
+    "bathrooms"
+   ],
+   "kinds": [
+    "picnic-area",
+    "shade-sail",
+    "lawn",
+    "barbecue-area",
+    "litter-and-recycling-bins"
+   ],
+   "primaryKinds": [
+    "picnic-area",
+    "lawn",
+    "barbecue-area"
+   ],
+   "signal": "A barbecue or picnic spot within a twenty-minute walk; or nine in ten homes nearby are apartments, not houses with a yard."
+  },
+  {
+   "id": "congregation-member",
+   "name": "Congregation member",
+   "group": "gathering",
+   "who": "Belongs to a church, mosque or temple nearby whose picnics, processions and after-service hours spill outdoors.",
+   "uses": [
+    "gathering lawns",
+    "picnic areas",
+    "steps and stages"
+   ],
+   "kinds": [
+    "picnic-area",
+    "performance-stage",
+    "amphitheater",
+    "barbecue-area"
+   ],
+   "primaryKinds": [],
+   "signal": "Three or more places of worship within a five-minute walk."
+  },
+  {
+   "id": "performer",
+   "name": "Musician or dancer",
+   "group": "gathering",
+   "who": "Practises, busks or performs outdoors: a conservatory student, a drummer, a salsa band.",
+   "uses": [
+    "stages",
+    "amphitheaters",
+    "plazas with an audience"
+   ],
+   "kinds": [
+    "performance-stage",
+    "amphitheater"
+   ],
+   "primaryKinds": [
+    "performance-stage",
+    "amphitheater"
+   ],
+   "signal": "A music school, theatre or arts centre within a ten-minute walk."
+  },
+  {
+   "id": "audience",
+   "name": "Outdoor movie-goer",
+   "group": "gathering",
+   "who": "Brings a blanket to the film night, the summer concert or the play in the park.",
+   "uses": [
+    "a lawn facing a screen or stage",
+    "amphitheater steps",
+    "movable chairs"
+   ],
+   "kinds": [
+    "performance-stage",
+    "amphitheater",
+    "lawn"
+   ],
+   "primaryKinds": [],
+   "signal": "A theatre, cinema, music school or arts centre within a ten-minute walk."
+  },
+  {
+   "id": "artist",
+   "name": "Artist",
+   "group": "gathering",
+   "who": "Makes or commissions murals and sculpture, or comes to see them.",
+   "uses": [
+    "walls",
+    "plinths",
+    "public art sites"
+   ],
+   "kinds": [
+    "public-art"
+   ],
+   "primaryKinds": [
+    "public-art"
+   ],
+   "signal": "A gallery, museum or public artwork within a ten-minute walk."
+  },
+  {
+   "id": "market-shopper",
+   "name": "Market shopper",
+   "group": "gathering",
+   "who": "Buys the week's vegetables at the greenmarket and meets neighbours in line.",
+   "uses": [
+    "market stalls",
+    "plazas",
+    "closed streets"
+   ],
+   "kinds": [
+    "add-pedestrian-plaza",
+    "market-stalls",
+    "granite-blocks",
+    "remove-plaza",
+    "move-plaza"
+   ],
+   "primaryKinds": [
+    "market-stalls"
+   ],
+   "signal": "A farmers' market or market within a twenty-minute walk."
+  },
+  {
+   "id": "street-vendor",
+   "name": "Street vendor",
+   "group": "gathering",
+   "who": "Sells food or goods from a cart, truck or table and needs a legal, busy place to stand.",
+   "uses": [
+    "vending spots",
+    "market stalls",
+    "kiosks",
+    "plazas",
+    "bathrooms"
+   ],
+   "kinds": [
+    "add-pedestrian-plaza",
+    "food-truck",
+    "market-stalls",
+    "cafe-kiosk",
+    "comfort-station",
+    "remove-plaza",
+    "move-plaza"
+   ],
+   "primaryKinds": [
+    "food-truck"
+   ],
+   "signal": "A subway station, campus, hospital or market within a five-minute walk."
+  },
+  {
+   "id": "tourist",
+   "name": "Visitor",
+   "group": "gathering",
+   "who": "In the neighbourhood for a landmark or a view and does not know the way.",
+   "uses": [
+    "signs and maps",
+    "overlooks",
+    "public art",
+    "bathrooms",
+    "Citi Bike"
+   ],
+   "kinds": [
+    "add-citibike-station",
+    "public-art",
+    "scenic-overlook",
+    "cafe-kiosk",
+    "wayfinding-sign"
+   ],
+   "primaryKinds": [
+    "wayfinding-sign"
+   ],
+   "signal": "A landmark, museum or hotel within a ten-minute walk."
+  },
+  {
+   "id": "gardener",
+   "name": "Community gardener",
+   "group": "nature-and-water",
+   "who": "Tends a bed in a community garden or the planters on the block.",
+   "uses": [
+    "garden plots",
+    "planters",
+    "rain gardens",
+    "water"
+   ],
+   "kinds": [
+    "add-planter-boxes",
+    "rain-garden",
+    "community-garden",
+    "pollinator-meadow"
+   ],
+   "primaryKinds": [
+    "add-planter-boxes",
+    "community-garden"
+   ],
+   "signal": "A community garden within a ten-minute walk."
+  },
+  {
+   "id": "composter",
+   "name": "Composter",
+   "group": "nature-and-water",
+   "who": "Carries the week's food scraps to the drop-off and turns the piles with the park's compost crew.",
+   "uses": [
+    "compost bins and drop-off sites",
+    "garden beds",
+    "tool sheds"
+   ],
+   "kinds": [
+    "community-garden",
+    "litter-and-recycling-bins"
+   ],
+   "primaryKinds": [],
+   "signal": "A food-scrap drop-off site within a ten-minute walk."
+  },
+  {
+   "id": "tree-steward",
+   "name": "Tree steward",
+   "group": "nature-and-water",
+   "who": "Waters, mulches and guards the street trees on their block and reports the ones in trouble.",
+   "uses": [
+    "street trees",
+    "tree beds",
+    "tree guards"
+   ],
+   "kinds": [
+    "add-tree",
+    "add-tree-lined-street",
+    "add-planter-boxes",
+    "remove-tree",
+    "move-tree",
+    "tree-wanted",
+    "tree-not-doing-well"
+   ],
+   "primaryKinds": [
+    "add-tree",
+    "add-tree-lined-street",
+    "remove-tree",
+    "move-tree",
+    "tree-wanted",
+    "tree-not-doing-well"
+   ],
+   "signal": "As many street trees showing stewardship as the city average, or more."
+  },
+  {
+   "id": "park-volunteer",
+   "name": "Park volunteer",
+   "group": "nature-and-water",
+   "who": "Turns out for cleanups with the park's friends group and calls 311 when something breaks.",
+   "uses": [
+    "bins",
+    "working bathrooms",
+    "drains",
+    "tool sheds"
+   ],
+   "kinds": [
+    "clear-sidewalk-obstruction",
+    "litter-and-recycling-bins",
+    "remove-building",
+    "ponding-after-rain",
+    "bathroom-problem"
+   ],
+   "primaryKinds": [
+    "litter-and-recycling-bins",
+    "remove-building",
+    "bathroom-problem"
+   ],
+   "signal": "A park on or beside the site."
+  },
+  {
+   "id": "birdwatcher",
+   "name": "Birdwatcher",
+   "group": "nature-and-water",
+   "who": "Out at dawn with binoculars in migration season; knows the park as habitat.",
+   "uses": [
+    "meadows",
+    "woods",
+    "overlooks",
+    "quiet paths"
+   ],
+   "kinds": [
+    "rain-garden",
+    "scenic-overlook",
+    "pollinator-meadow"
+   ],
+   "primaryKinds": [
+    "pollinator-meadow"
+   ],
+   "signal": "Woodland, wetland or a nature reserve within a ten-minute walk; or the shoreline within a five-minute walk."
+  },
+  {
+   "id": "paddler",
+   "name": "Kayaker",
+   "group": "nature-and-water",
+   "who": "Paddles from a community boathouse or a free kayaking programme on the river.",
+   "uses": [
+    "launches",
+    "docks",
+    "boat storage"
+   ],
+   "kinds": [
+    "kayak-launch"
+   ],
+   "primaryKinds": [
+    "kayak-launch"
+   ],
+   "signal": "The shoreline within a five-minute walk and a boathouse or launch within a twenty-minute walk."
+  },
+  {
+   "id": "angler",
+   "name": "Angler",
+   "group": "nature-and-water",
+   "who": "Fishes the river from the rail with a bucket and two rods.",
+   "uses": [
+    "piers",
+    "railings",
+    "benches",
+    "bins"
+   ],
+   "kinds": [
+    "scenic-overlook",
+    "boardwalk"
+   ],
+   "primaryKinds": [],
+   "signal": "A pier or fishing spot within a ten-minute walk."
+  },
+  {
+   "id": "river-watcher",
+   "name": "Sunset watcher",
+   "group": "nature-and-water",
+   "who": "Comes to the water's edge to look: the sunset, the boats, the bridges.",
+   "uses": [
+    "overlooks",
+    "promenades",
+    "boardwalks",
+    "benches facing the water"
+   ],
+   "kinds": [
+    "add-bench",
+    "scenic-overlook",
+    "boardwalk"
+   ],
+   "primaryKinds": [
+    "scenic-overlook",
+    "boardwalk"
+   ],
+   "signal": "The shoreline within a five-minute walk."
+  },
+  {
+   "id": "shade-seeker",
+   "name": "Heat-wave shade seeker",
+   "group": "heat-and-rain",
+   "who": "Lives in a hot apartment, often without air conditioning, and comes outside to cool off.",
+   "uses": [
+    "tree shade",
+    "shade structures",
+    "spray showers",
+    "drinking fountains"
+   ],
+   "kinds": [
+    "add-tree",
+    "add-tree-lined-street",
+    "spray-shower",
+    "pergola",
+    "shade-sail",
+    "drinking-fountain",
+    "remove-tree",
+    "tree-wanted"
+   ],
+   "primaryKinds": [
+    "pergola",
+    "shade-sail"
+   ],
+   "signal": "The city's Heat Vulnerability Index is 4 or 5 here."
+  },
+  {
+   "id": "flood-neighbour",
+   "name": "Neighbour on a street that floods",
+   "group": "heat-and-rain",
+   "who": "Lives or walks where the street ponds after every hard rain.",
+   "uses": [
+    "rain gardens",
+    "drains",
+    "raised paths"
+   ],
+   "kinds": [
+    "rain-garden",
+    "ponding-after-rain"
+   ],
+   "primaryKinds": [
+    "rain-garden",
+    "ponding-after-rain"
+   ],
+   "signal": "More street-flooding complaints per km2 than the city average."
+  }
+ ],
+ "kinds": {
+  "fix-dangerous-intersection": {
+   "label": "Fix dangerous intersection",
+   "geometry": "point",
+   "family": "traffic",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "school-run-family",
+    "cyclist",
+    "older-adult"
+   ]
+  },
+  "add-pedestrian-signal": {
+   "label": "Add pedestrian signal",
+   "geometry": "point",
+   "family": "traffic",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "school-run-family",
+    "older-adult"
+   ]
+  },
+  "fix-signal-timing": {
+   "label": "Fix signal timing",
+   "geometry": "point",
+   "family": "traffic",
+   "source": "catalogue",
+   "personas": [
+    "driver",
+    "walker",
+    "transit-rider",
+    "taxi-driver"
+   ]
+  },
+  "daylight-this-corner": {
+   "label": "Daylight this corner",
+   "geometry": "point",
+   "family": "traffic",
+   "source": "catalogue",
+   "personas": [
+    "school-run-family",
+    "walker",
+    "cyclist"
+   ]
+  },
+  "add-curb-extension": {
+   "label": "Add curb extension",
+   "geometry": "point",
+   "family": "walking",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "older-adult",
+    "stroller-parent"
+   ]
+  },
+  "add-raised-crosswalk": {
+   "label": "Add raised crosswalk",
+   "geometry": "point",
+   "family": "walking",
+   "source": "catalogue",
+   "personas": [
+    "school-run-family",
+    "wheelchair-user",
+    "walker"
+   ]
+  },
+  "add-pedestrian-refuge-island": {
+   "label": "Add pedestrian refuge island",
+   "geometry": "point",
+   "family": "walking",
+   "source": "catalogue",
+   "personas": [
+    "older-adult",
+    "walker"
+   ]
+  },
+  "ban-turn-on-red": {
+   "label": "Ban turn on red",
+   "geometry": "point",
+   "family": "traffic",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "school-run-family",
+    "cyclist"
+   ]
+  },
+  "add-intersection-lighting": {
+   "label": "Add intersection lighting",
+   "geometry": "point",
+   "family": "access",
+   "source": "catalogue",
+   "personas": [
+    "night-shift-worker",
+    "walker",
+    "runner",
+    "bike-commuter"
+   ]
+  },
+  "add-protected-bike-lane": {
+   "label": "Add protected bike lane",
+   "geometry": "line",
+   "family": "cycling",
+   "source": "catalogue",
+   "personas": [
+    "cyclist",
+    "delivery-rider",
+    "bike-commuter",
+    "learner-rider"
+   ]
+  },
+  "add-traffic-calming": {
+   "label": "Add traffic calming",
+   "geometry": "line",
+   "family": "traffic",
+   "source": "catalogue",
+   "personas": [
+    "school-run-family",
+    "walker",
+    "cyclist",
+    "learner-rider"
+   ]
+  },
+  "add-crosswalk": {
+   "label": "Add crosswalk",
+   "geometry": "line",
+   "family": "walking",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "school-run-family",
+    "runner"
+   ]
+  },
+  "widen-sidewalk": {
+   "label": "Widen sidewalk",
+   "geometry": "line",
+   "family": "walking",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "stroller-parent",
+    "wheelchair-user"
+   ]
+  },
+  "lower-speed-limit": {
+   "label": "Lower speed limit",
+   "geometry": "line",
+   "family": "traffic",
+   "source": "catalogue",
+   "personas": [
+    "school-run-family",
+    "walker",
+    "cyclist"
+   ]
+  },
+  "add-tree": {
+   "label": "Add tree",
+   "geometry": "point",
+   "family": "greening",
+   "source": "catalogue",
+   "personas": [
+    "tree-steward",
+    "shade-seeker",
+    "walker"
+   ]
+  },
+  "add-bus-lane": {
+   "label": "Add bus lane",
+   "geometry": "line",
+   "family": "traffic",
+   "source": "catalogue",
+   "personas": [
+    "transit-rider"
+   ]
+  },
+  "add-pedestrian-plaza": {
+   "label": "Add pedestrian plaza",
+   "geometry": "point",
+   "family": "sitting",
+   "source": "catalogue",
+   "personas": [
+    "bench-regular",
+    "group-exerciser",
+    "street-vendor",
+    "market-shopper",
+    "learner-rider"
+   ]
+  },
+  "street-redesign": {
+   "label": "Street redesign",
+   "geometry": "point",
+   "family": "traffic",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "cyclist",
+    "driver",
+    "transit-rider",
+    "bike-commuter",
+    "taxi-driver"
+   ]
+  },
+  "add-bike-lane": {
+   "label": "Add bike lane",
+   "geometry": "line",
+   "family": "cycling",
+   "source": "catalogue",
+   "personas": [
+    "cyclist",
+    "delivery-rider",
+    "bike-commuter"
+   ]
+  },
+  "add-bike-parking": {
+   "label": "Add bike parking",
+   "geometry": "point",
+   "family": "cycling",
+   "source": "catalogue",
+   "personas": [
+    "cyclist",
+    "delivery-rider",
+    "student",
+    "bike-commuter"
+   ]
+  },
+  "add-citibike-station": {
+   "label": "Add Citibike station",
+   "geometry": "point",
+   "family": "cycling",
+   "source": "catalogue",
+   "personas": [
+    "cyclist",
+    "student",
+    "tourist",
+    "bike-commuter"
+   ]
+  },
+  "improve-sidewalk": {
+   "label": "Improve sidewalk",
+   "geometry": "line",
+   "family": "walking",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "wheelchair-user",
+    "stroller-parent"
+   ]
+  },
+  "add-pedestrian-bridge": {
+   "label": "Add pedestrian bridge",
+   "geometry": "point",
+   "family": "walking",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "runner",
+    "cyclist"
+   ]
+  },
+  "improve-accessibility": {
+   "label": "Improve accessibility",
+   "geometry": "line",
+   "family": "access",
+   "source": "catalogue",
+   "personas": [
+    "wheelchair-user",
+    "older-adult",
+    "stroller-parent"
+   ]
+  },
+  "fix-curb-cut": {
+   "label": "Fix curb cut",
+   "geometry": "point",
+   "family": "access",
+   "source": "catalogue",
+   "personas": [
+    "wheelchair-user",
+    "stroller-parent"
+   ]
+  },
+  "add-bench": {
+   "label": "Add bench",
+   "geometry": "point",
+   "family": "sitting",
+   "source": "catalogue",
+   "personas": [
+    "bench-regular",
+    "older-adult",
+    "river-watcher"
+   ]
+  },
+  "add-bus-shelter": {
+   "label": "Add bus shelter",
+   "geometry": "point",
+   "family": "traffic",
+   "source": "catalogue",
+   "personas": [
+    "transit-rider",
+    "older-adult",
+    "night-shift-worker"
+   ]
+  },
+  "add-tree-lined-street": {
+   "label": "Add tree-lined street",
+   "geometry": "line",
+   "family": "greening",
+   "source": "catalogue",
+   "personas": [
+    "tree-steward",
+    "shade-seeker",
+    "walker"
+   ]
+  },
+  "add-planter-boxes": {
+   "label": "Add planter boxes",
+   "geometry": "point",
+   "family": "greening",
+   "source": "catalogue",
+   "personas": [
+    "gardener",
+    "tree-steward"
+   ]
+  },
+  "add-curb-cut": {
+   "label": "Add curb cut",
+   "geometry": "point",
+   "family": "access",
+   "source": "catalogue",
+   "personas": [
+    "wheelchair-user",
+    "stroller-parent"
+   ]
+  },
+  "add-tactile-paving": {
+   "label": "Add tactile paving",
+   "geometry": "point",
+   "family": "access",
+   "source": "catalogue",
+   "personas": [
+    "blind-walker"
+   ]
+  },
+  "add-audible-pedestrian-signal": {
+   "label": "Add audible pedestrian signal",
+   "geometry": "point",
+   "family": "access",
+   "source": "catalogue",
+   "personas": [
+    "blind-walker"
+   ]
+  },
+  "extend-crossing-time": {
+   "label": "Extend crossing time",
+   "geometry": "point",
+   "family": "traffic",
+   "source": "catalogue",
+   "personas": [
+    "older-adult",
+    "wheelchair-user",
+    "blind-walker"
+   ]
+  },
+  "add-subway-elevator": {
+   "label": "Add subway elevator",
+   "geometry": "point",
+   "family": "access",
+   "source": "catalogue",
+   "personas": [
+    "wheelchair-user",
+    "stroller-parent",
+    "transit-rider",
+    "older-adult"
+   ]
+  },
+  "fix-broken-elevator": {
+   "label": "Fix broken elevator",
+   "geometry": "point",
+   "family": "access",
+   "source": "catalogue",
+   "personas": [
+    "wheelchair-user",
+    "transit-rider",
+    "stroller-parent"
+   ]
+  },
+  "add-accessible-parking-space": {
+   "label": "Add accessible parking space",
+   "geometry": "point",
+   "family": "access",
+   "source": "catalogue",
+   "personas": [
+    "wheelchair-user",
+    "driver"
+   ]
+  },
+  "clear-sidewalk-obstruction": {
+   "label": "Clear sidewalk obstruction",
+   "geometry": "point",
+   "family": "access",
+   "source": "catalogue",
+   "personas": [
+    "wheelchair-user",
+    "blind-walker",
+    "park-volunteer"
+   ]
+  },
+  "fix-broken-sidewalk": {
+   "label": "Fix broken sidewalk",
+   "geometry": "line",
+   "family": "walking",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "older-adult",
+    "wheelchair-user"
+   ]
+  },
+  "food-truck": {
+   "label": "Food truck",
+   "geometry": "point",
+   "family": "food",
+   "source": "catalogue",
+   "personas": [
+    "street-vendor",
+    "lunch-break-worker",
+    "student"
+   ]
+  },
+  "add-seating": {
+   "label": "Add seating",
+   "geometry": "point",
+   "family": "sitting",
+   "source": "catalogue",
+   "personas": [
+    "bench-regular",
+    "remote-worker",
+    "lunch-break-worker",
+    "student"
+   ]
+  },
+  "ping-pong-table": {
+   "label": "Ping-pong table",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "table-game-player",
+    "teenager",
+    "student"
+   ]
+  },
+  "skate-park": {
+   "label": "Skate park",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "skater",
+    "teenager"
+   ]
+  },
+  "add-a-path": {
+   "label": "Add a path",
+   "geometry": "line",
+   "family": "walking",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "runner",
+    "dog-walker",
+    "learner-rider"
+   ]
+  },
+  "create-your-own": {
+   "label": "Create your own",
+   "geometry": "point",
+   "family": null,
+   "source": "catalogue",
+   "personas": [
+    "walker"
+   ],
+   "note": "Takes the personas of the type its name resolves to (52-resolve-the-type.py); Walker only until then."
+  },
+  "public-art": {
+   "label": "Public art",
+   "geometry": "point",
+   "family": "art",
+   "source": "catalogue",
+   "personas": [
+    "artist",
+    "tourist"
+   ]
+  },
+  "rain-garden": {
+   "label": "Rain garden",
+   "geometry": "point",
+   "family": "nature",
+   "source": "catalogue",
+   "personas": [
+    "flood-neighbour",
+    "gardener",
+    "birdwatcher"
+   ]
+  },
+  "playground": {
+   "label": "Playground",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "stroller-parent",
+    "school-kid"
+   ]
+  },
+  "market-stalls": {
+   "label": "Market stalls",
+   "geometry": "point",
+   "family": "food",
+   "source": "catalogue",
+   "personas": [
+    "market-shopper",
+    "street-vendor"
+   ]
+  },
+  "tennis-court": {
+   "label": "Tennis court",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "racquet-player"
+   ]
+  },
+  "basketball-court": {
+   "label": "Basketball court",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "basketball-player",
+    "teenager"
+   ]
+  },
+  "pickleball-court": {
+   "label": "Pickleball court",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "racquet-player",
+    "older-adult"
+   ]
+  },
+  "sand-volleyball-court": {
+   "label": "Sand volleyball court",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "volleyball-player"
+   ]
+  },
+  "handball-court": {
+   "label": "Handball court",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "handball-player",
+    "teenager"
+   ]
+  },
+  "bocce-court": {
+   "label": "Bocce court",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "older-adult",
+    "table-game-player"
+   ]
+  },
+  "ring-trek": {
+   "label": "Ring trek",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "outdoor-gym-regular",
+    "climber",
+    "school-kid"
+   ]
+  },
+  "fitness-station": {
+   "label": "Fitness station",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "outdoor-gym-regular",
+    "runner",
+    "climber"
+   ]
+  },
+  "swings": {
+   "label": "Swings",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "stroller-parent",
+    "school-kid"
+   ]
+  },
+  "climbing-boulder": {
+   "label": "Climbing boulder",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "climber",
+    "school-kid",
+    "teenager"
+   ]
+  },
+  "chess-tables": {
+   "label": "Chess tables",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "table-game-player",
+    "older-adult"
+   ]
+  },
+  "spray-shower": {
+   "label": "Spray shower",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "school-kid",
+    "stroller-parent",
+    "shade-seeker"
+   ]
+  },
+  "mini-pitch": {
+   "label": "Mini pitch",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "soccer-player",
+    "school-kid",
+    "teenager"
+   ]
+  },
+  "jogging-loop": {
+   "label": "Jogging loop",
+   "geometry": "line",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "runner"
+   ]
+  },
+  "picnic-area": {
+   "label": "Picnic area",
+   "geometry": "point",
+   "family": "sitting",
+   "source": "catalogue",
+   "personas": [
+    "picnicker",
+    "congregation-member"
+   ]
+  },
+  "pergola": {
+   "label": "Pergola",
+   "geometry": "point",
+   "family": "sitting",
+   "source": "catalogue",
+   "personas": [
+    "shade-seeker",
+    "bench-regular",
+    "group-exerciser"
+   ]
+  },
+  "shade-sail": {
+   "label": "Shade sail",
+   "geometry": "point",
+   "family": "sitting",
+   "source": "catalogue",
+   "personas": [
+    "shade-seeker",
+    "stroller-parent",
+    "picnicker"
+   ]
+  },
+  "scenic-overlook": {
+   "label": "Scenic overlook",
+   "geometry": "point",
+   "family": "sitting",
+   "source": "catalogue",
+   "personas": [
+    "river-watcher",
+    "tourist",
+    "birdwatcher",
+    "angler"
+   ]
+  },
+  "performance-stage": {
+   "label": "Performance stage",
+   "geometry": "point",
+   "family": "art",
+   "source": "catalogue",
+   "personas": [
+    "performer",
+    "congregation-member",
+    "audience"
+   ]
+  },
+  "amphitheater": {
+   "label": "Amphitheater",
+   "geometry": "point",
+   "family": "art",
+   "source": "catalogue",
+   "personas": [
+    "performer",
+    "student",
+    "congregation-member",
+    "audience"
+   ]
+  },
+  "community-garden": {
+   "label": "Community garden",
+   "geometry": "point",
+   "family": "greening",
+   "source": "catalogue",
+   "personas": [
+    "gardener",
+    "composter"
+   ]
+  },
+  "lawn": {
+   "label": "Lawn",
+   "geometry": "point",
+   "family": "greening",
+   "source": "catalogue",
+   "personas": [
+    "picnicker",
+    "group-exerciser",
+    "dog-walker",
+    "student",
+    "audience"
+   ]
+  },
+  "pollinator-meadow": {
+   "label": "Pollinator meadow",
+   "geometry": "point",
+   "family": "nature",
+   "source": "catalogue",
+   "personas": [
+    "birdwatcher",
+    "gardener"
+   ]
+  },
+  "kayak-launch": {
+   "label": "Kayak launch",
+   "geometry": "point",
+   "family": "nature",
+   "source": "catalogue",
+   "personas": [
+    "paddler"
+   ]
+  },
+  "barbecue-area": {
+   "label": "Barbecue area",
+   "geometry": "point",
+   "family": "food",
+   "source": "catalogue",
+   "personas": [
+    "picnicker",
+    "congregation-member"
+   ]
+  },
+  "cafe-kiosk": {
+   "label": "Cafe kiosk",
+   "geometry": "point",
+   "family": "food",
+   "source": "catalogue",
+   "personas": [
+    "lunch-break-worker",
+    "remote-worker",
+    "street-vendor",
+    "tourist"
+   ]
+  },
+  "bike-repair-stand": {
+   "label": "Bike repair stand",
+   "geometry": "point",
+   "family": "cycling",
+   "source": "catalogue",
+   "personas": [
+    "cyclist",
+    "delivery-rider",
+    "bike-commuter"
+   ]
+  },
+  "wayfinding-sign": {
+   "label": "Wayfinding sign",
+   "geometry": "point",
+   "family": "walking",
+   "source": "catalogue",
+   "personas": [
+    "tourist",
+    "walker"
+   ]
+  },
+  "add-stairs": {
+   "label": "Add stairs",
+   "geometry": "line",
+   "family": "walking",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "runner"
+   ]
+  },
+  "boardwalk": {
+   "label": "Boardwalk",
+   "geometry": "line",
+   "family": "walking",
+   "source": "catalogue",
+   "personas": [
+    "river-watcher",
+    "angler",
+    "walker"
+   ]
+  },
+  "comfort-station": {
+   "label": "Comfort station",
+   "geometry": "point",
+   "family": "park",
+   "source": "catalogue",
+   "personas": [
+    "older-adult",
+    "stroller-parent",
+    "delivery-rider",
+    "runner",
+    "street-vendor",
+    "taxi-driver",
+    "unhoused-neighbour"
+   ]
+  },
+  "drinking-fountain": {
+   "label": "Drinking fountain",
+   "geometry": "point",
+   "family": "park",
+   "source": "catalogue",
+   "personas": [
+    "runner",
+    "dog-walker",
+    "shade-seeker",
+    "cyclist",
+    "unhoused-neighbour"
+   ]
+  },
+  "litter-and-recycling-bins": {
+   "label": "Litter and recycling bins",
+   "geometry": "point",
+   "family": "park",
+   "source": "catalogue",
+   "personas": [
+    "park-volunteer",
+    "picnicker",
+    "dog-walker",
+    "composter"
+   ]
+  },
+  "dog-run": {
+   "label": "Dog run",
+   "geometry": "point",
+   "family": "park",
+   "source": "catalogue",
+   "personas": [
+    "dog-walker"
+   ]
+  },
+  "granite-blocks": {
+   "label": "Granite blocks",
+   "geometry": "point",
+   "family": "traffic",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "school-run-family",
+    "market-shopper",
+    "learner-rider"
+   ]
+  },
+  "clay-tennis-court": {
+   "label": "Clay Tennis Court",
+   "geometry": "point",
+   "family": "play",
+   "source": "catalogue",
+   "personas": [
+    "racquet-player"
+   ]
+  },
+  "remove-tree": {
+   "label": "Remove tree",
+   "geometry": "point",
+   "family": "changes",
+   "source": "catalogue",
+   "personas": [
+    "tree-steward",
+    "shade-seeker"
+   ]
+  },
+  "move-tree": {
+   "label": "Move tree",
+   "geometry": "point",
+   "family": "changes",
+   "source": "catalogue",
+   "personas": [
+    "tree-steward"
+   ]
+  },
+  "remove-court": {
+   "label": "Remove court",
+   "geometry": "point",
+   "family": "changes",
+   "source": "catalogue",
+   "personas": [
+    "basketball-player",
+    "racquet-player",
+    "handball-player",
+    "volleyball-player"
+   ],
+   "note": "The court picked on the board decides which player has the stake."
+  },
+  "move-court": {
+   "label": "Move court",
+   "geometry": "point",
+   "family": "changes",
+   "source": "catalogue",
+   "personas": [
+    "basketball-player",
+    "racquet-player",
+    "handball-player",
+    "volleyball-player"
+   ],
+   "note": "The court picked on the board decides which player has the stake."
+  },
+  "remove-playground": {
+   "label": "Remove playground",
+   "geometry": "point",
+   "family": "changes",
+   "source": "catalogue",
+   "personas": [
+    "stroller-parent",
+    "school-kid"
+   ]
+  },
+  "move-playground": {
+   "label": "Move playground",
+   "geometry": "point",
+   "family": "changes",
+   "source": "catalogue",
+   "personas": [
+    "stroller-parent",
+    "school-kid"
+   ]
+  },
+  "remove-plaza": {
+   "label": "Remove plaza",
+   "geometry": "point",
+   "family": "changes",
+   "source": "catalogue",
+   "personas": [
+    "bench-regular",
+    "street-vendor",
+    "market-shopper"
+   ]
+  },
+  "move-plaza": {
+   "label": "Move plaza",
+   "geometry": "point",
+   "family": "changes",
+   "source": "catalogue",
+   "personas": [
+    "bench-regular",
+    "street-vendor",
+    "market-shopper"
+   ]
+  },
+  "remove-path": {
+   "label": "Remove path",
+   "geometry": "point",
+   "family": "changes",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "runner",
+    "dog-walker"
+   ]
+  },
+  "move-path": {
+   "label": "Move path",
+   "geometry": "point",
+   "family": "changes",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "runner",
+    "dog-walker"
+   ]
+  },
+  "remove-road": {
+   "label": "Remove road",
+   "geometry": "point",
+   "family": "changes",
+   "source": "catalogue",
+   "personas": [
+    "walker",
+    "driver",
+    "cyclist",
+    "learner-rider",
+    "taxi-driver"
+   ],
+   "note": "The driver and the taxi driver have a stake against it; the walker, the cyclist and the kid learning to ride for it."
+  },
+  "remove-building": {
+   "label": "Remove building",
+   "geometry": "point",
+   "family": "changes",
+   "source": "catalogue",
+   "personas": [
+    "park-volunteer",
+    "walker"
+   ]
+  },
+  "ponding-after-rain": {
+   "label": "Ponding after rain",
+   "geometry": "point",
+   "family": "reports",
+   "source": "voice",
+   "personas": [
+    "flood-neighbour",
+    "park-volunteer",
+    "walker"
+   ]
+  },
+  "tree-wanted": {
+   "label": "Tree wanted",
+   "geometry": "point",
+   "family": "reports",
+   "source": "voice",
+   "personas": [
+    "tree-steward",
+    "shade-seeker"
+   ]
+  },
+  "tree-not-doing-well": {
+   "label": "Tree not doing well",
+   "geometry": "point",
+   "family": "reports",
+   "source": "voice",
+   "personas": [
+    "tree-steward"
+   ]
+  },
+  "bathroom-wanted": {
+   "label": "Bathroom wanted",
+   "geometry": "point",
+   "family": "reports",
+   "source": "voice",
+   "personas": [
+    "older-adult",
+    "stroller-parent",
+    "delivery-rider",
+    "runner",
+    "unhoused-neighbour"
+   ]
+  },
+  "bathroom-problem": {
+   "label": "Bathroom problem",
+   "geometry": "point",
+   "family": "reports",
+   "source": "voice",
+   "personas": [
+    "park-volunteer",
+    "older-adult",
+    "stroller-parent"
+   ]
+  }
+ }
+}

@@ -1,36 +1,55 @@
-// The presets as one tree for the Add menu: Objects (the point presets) and Paths (the route
-// types), each by family in the family's colour (40-vote-on-proposals/12-group-the-types), the
-// types under them in the place menu's order (no create-your-own: since 2026-11-04 a search offers
-// what was typed instead); a search that flattens the tree to the matching types, each with its
-// trail, and ends with what was typed, in quotes, as an object and as a path, unless a preset is
-// exactly that; the small grey create-your-own those two arm; and the keyboard's walk over the tree
-// (up and down among siblings, Right opens a group and enters it, Left closes and goes back up),
-// keeping one group open at each level.
-import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, PLACE_PRESETS, TYPES_BY_ID, typesOfKind, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { FAMILIES, OTHER_FAMILY, familyColor, familyOf } from "@vote-on-proposals/12-group-the-types";
+// The presets as one tree for the Add menu, by the neighbour each helps (Eric, 2026-11-23: "the Add menu should be grouped the
+// same way: dog walker, cyclist, climber"): the six persona groups (Getting around, Daily regulars, Players, ...) each in its
+// colour, the people in a group (Dog walker, Cyclist, Climber ...), and under a person each type they are served first by
+// at this site, the objects and the paths together in the place menu's order (13-serve-by-persona.ts says who serves what).
+// A search that flattens the tree to the types whose name matches and then to those a matching person uses, each with its
+// trail; it ends with what was typed, in quotes, as an object and as a path, unless a preset is exactly that; the small grey
+// create-your-own those two arm; and the keyboard's walk over the tree (up and down among siblings, Right opens a group and
+// enters it, Left closes and goes back up), keeping one group open at each level. No create-your-own in the tree: since
+// 2026-11-04 a search offers what was typed instead. Area-neutral: a menu for another area (Harlem Esplanade's) is a call of
+// `presetTree` with its own types and its own `Serving`.
+import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, PLACE_PRESETS, typesOfKind, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { OTHER_COLOUR } from "@vote-on-proposals/12-group-the-types";
+import { serving as thisSite, type Serving } from "@vote-on-proposals/13-serve-by-persona";
 
-/** A row of the tree: a branch (level 1), a family (level 2) or a type (a leaf, `typeId` set). A search's suggestion
- *  is a leaf outside the tree: create-your-own as `suggest` (an object or a path) with the typed name as `named`. */
-export interface PresetNode { key: string; label: string; level: 1 | 2 | 3; parent: string | null; colour?: string; typeId?: string; suggest?: Kind; named?: string; children: PresetNode[] }
+/** A row of the tree: a group (level 1), a person (level 2) or a type (a leaf, `typeId` set). A search's suggestion is a
+ *  leaf outside the tree: create-your-own as `suggest` (an object or a path) with the typed name as `named`. */
+export interface PresetNode { key: string; label: string; level: 1 | 2 | 3; parent: string | null; colour?: string; typeId?: string; kind?: Kind; suggest?: Kind; named?: string; children: PresetNode[] }
 
-function branch(id: "objects" | "paths", label: string, types: ProposalType[]): PresetNode {
-  const key = `b:${id}`;
-  const node: PresetNode = { key, label, level: 1, parent: null, children: [] };
+/** The tree of some types: groups in the data's order, in each the people who serve at least one of them, in each the types
+ *  they serve first at this site, in the order given. */
+function groupTree(types: ProposalType[], serve: Serving): PresetNode[] {
   const rest = types.filter((t) => t.id !== CUSTOM_TYPE_ID);
-  for (const f of [...FAMILIES, OTHER_FAMILY]) {
-    const mine = rest.filter((t) => (familyOf(t.id) === OTHER_FAMILY ? OTHER_FAMILY : familyOf(t.id)).id === f.id);
-    if (!mine.length) continue;
-    const fk = `f:${id}:${f.id}`;
-    node.children.push({ key: fk, label: f.label, level: 2, parent: key, colour: familyColor(f.id),
-      children: mine.map((t) => ({ key: `t:${id}:${t.id}`, label: t.label, level: 3, parent: fk, typeId: t.id, children: [] })) });
+  const mine = (personaId: string) => rest.filter((t) => serve.personaOf(t.id)?.id === personaId);
+  const out: PresetNode[] = [];
+  for (const g of serve.groups) {
+    const gk = `g:${g.id}`;
+    const node: PresetNode = { key: gk, label: g.label, level: 1, parent: null, colour: g.colour, children: [] };
+    for (const p of serve.personas.filter((x) => x.group === g.id)) {
+      const held = mine(p.id);
+      if (!held.length) continue;
+      const pk = `p:${p.id}`;
+      node.children.push({ key: pk, label: p.name, level: 2, parent: gk, colour: g.colour,
+        children: held.map((t) => ({ key: `t:${t.id}`, label: t.label, level: 3, parent: pk, typeId: t.id, kind: t.kind, children: [] })) });
+    }
+    if (node.children.length) out.push(node);
   }
-  return node;
+  return out;
 }
 
-/** Objects and Paths, each by family. */
-export function presetTree(limited: boolean = MENU_IS_LIMITED, objects: ProposalType[] = PLACE_PRESETS): PresetNode[] {
+/** The groups of the placeable objects and (unless the area limits the menu to a list of its own) the route types. */
+export function presetTree(limited: boolean = MENU_IS_LIMITED, objects: ProposalType[] = PLACE_PRESETS, serve: Serving = thisSite): PresetNode[] {
   // an area that lists what can be placed has objects only: no paths
-  return limited ? [branch("objects", "Objects", objects)] : [branch("objects", "Objects", objects), branch("paths", "Paths", typesOfKind("line"))];
+  return groupTree(limited ? objects : [...objects, ...typesOfKind("line")], serve);
+}
+
+/** The people of the tree who hold a type of one kind, with only those types (the card's type list: an object's type is
+ *  changed to another object's, a path's to another path's). */
+export function presetsOfKind(tree: PresetNode[], kind: Kind): PresetNode[] {
+  return tree.flatMap((g) => g.children).flatMap((p) => {
+    const kids = p.children.filter((t) => t.kind === kind);
+    return kids.length ? [{ ...p, children: kids }] : [];
+  });
 }
 
 export function findNode(tree: PresetNode[], key: string): PresetNode | null {
@@ -57,26 +76,30 @@ export const SUGGESTED_SIZE: Record<Kind, { widthM: number; shape: Shape }> = { 
 /** What a suggestion arms: create-your-own of its kind, in the Other family's grey, small, named as typed. */
 export function suggestedStyle(kind: Kind, named: string): { typeId: string; widthM: number; shape: Shape; color: string; label: string } {
   const { widthM, shape } = SUGGESTED_SIZE[kind];
-  return { typeId: CUSTOM_TYPE_ID, widthM, shape, color: TYPES_BY_ID.get(CUSTOM_TYPE_ID)?.color ?? familyColor(OTHER_FAMILY.id), label: named };
+  return { typeId: CUSTOM_TYPE_ID, widthM, shape, color: OTHER_COLOUR, label: named };
 }
 
 const bare = (label: string) => label.toLowerCase().replace(/^add (an? )?/, "").trim();
 
-/** The types whose name holds the query (case aside), across both branches, with their trail ("Objects › Greening");
- *  then, unless one is exactly the query (case and a leading "Add" aside), the query itself in quotes as an object and
- *  as a path (trimmed, at most 60 characters), alone when nothing matches. */
-export function searchPresets(tree: PresetNode[], query: string, limited: boolean = MENU_IS_LIMITED): { node: PresetNode; trail: string }[] {
+/** The types whose name holds the query (case aside), then those a person whose name holds it uses (people's names: "dog"
+ *  finds the Dog walker's), across the tree, each with its trail ("Getting around › Cyclist"; a person's own types the person
+ *  did not come first for, the person's name); then, unless one is exactly the query (case and a leading "Add" aside), the
+ *  query itself in quotes as an object and as a path (trimmed, at most 60 characters), alone when nothing matches. */
+export function searchPresets(tree: PresetNode[], query: string, limited: boolean = MENU_IS_LIMITED, serve: Serving = thisSite): { node: PresetNode; trail: string }[] {
   const named = query.trim().slice(0, NAME_MAX);
   const q = named.toLowerCase();
   if (!q) return [];
   const out: { node: PresetNode; trail: string }[] = [];
+  const leaves: { node: PresetNode; trail: string[] }[] = [];
   const walk = (nodes: PresetNode[], trail: string[]) => {
-    for (const n of nodes) {
-      if (n.typeId) { if (n.label.toLowerCase().includes(q)) out.push({ node: n, trail: trail.join(" › ") }); }
-      else walk(n.children, [...trail, n.label]);
-    }
+    for (const n of nodes) { if (n.typeId) leaves.push({ node: n, trail }); else walk(n.children, [...trail, n.label]); }
   };
   walk(tree, []);
+  for (const l of leaves) if (l.node.label.toLowerCase().includes(q)) out.push({ node: l.node, trail: l.trail.join(" › ") });
+  for (const p of serve.personasMatching(q)) {
+    const uses = new Set(p.kinds);
+    for (const l of leaves) if (uses.has(l.node.typeId!) && !out.some((h) => h.node === l.node)) out.push({ node: l.node, trail: p.name });
+  }
   if (limited || out.some((h) => h.node.label.toLowerCase() === q || bare(h.node.label) === bare(q))) return out; // a limited menu offers no types of one's own
   for (const [kind, as] of [["point", "object"], ["line", "path"]] as const) {
     out.push({ node: { key: `s:${as}`, label: `“${named}”`, level: 3, parent: null, typeId: CUSTOM_TYPE_ID, suggest: kind, named, children: [] }, trail: `Add as ${as}` });

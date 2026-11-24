@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FAMILIES, OTHER_FAMILY, familyColor } from "@vote-on-proposals/12-group-the-types";
+import { OTHER_COLOUR, typeColor } from "@vote-on-proposals/12-group-the-types";
+import { GROUP_COLOURS } from "@vote-on-proposals/13-serve-by-persona";
 import { PROPOSAL_TYPES, TYPE_DEFAULTS } from "@vote-on-proposals/10-define-proposal-types";
 import {
   GRID, ICONS, INK_DARK, INK_LIGHT, PIN, SAME_THING, UNKNOWN_ICON, alphaOf, badgeSpots, contrast, countText, drawnHeadPx, fit, iconOf, inkOn,
@@ -81,10 +82,9 @@ describe("the ink on a pin", () => {
     expect(inkOn("#dbd724")).toBe(INK_DARK); // Walking's yellow
     expect(inkOn("#2427db")).toBe(INK_LIGHT); // Art's blue
   });
-  it("reads on every family in the key (a contrast of 4.5 or more)", () => {
-    for (const f of [...FAMILIES, OTHER_FAMILY]) {
-      const c = familyColor(f.id);
-      expect(contrast(c, inkOn(c)), `${f.id} ${c}`).toBeGreaterThanOrEqual(4.5);
+  it("reads on every group in the key (a contrast of 4.5 or more)", () => {
+    for (const [id, c] of [...Object.entries(GROUP_COLOURS), ["other", OTHER_COLOUR] as const]) {
+      expect(contrast(c, inkOn(c)), `${id} ${c}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 });
@@ -133,10 +133,9 @@ describe("a row's pin (the panes' lists show a proposal as the map does)", () =>
     expect(svg).toContain(`d="${iconOf("add-bench").d}"`);
     expect(svg).toMatch(/stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/);
     expect(svg.endsWith("</svg>")).toBe(true);
-    // the type's own family colour, as the map's pin takes it
-    const fam = FAMILIES.find((f) => f.id !== OTHER_FAMILY.id)!;
-    const typeId = PROPOSAL_TYPES.find((t) => rowPin(t.id).includes(familyColor(fam.id)))?.id;
-    expect(typeId).toBeDefined();
+    // the type's own group colour, as the map's pin takes it
+    expect(rowPin("dog-run")).toContain(`fill="${typeColor("dog-run")}"`);
+    expect(rowPin("dog-run")).not.toBe(rowPin("add-crosswalk").replace(/d="[^"]*"/g, ""));
   });
   it("fills an icon's solid dots, and gives a type no table knows the plain marker", async () => {
     const { rowPinSvg, ICONS, UNKNOWN_ICON } = await import("./56-design-the-pins");

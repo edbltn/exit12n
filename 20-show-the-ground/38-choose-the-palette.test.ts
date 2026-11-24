@@ -13,9 +13,9 @@ describe("palette", () => {
   it("is all #rrggbb colours", () => {
     for (const [path, hex] of hexes(palette)) expect(hex, path).toMatch(/^#[0-9a-f]{6}$/);
   });
-  it("gives the court presets the courts drawn on the map", () => {
-    expect(typeColor("tennis-court")).toBe(palette.ground.courts.tennis);
-    expect(typeColor("basketball-court")).toBe(palette.ground.courts.basketball);
+  it("keeps the courts drawn on the map their own colours, which the court presets no longer take (they take the Players' colour, 2026-11-23)", () => {
+    expect(typeColor("tennis-court")).not.toBe(palette.ground.courts.tennis);
+    expect(typeColor("basketball-court")).not.toBe(palette.ground.courts.basketball);
   });
   it("puts the sun 35° up, west by north", () => {
     const [x, y, z] = toSun();

@@ -99,18 +99,19 @@ try {
 
   await step("Menu", async () => {
     await openMenu();
-    const objects = await page.$("#group-b-objects");
-    if (!objects) throw new Error("no Objects row");
-    await objects.hover();
-    await need("Objects' families shown", () => document.querySelectorAll('#preset-list [data-col="2"] .row').length > 0);
-    const col2 = await page.evaluate(() => [...document.querySelectorAll('#preset-list [data-col="2"] .row')].map((r) => r.innerText.trim()));
-    await page.hover("#group-b-paths");
-    await need("Paths' families shown", () => [...document.querySelectorAll('#preset-list [data-col="2"] .row')].some((r) => /Cycling|Walking|Transit|Greening|Safety/i.test(r.innerText)));
-    const col2p = await page.evaluate(() => [...document.querySelectorAll('#preset-list [data-col="2"] .row')].map((r) => r.innerText.trim()));
+    // the groups of neighbours (Eric, 2026-11-23), not Objects and Paths: hover each, read the people it holds
+    const groups = await page.evaluate(() => [...document.querySelectorAll('#preset-list [data-col="1"] .row.group')].map((r) => ({ id: r.id, text: r.innerText.replace(/\s+/g, " ").trim() })));
+    const people = [];
+    for (const g of groups) {
+      await page.hover(`#${g.id}`);
+      await need(`${g.text}'s people shown`, () => document.querySelectorAll('#preset-list [data-col="2"] .row').length > 0);
+      people.push(...await page.evaluate(() => [...document.querySelectorAll('#preset-list [data-col="2"] .row')].map((r) => r.innerText.replace(/\s+/g, " ").trim())));
+    }
+    const col2 = groups.map((g) => g.text), col2p = people;
     const custom = await page.evaluate(() => !!document.querySelector('#preset-list [data-type="create-your-own"]'));
     await shot("menu");
     const all = [...col2, ...col2p];
-    say("Menu", !custom && !all.some((t) => /create your own|^other$/i.test(t)), `Objects: ${col2.join(", ")}; Paths: ${col2p.join(", ")}`, `custom row ${custom}; ${all.join(", ")}`);
+    say("Menu", groups.length === 6 && people.some((t) => /^Dog walker/.test(t)) && !custom && !all.some((t) => /create your own|^other$|unhoused/i.test(t)), `Groups: ${col2.join(", ")}; people: ${col2p.join(", ")}`, `custom row ${custom}; ${groups.length} groups; ${all.join(", ")}`);
   });
 
   await step("Exact", async () => {
