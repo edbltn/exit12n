@@ -275,6 +275,9 @@ export class VoiceFlow {
       const other = again.action ? list.actionOf(again.action) ?? null : null;
       if (other && again.confidence >= MIN_ACT_CONFIDENCE && !(other.kind === "add" && (again.by === "fallback" || again.by === "local") && unlisted)) { d = again; decideMs = againMs; action = other; }
     }
+    // a line that starts with a verb for building and names an unlisted thing asks for a new one, never to go to a namesake
+    // already proposed ("add a gate" with a Gate on the map: another gate) (page check, 11/24)
+    if (unlisted && action && action.kind !== "add") action = null;
     if (!action && unlisted) action = unlisted;
     const quick: FoundPlace | null = looked ? looked[0] : null;
     turn?.decided(d, decideMs);

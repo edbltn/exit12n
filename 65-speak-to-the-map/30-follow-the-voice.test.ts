@@ -820,6 +820,13 @@ describe("a thing the menu has no kind for (Exit 12N log, 11/22)", () => {
   });
 
   // the second review (11/23)
+  it("adds another of a thing named outright even when one by that name is already proposed (page check, 11/24)", async () => {
+    const { flow } = custom({ status: "place", place: pier, confidence: 0.9, how: "named" }, { action: "go:g1", confidence: 0.9, by: "local" });
+    const deps = (flow as unknown as { deps: { actions: VoiceActions } }).deps;
+    deps.actions.submissions = () => [{ id: "g1", kind: "point", typeId: "create-your-own", label: "Gate", widthM: 1, coords: [[0, 0, 0]], authorId: "a", createdAt: 1, votes: [], note: null, color: "#888" } as Submission];
+    expect(await flow.heard("add a gate by the old pier")).toMatchObject({ did: "asked", action: { typeId: "create-your-own", name: "gate" } });
+  });
+
   it("lets a fallback's guess of another kind give way to the thing named (no model: a gate is no bike lane) (page check, 11/24)", async () => {
     const lane = custom({ status: "place", place: pier, confidence: 0.9, how: "named" }, { action: "add:add-protected-bike-lane", confidence: 0.5, by: "fallback" });
     expect(await lane.flow.heard("add a gate by the old pier to keep kids from climbing onto the tracks")).toMatchObject({ did: "asked", action: { typeId: "create-your-own", name: "gate" } });
