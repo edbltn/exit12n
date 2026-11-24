@@ -95,7 +95,7 @@ describe("every type in an area's Add list is on the voice list by its plain nam
 
   it("offers one add choice for each placeable type, with its names as keywords, and keeps them for the endpoint's test", async () => {
     const out: Record<string, unknown> = {};
-    for (const [area, key] of [["", "exit12n"], ["riverside-85-120", "riverside-85-120"]] as const) {
+    for (const [area, key] of [["", "exit12n"], ["riverside-85-120", "riverside-85-120"], ["harlem-esplanade", "harlem-esplanade"]] as const) {
       const lists = await listFor(area);
       const types = await (async () => { vi.resetModules(); vi.stubEnv("VITE_AREA", area); try { return await import("@vote-on-proposals/10-define-proposal-types"); } finally { vi.unstubAllEnvs(); } })();
       const list = lists.listTheActions([], lists.placesFor(null));

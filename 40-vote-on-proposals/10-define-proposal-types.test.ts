@@ -3,7 +3,7 @@ import { typeColor } from "./12-group-the-types";
 import families from "./proposal-families.json";
 import sizes from "./proposal-sizes.json";
 import { areaOf } from "@show-the-ground/12-know-the-area";
-import { CUSTOM_TYPE_ID, FIXED_SIZE_TYPES, atItsOwnSize, fixedSizesOf, isFixedSize, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, clampSide, sizeLimitsOf, withinLimits, asShown, DRAW_WITHIN_LIMITS, isOneSize, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf } from "./10-define-proposal-types";
+import { CUSTOM_TYPE_ID, FIXED_SIZE_TYPES, atItsOwnSize, fixedSizesOf, isFixedSize, TYPE_DEFAULTS, isCustom, PLACE_PRESETS, placeable, PROPOSAL_TYPES, TYPES_BY_ID, WIDTH_LIMITS, clampWidth, clampSide, sizeLimitsOf, withinLimits, asShown, DRAW_WITHIN_LIMITS, isOneSize, defaultTypeFor, iconFor, nameOf, typesOfKind, MENU_IS_LIMITED, placeMenuOf, pathMenuOf } from "./10-define-proposal-types";
 
 describe("the sizes a type may be given (Brook 5 and Morwenna 4, 2026-11-20: a 40 m tree, a 21 m food truck)", () => {
   it("has a row of its own for every type but the changes to what is there, its default inside it", () => {
@@ -188,6 +188,11 @@ describe("an area's own place menu", () => {
     expect(() => placeMenuOf(["add-bike-lane"])).toThrow(/add-bike-lane/);
     expect(() => placeMenuOf(["remove-tree"])).toThrow(/remove-tree/);
   });
+  it("takes paths only from a list of paths, and refuses an object there", () => {
+    expect(pathMenuOf(["add-bike-lane", "boardwalk"]).map((t) => t.id)).toEqual(["add-bike-lane", "boardwalk"]);
+    expect(() => pathMenuOf(["add-bench"])).toThrow(/add-bench/);
+    expect(() => pathMenuOf(["add-bike-lan"])).toThrow(/add-bike-lan/);
+  });
   it("is not limited on Exit 12N's page", () => {
     expect(MENU_IS_LIMITED).toBe(false);
   });
@@ -222,6 +227,24 @@ describe("vote types stay separate per area", () => {
     expect(r.PLACE_PRESETS.map((t) => t.id)).toEqual(["ponding-after-rain", "tree-wanted", "tree-not-doing-well", "bathroom-wanted", "bathroom-problem", "drinking-fountain", "add-bench", "add-bike-parking", "litter-and-recycling-bins", "add-planter-boxes", "wayfinding-sign"]);
     expect(r.PLACE_PRESETS.some((t) => t.id === r.CUSTOM_TYPE_ID)).toBe(false); // no create-your-own
     expect(r.defaultTypeFor("point").id).toBe("ponding-after-rain");
+  });
+
+  it("Harlem offers its own list, its own reports and a fishing spot among them, and only the paths it names", async () => {
+    const h = await typesFor("harlem-esplanade");
+    expect(h.MENU_IS_LIMITED).toBe(true);
+    expect(h.PLACE_PRESETS.length).toBeGreaterThanOrEqual(25);
+    expect(h.PLACE_PRESETS.length + h.PATH_PRESETS.length).toBeLessThanOrEqual(35);
+    for (const id of ["fishing-spot", "lighting-wanted", "railing-problem", "kayak-launch", "scenic-overlook", "fitness-station"]) expect(h.PLACE_PRESETS.some((t) => t.id === id), id).toBe(true);
+    expect(h.PATH_PRESETS.map((t) => t.id)).toEqual(["add-bike-lane", "add-protected-bike-lane", "add-a-path", "jogging-loop", "boardwalk"]);
+    expect(h.HAS_PATHS).toBe(true);
+    expect(h.defaultTypeFor("line").id).toBe("add-bike-lane");
+    expect(h.PLACE_PRESETS.some((t) => t.id === h.CUSTOM_TYPE_ID)).toBe(false); // no create-your-own
+    const r = await typesFor("riverside-85-120");
+    expect(r.PATH_PRESETS).toEqual([]);
+    expect(r.HAS_PATHS).toBe(false);
+    const x = await typesFor("");
+    expect(x.PATH_PRESETS.map((t) => t.id)).toEqual(x.typesOfKind("line").map((t) => t.id));
+    expect(x.HAS_PATHS).toBe(true);
   });
 
   it("the two builds do not leak into each other", async () => {

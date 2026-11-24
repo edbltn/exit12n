@@ -8,7 +8,7 @@ import type { Decided, FoundPlace, FoundRoute, Spot } from "./20-ask-for-a-decis
 import { ADDING, COMMAND_START, noteOf, splitTheLine, splitRouteLine, splitWholeLength, startsWithType, thingSaid, type SplitRoute } from "./22-split-the-line";
 import { sayHere, type Here } from "./24-find-where-here-is";
 import type { DecideChoice } from "./10-list-the-actions";
-import { CUSTOM_TYPE_ID, TYPES_BY_ID, MENU_IS_LIMITED, typesOfKind } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, TYPES_BY_ID, MENU_IS_LIMITED, HAS_PATHS, PATH_PRESETS, typesOfKind } from "@vote-on-proposals/10-define-proposal-types";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { Input, Source, Turn } from "./35-record-each-turn";
 
@@ -238,9 +238,13 @@ export class VoiceFlow {
     // a line that asks for something new holds a thing and, often, a place ("add a bike rack to the tennis courts on the
     // north end", "place a fountain here"): the endpoint is asked about the thing, the voice index about the place
     const route = allowRoute ? splitRouteLine(said) : null;
-    if (MENU_IS_LIMITED && ADDING.test(said) && describesPath(route?.thing ?? splitTheLine(said).thing)) {
-      this.set({ state: "said", line: "Paths are not available on this map." });
-      return { outcome: { did: "refused", action: null, by: "local" } };
+    const pathThing = route?.thing ?? splitTheLine(said).thing;
+    if (MENU_IS_LIMITED && ADDING.test(said) && describesPath(pathThing)) {
+      const named = pathTypeSaid(pathThing);
+      if (!HAS_PATHS || (named && !PATH_PRESETS.some((t) => t.id === named))) {
+        this.set({ state: "said", line: HAS_PATHS ? "That kind of path is not available on this map." : "Paths are not available on this map." });
+        return { outcome: { did: "refused", action: null, by: "local" } };
+      }
     }
     if (route) return this.askForPath(route, list, turn, mine, said, token);
     const split = splitTheLine(said);

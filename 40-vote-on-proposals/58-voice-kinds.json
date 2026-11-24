@@ -1475,6 +1475,44 @@
       "bathroom out of order",
       "bathroom is locked"
      ]
+    },
+    {
+     "id": "lighting-wanted",
+     "kind": "point",
+     "say": [
+      "lighting wanted",
+      "more lighting",
+      "needs lighting",
+      "needs a light",
+      "too dark here",
+      "it's dark here",
+      "a light here"
+     ]
+    },
+    {
+     "id": "railing-problem",
+     "kind": "point",
+     "say": [
+      "railing needs repair",
+      "broken railing",
+      "loose railing",
+      "fix the railing",
+      "damaged railing",
+      "the railing is broken",
+      "railing problem"
+     ]
+    },
+    {
+     "id": "fishing-spot",
+     "kind": "point",
+     "say": [
+      "fishing spot",
+      "a place to fish",
+      "somewhere to fish",
+      "fishing",
+      "good fishing",
+      "where people fish"
+     ]
     }
    ]
   },

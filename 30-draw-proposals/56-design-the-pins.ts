@@ -220,6 +220,10 @@ export const ICONS: Readonly<Record<string, Icon>> = {
   "tree-not-doing-well": icon("M12 21V11M12 11L7 5M12 11l5-6M12 15l-4-3M12 16l5-3.5M9 7.5V4M15 7.5V4"),
   "bathroom-wanted": icon(`${TOILET}${PLUS}`),
   "bathroom-problem": icon(`${TOILET}M19.5 3v6`, o(19.5, 12, 1.3)),
+  // Harlem's reports and the fishing spot
+  "lighting-wanted": icon(`M8 21h5M10.5 21V9M10.5 9c0-3 2-5 5-5M13 4h5l-1.5 3h-2z${PLUS}`),
+  "railing-problem": icon("M2 7h20M2 13h8M14 13h8M4 7v13M10 7v6M14 9v4M20 7v13M10 13l2 3M14 13l-2 3"),
+  "fishing-spot": icon(`M5 3v13c0 3 2.5 5 5 5s5-2 5-5M5 3l14 2M19 5v6${o(15, 14, 1.4)}`),
 };
 
 /** Types that are the same thing and so wear one drawing (a clay tennis court is a tennis court; its colour says clay). */

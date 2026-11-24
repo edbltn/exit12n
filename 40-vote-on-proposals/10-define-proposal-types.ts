@@ -255,6 +255,16 @@ export function placeMenuOf(ids: readonly string[]): ProposalType[] {
   });
 }
 
+/** The paths an area allows (its file's `paths`): exactly the route types listed, in that order; an id that is no route type
+ *  is an error that names it. */
+export function pathMenuOf(ids: readonly string[]): ProposalType[] {
+  return ids.map((id) => {
+    const t = TYPES_BY_ID.get(id);
+    if (!t || t.kind !== "line") throw new Error(`the area's paths list "${id}", which is not a path type`);
+    return t;
+  });
+}
+
 /** Types of one real object whose size is its model's: a drinking fountain, a bench, a bin, a sign, a bike rack, a signal pole,
  *  a tree pit. Where the area has fixed sizes (below) they are placed at the type's own size, never resized (no resize squares
  *  on the map, no size row on the card), and read back at that size whatever a stored row says: Eric's 40 m drinking fountain
@@ -293,8 +303,13 @@ export const { isFixedSize, atItsOwnSize } = fixedSizesOf(AREA);
 export const isReportPin = (typeId: string): boolean => AREA_TYPES.some((t) => t.id === typeId && t.pin);
 export const snapsToTree = (typeId: string): boolean => AREA_TYPES.some((t) => t.id === typeId && t.snapToTree);
 
-/** Whether the page's area limits what can be placed to a list of its own: then there are no paths, and no types of one's own. */
+/** Whether the page's area limits what can be placed to a list of its own: then there are no types of one's own, and only the
+ *  paths its file's `paths` names (none on Riverside's, the greenway lanes on Harlem's). */
 export const MENU_IS_LIMITED: boolean = !!AREA?.placeable;
+/** The paths this page offers: every route type on Exit 12N's, an area's own list on an area's with a limited menu. */
+export const PATH_PRESETS: ProposalType[] = MENU_IS_LIMITED ? pathMenuOf(AREA?.paths ?? []) : typesOfKind("line");
+/** Whether this page has paths at all. */
+export const HAS_PATHS: boolean = PATH_PRESETS.length > 0;
 
 export const PLACE_PRESETS: ProposalType[] = AREA?.placeable ? placeMenuOf(AREA.placeable) : [
   ...PLACE_FIRST.map((id) => TYPES_BY_ID.get(id)!).filter(Boolean),
@@ -317,6 +332,7 @@ export function nameOf(s: { typeId: string; label?: string | null }): string {
 /** The pre-selected type when switching to a drawing kind. */
 export function defaultTypeFor(kind: Kind): ProposalType {
   if (MENU_IS_LIMITED && kind === "point") return PLACE_PRESETS[0]!; // an area's menu has no add-tree unless it lists it
+  if (MENU_IS_LIMITED && kind === "line" && PATH_PRESETS[0]) return PATH_PRESETS[0];
   return TYPES_BY_ID.get(kind === "line" ? "add-bike-lane" : "add-tree") ?? typesOfKind(kind)[0]!;
 }
 

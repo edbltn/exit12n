@@ -70,6 +70,13 @@ NICKNAMES = {
     "Pollinator Meadow": ["the meadow", "pollinator garden"],
     "Sakura Park": ["the cherry blossoms", "cherry blossom park"],  # not the bare cherry trees: Cherry Walk is the cherry path
 }
+#: how an area's streets are named and where its park lies along them; an area's file may say otherwise in `voice`
+#: (Harlem: East streets up to E 133rd St and West ones above, the park at their east ends, on Harlem River Drive)
+DEFAULT_VOICE = {"sides": {"West": [0, 999]}, "end": "west", "drive": "Riverside Drive", "driveSaid": ["riverside drive", "riverside"],
+                 "landmarks": [], "skip": []}
+#: the area being built (build() sets it; one area at a time)
+VOICE: dict = dict(DEFAULT_VOICE)
+
 ONES = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
         "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
 TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
@@ -102,8 +109,23 @@ def suffix(n: int) -> str:
     return "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
 
 
+def own_lines() -> set[str]:
+    """The lines the area's file names as its own landmarks, and those it leaves out (Harlem's rail bridges), which the
+    generic passes over paths and bridges skip."""
+    return {lm["line"] for lm in VOICE["landmarks"]} | {lm["name"] for lm in VOICE["landmarks"]} | set(VOICE.get("skip", []))
+
+
+def side_of(n: int) -> str:
+    """The side ("West", "East") the area's cross street `n` is named on."""
+    return next((side for side, (a, b) in VOICE["sides"].items() if a <= n <= b), "West")
+
+
 def short_street(n: int) -> str:
-    return f"W {n}{suffix(n)} St"
+    return f"{side_of(n)[0]} {n}{suffix(n)} St"
+
+
+def full_street(n: int) -> str:
+    return f"{side_of(n)} {n}{suffix(n)} Street"
 
 
 def street_names(n: int) -> list[str]:
@@ -111,7 +133,8 @@ def street_names(n: int) -> list[str]:
     "a hundred and sixteenth street" and "one sixteenth street"."""
     o = f"{n}{suffix(n)}"
     words = ordinal_words(n)
-    out = [f"west {o} street", f"{o} street", f"{n} street", f"{o} st", f"west {o}", f"w {o}", f"{words} street", f"west {words} street", words]
+    w = side_of(n).lower()
+    out = [f"{w} {o} street", f"{o} street", f"{n} street", f"{o} st", f"{w} {o}", f"{w[0]} {o}", f"{words} street", f"{w} {words} street", words]
     if n > 100:
         rest = words.removeprefix("one hundred ")
         out += [f"a hundred and {rest} street", f"a hundred {rest} street", f"hundred and {rest} street", f"one {rest} street",
@@ -159,8 +182,12 @@ def seg_dist(x: float, y: float, a, b) -> float:
 
 
 def numbered(name: str) -> int | None:
-    m = re.fullmatch(r"West (\d+)(?:st|nd|rd|th) Street", name)
-    return int(m.group(1)) if m else None
+    """The number of a cross street the area names its streets by (West ones, or each side in its range of numbers)."""
+    m = re.fullmatch(r"(West|East) (\d+)(?:st|nd|rd|th) Street", name)
+    if not m:
+        return None
+    a, b = VOICE["sides"].get(m.group(1), (1, 0))
+    return int(m.group(2)) if a <= int(m.group(2)) <= b else None
 
 
 class Grid:
@@ -211,9 +238,10 @@ class Grid:
         return n0 + (u - u0) * (n1 - n0) / (u1 - u0)
 
     def west_end(self, pts) -> tuple[float, float]:
-        """The end of a street line furthest west along the streets (where it meets the Drive and the park)."""
+        """The end of a street line toward the park along the streets (where it meets the Drive): its west end, or its east
+        end where the area's `voice.end` says so (Harlem)."""
         dx, dy = self.street_dir
-        if dx > 0:
+        if (dx > 0) == (VOICE["end"] == "west"):
             dx, dy = -dx, -dy
         return max(((p[0], p[1]) for p in pts), key=lambda p: p[0] * dx + p[1] * dy)
 
@@ -356,6 +384,8 @@ def street_range(key: str, root: Path, grid: Grid) -> tuple[int, int]:
 
 def build(key: str, root: Path = ROOT) -> dict:
     """The voice index of the area `key` ("" for Exit 12N)."""
+    VOICE.clear()
+    VOICE.update(DEFAULT_VOICE, **(read(root / "10-fetch-the-ground" / "areas" / f"{key}.json").get("voice", {}) if key else {}))
     names = read(data("15-scan-the-structures", key, "street-names.json", root))["streets"]
     lines: dict[int, list] = defaultdict(list)
     named_lines: dict[str, list] = defaultdict(list)
@@ -376,7 +406,7 @@ def build(key: str, root: Path = ROOT) -> dict:
     site = read(data("10-fetch-the-ground", key, "site.json", root))
 
     # the cross streets, at the Drive where they meet it (W 125th St under the viaduct), else at their west ends
-    drive = [p for part in named_lines.get("Riverside Drive", []) for p in part]
+    drive = [p for part in named_lines.get(VOICE["drive"], []) for p in part]
     street_ends: dict[int, tuple[float, float]] = {}
     for n in range(lo, hi + 1):
         pts = lines.get(n)
@@ -390,11 +420,13 @@ def build(key: str, root: Path = ROOT) -> dict:
         if not places.inside(x, y):
             # the street's end is off the board (W 125th St's at the river, north of the rectangle): its westernmost point on it
             on = [p for p in pts if places.inside(*p)]
+            # the scan's line may hold only the street's far piece (E 125th St's, at the RFK ramps): the fetched ways' points
+            on = on or [p for w in streets if w.get("name") == full_street(n) for p in w["pts"] if places.inside(*p)]
             if on:
                 x, y = grid.west_end(on)
         street_ends[n] = (x, y)
         said = street_names(n)
-        aka = said + [f"{s} entrance" for s in said[1:3]] + [f"riverside drive and {n}{suffix(n)}", f"{n}{suffix(n)} and riverside"]
+        aka = said + [f"{s} entrance" for s in said[1:3]] + [f"{VOICE['driveSaid'][0]} and {n}{suffix(n)}", f"{n}{suffix(n)} and {VOICE['driveSaid'][1]}"]
         leaf = places.add(short_street(n), "street", x, y, aka, what="the corner and entrance", street=n)
         if leaf:
             leaf["nearStreet"] = n
@@ -402,7 +434,7 @@ def build(key: str, root: Path = ROOT) -> dict:
 
     # short named streets and places (Saint Clair Place, Tiemann Place), at their west ends
     for name, parts in sorted(named_lines.items()):
-        if numbered(name) is not None or name in AVENUES or re.match(r"(East|West) \d", name):
+        if numbered(name) is not None or name in AVENUES or name in own_lines() or re.match(r"(East|West) \d", name):
             continue
         pts = [p for part in parts for p in part]
         if length(pts) > 900 or extent(pts) > 900:
@@ -418,6 +450,8 @@ def build(key: str, root: Path = ROOT) -> dict:
             by_name[(w["name"], w["kind"] == "steps")].append(w["pts"])
     seen_names = set()
     for (name, steps), parts in sorted(by_name.items()):
+        if name in own_lines():
+            continue
         n = numbered(name)
         if name in seen_names and not steps:
             continue
@@ -474,7 +508,7 @@ def build(key: str, root: Path = ROOT) -> dict:
 
     for f in site["features"]:
         kind = FEATURE_KINDS.get(f["kind"])
-        if not kind or not f.get("name") or extent(f["ring"]) > HUGE_M:
+        if not kind or not f.get("name") or extent(f["ring"]) > HUGE_M or f["name"] in own_lines():
             continue
         label = clean_label(f["name"])
         x, y = centroid(f["ring"])
@@ -482,7 +516,7 @@ def build(key: str, root: Path = ROOT) -> dict:
             places.add(label, "landmark" if kind == "park" else kind, x, y, name_variants(label)[1:] + spoken_extras(label), what=kind)
     for b in site["bridges"]:
         name = b.get("name")
-        if not name or name in AVENUES or numbered(name) is not None or re.match(r"(West|East) \d", name) or length(b["pts"]) > LONG_M * 2:
+        if not name or name in own_lines() or name in AVENUES or numbered(name) is not None or re.match(r"(West|East) \d", name) or length(b["pts"]) > LONG_M * 2:
             continue
         x, y = centroid(b["pts"])
         if once(name, x, y):
@@ -519,6 +553,26 @@ def build(key: str, root: Path = ROOT) -> dict:
     for lm in region.get("landmarks") or []:
         if once(lm["name"], lm["x"], lm["y"]):
             places.add(lm["name"], "landmark", lm["x"], lm["y"], name_variants(lm["name"])[1:], what="landmark")
+    # the landmarks the area's file names (Harlem's bridges, its Drive): each at the point of its named lines (the scan's
+    # street names, the site's bridges, the streets' ways) nearest the Drive, on the board
+    drive_pts = [p for part in named_lines.get(VOICE["drive"], []) for p in part]
+    for lm in VOICE["landmarks"]:
+        pts = [p for part in named_lines.get(lm["line"], []) for p in part] + \
+              [p for b in site["bridges"] if b.get("name") == lm["line"] for p in b["pts"]] + \
+              [p for w in streets if w.get("name") == lm["line"] for p in w["pts"]]
+        on = [p for p in pts if places.inside(*p)]
+        if not on:
+            continue
+        if "street" in lm:  # a bridge's Manhattan end, at the cross street it lands by (its far end is in the Bronx)
+            near_drive = (lambda p: min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in drive_pts)) if drive_pts else (lambda p: 0.0)
+            # a path that runs along the street (the RFK's) is at that street all its length: the end by the Drive, then
+            x, y = min(on, key=lambda p: abs(grid.street_at(*p) - lm["street"]) + near_drive(p) / 400)
+        elif lm.get("at") == "middle" or not drive_pts:
+            cx, cy = centroid(on)
+            x, y = min(on, key=lambda p: math.hypot(p[0] - cx, p[1] - cy))
+        else:
+            x, y = min(on, key=lambda p: min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in drive_pts))
+        places.add(lm["name"], lm["kind"], x, y, lm.get("aka", []), what=lm.get("what", lm["kind"]))
     off_ramp = next((w for w in streets if w["id"] == 5669370), None) if not key else None
     ramp_ends = None
     if off_ramp:
@@ -668,7 +722,7 @@ def gazetteer(key, leaves, named_lines, streets, site, off_ramp, root, ramp_ends
             f["aka"] = name_variants(path_name)[1:]
             f["id"] = "osm-way:" + str(min(w["id"] for w in streets if w.get("name") == path_name and w["kind"] in PATH_KINDS))
         f.update(geometry="point", source="voice-index:" + leaf["id"])
-        name = f"West {leaf['street']}{suffix(leaf['street'])} Street" if "street" in leaf else leaf["label"]
+        name = full_street(leaf["street"]) if "street" in leaf else leaf["label"]
         parts = paths[path_name] if path_name else named_lines.get(name)
         if parts:
             f.update(geometry="line", parts=parts, source="map-lines:" + (path_name or name))

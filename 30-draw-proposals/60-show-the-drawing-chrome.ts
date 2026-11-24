@@ -35,7 +35,7 @@ import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import { mountDropdown, type Dropdown } from "@show-the-ground/65-drop-a-menu";
-import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, HAS_PATHS, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
 import { listNames, shortName } from "@vote-on-proposals/35-name-the-voter";
 import { polylineLength } from "./10-route-over-the-surface";
@@ -56,9 +56,8 @@ import { onAPhone, pointerNow, watchTheLayout } from "@show-the-ground/63-choose
 import { askAreYouSure } from "@show-the-ground/82-ask-are-you-sure";
 import { PANE_ICONS, dressRow, proposalRow, sectionHtml, switchRow, valueRow, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { modeButtonsHtml, pressWay, type Way } from "@show-the-ground/66-choose-how-to-select";
-/** Whether this page's catalogue has paths (Riverside's has none). The Add menu's words are one set for every app
- *  (Eric, 11/24: the same menus everywhere); only this noun follows the catalogue. */
-const HAS_PATHS = !MENU_IS_LIMITED;
+// Whether this page's catalogue has paths (HAS_PATHS: Riverside's has none). The Add menu's words are one set for every app
+// (Eric, 11/24: the same menus everywhere); only this noun follows the catalogue.
 /** How long the notice after a withdrawal shows its Undo shortcut: how long it is on screen, not a limit on Undo (the bar's
  *  Undo, #undo-action, brings it back whenever it is the step to undo). */
 const NOTICE_MS = 5000;

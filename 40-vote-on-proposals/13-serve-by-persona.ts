@@ -9,6 +9,7 @@
 // "Unhoused neighbour" is flagged sensitive: never a kind's persona, never in a menu or the key, until Eric says otherwise.
 import library from "./personas.json";
 import site from "./personas-exit12n.json";
+import harlem from "./personas-harlem-esplanade.json";
 import { AREA_KEY } from "@show-the-ground/12-know-the-area";
 
 export interface Persona { id: string; name: string; group: string; kinds: string[]; sensitive?: boolean }
@@ -74,7 +75,7 @@ export function makeServing(lib: Library, siteFile: SiteFile | null): Serving {
 /** The serving of an area (its key as 20-show-the-ground/12-know-the-area.ts has it): Exit 12N's (the empty key) reads the picker's
  *  file; an area without one has every persona. Another area adds its file to this table. */
 export function servingForArea(areaKey: string): Serving {
-  const siteFiles: Record<string, SiteFile> = { "": site as SiteFile };
+  const siteFiles: Record<string, SiteFile> = { "": site as SiteFile, "harlem-esplanade": harlem as SiteFile };
   return makeServing(library as unknown as Library, siteFiles[areaKey] ?? null);
 }
 

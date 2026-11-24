@@ -319,3 +319,46 @@ def test_the_bare_cherry_trees_are_not_sakura_park():
     for said in ("the cherry trees", "cherry trees"):
         got, leaf = resolve(index, said)
         assert not (got.sure and leaf and leaf["label"] == "Sakura Park"), (said, got, leaf)
+
+
+# Harlem: the East Harlem side from E 125th St up, its streets on both sides of Fifth Avenue's line, the bridges' Manhattan
+# ends, the Drive, and the entries at E 131st and E 132nd St (Eric, 11/24)
+HARLEM = [
+    ("east 127th street", "street", 127),
+    ("127th street", "street", 127),
+    ("east 125th street", "street", 125),
+    ("the 131st street entrance", "street", 131),
+    ("132nd street entrance", "street", 132),
+    ("west 139th street", "street", 139),
+    ("harlem river drive and 130th", "street", 130),
+    ("the willis avenue bridge", "bridge", 125),
+    ("third avenue bridge", "bridge", 129),
+    ("the randall's island connector", "bridge", 125),
+    ("harlem river drive", "street", None),
+]
+
+
+@pytest.fixture(scope="module")
+def harlem():
+    return bvi.build("harlem-esplanade", ROOT)
+
+
+@pytest.mark.parametrize("said,kind,near_street", HARLEM)
+def test_harlem_examples_resolve_locally(harlem, said, kind, near_street):
+    got, leaf = resolve(harlem, said)
+    assert got.sure, (said, got)
+    assert leaf["kind"] == kind, leaf
+    assert near_street is None or abs(leaf["streetAt"] - near_street) <= 1.5, leaf
+
+
+def test_harlem_names_its_streets_by_their_side_and_never_the_bronx(harlem):
+    labels = {x["label"] for x in leaves(harlem)}
+    assert "E 127th St" in labels and "W 139th St" in labels
+    assert not any(l.startswith("W 12") for l in labels)   # the East side's streets are not called West
+    assert all(abs(x["streetAt"]) < 200 for x in leaves(harlem))
+    bands = [b["label"] for b in harlem["root"]["children"]]
+    assert bands[0].startswith("E 125th St")
+
+
+def test_harlem_file_on_disk_is_the_build(harlem):
+    assert json.loads(bvi.index_path("harlem-esplanade", ROOT).read_text()) == json.loads(json.dumps(harlem, ensure_ascii=False))

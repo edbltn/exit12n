@@ -98,6 +98,9 @@ def build_park_area(area: Area, pieces: dict, planimetrics: list[dict] | None = 
     xy: XYFn = lambda lon, lat: local_xy(lat, lon, origin)
     park = the_park(d, pieces)
     rings = [[[xy(*c) for c in ring] for ring in poly] for poly in park["polygons"]]
+    # ground beyond the property that the area names as editable too (Harlem's greenway link, not NYC Parks property)
+    also = d.get("alsoAreas", [])
+    rings += [[[xy(*c) for c in ring] for ring in a["rings"]] for a in also]
     south, north = cut_line(d["cuts"]["south"], xy), cut_line(d["cuts"]["north"], xy)
 
     reach = margin + 120  # the raster reaches past the board's margin by a few cells of slack
@@ -132,7 +135,8 @@ def build_park_area(area: Area, pieces: dict, planimetrics: list[dict] | None = 
     return {
         "origin": {"lat": origin[0], "lon": origin[1]},
         "cellM": cell_m,
-        "easement": {"kind": "editable", "source": f"{park['name']} ({d['id']}{''.join(' with ' + ', '.join(park['ids'][1:]) if 'ids' in park else '')}), NYC Parks Properties enfh-gkve, between {d['cuts']['south']['name']} and {d['cuts']['north']['name']}",
+        "easement": {"kind": "editable", "source": f"{park['name']} ({d['id']}{''.join(' with ' + ', '.join(park['ids'][1:]) if 'ids' in park else '')}), NYC Parks Properties enfh-gkve, between {d['cuts']['south']['name']} and {d['cuts']['north']['name']}" +
+                               "".join(f"; with {a['name']} ({a['source']})" for a in also),
                      "marginM": 0, "osmWays": [], "ramp": [], "outlines": park_rings,
                      "outline": max(park_rings, key=lambda r: abs(signed_area(np.array(r)))) if park_rings else [],
                      "areaM2": round(even_odd_area(park_rings), 1)},
@@ -144,6 +148,8 @@ def build_park_area(area: Area, pieces: dict, planimetrics: list[dict] | None = 
             "areaKm2": round(sum(signed_area(np.array(r)) for r in hood_rings) / 1e6, 3),
             "pieces": [
                 {"name": park["name"], "source": f"NYC Parks Properties enfh-gkve, {d['id']}", "cells": int(mask.sum()), "touchesOthers": False},
+                *({"name": a["name"], "source": a["source"], "touchesOthers": True,
+                   "cells": int((R.fill(clip_to_the_cuts([[[xy(*c) for c in ring] for ring in a["rings"]]], south, north)) & mask).sum())} for a in also),
                 {"name": f"The margin: {margin:g} m round the park", "source": "a distance transform of the park", "cells": int(near.sum() - property_mask.sum()), "touchesOthers": True},
             ],
             "southEdge": edge(d["cuts"]["south"], south),

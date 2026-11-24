@@ -2,8 +2,8 @@
   "key": "harlem-esplanade",
   "name": "Harlem River Esplanade, E 125th St to W 145th St",
   "shortName": "Harlem River Esplanade",
-  "description": "Place benches, fountains and reports along the Harlem River Esplanade from E 125th St to W 145th St, and vote on what others place.",
-  "about": "The third area of the prototype: the Harlem River Esplanade, NYC Parks' Harlem River Park (M039, the strip along Harlem River Drive, with M208A to M208G beside it) between E 125th St and W 145th St. The origin is the middle of that stretch; the cuts are the two streets' own lines (OpenStreetMap ways named East 125th Street and West 145th Street, read 2026-11-23) extended across the park.",
+  "description": "Place benches, shade, fishing spots and more along the Harlem River Esplanade from E 125th St to W 145th St, and vote on what others place.",
+  "about": "The third area of the prototype: the Harlem River Esplanade, NYC Parks' Harlem River Park (M039, the strip along Harlem River Drive, with M208A to M208G beside it) between E 125th St and W 145th St. The origin is the middle of that stretch; the cuts are the two streets' own lines (OpenStreetMap ways named East 125th Street and West 145th Street, read 2026-11-23) extended across the park. The greenway link along the water from E 125th St to E 132nd St (not NYC Parks property) is editable too.",
   "origin": {
     "lat": 40.8115,
     "lon": -73.934
@@ -19,7 +19,7 @@
       "M208F",
       "M208G"
     ],
-    "marginM": 150,
+    "marginM": 250,
     "cuts": {
       "south": {
         "name": "E 125th St",
@@ -43,128 +43,427 @@
           40.82367
         ]
       }
-    }
+    },
+    "alsoAreas": [
+      {
+        "name": "the Manhattan Greenway link under construction",
+        "source": "OpenStreetMap way 1178166569 (highway=construction), widened 20 m each side, the personas worker's outline of 2026-11-23",
+        "rings": [
+          [
+            [
+              -73.9342206,
+              40.8091479
+            ],
+            [
+              -73.9333863,
+              40.8075411
+            ],
+            [
+              -73.9319769,
+              40.8060538
+            ],
+            [
+              -73.9319741,
+              40.8060508
+            ],
+            [
+              -73.9311371,
+              40.8051273
+            ],
+            [
+              -73.9311269,
+              40.805115
+            ],
+            [
+              -73.9302077,
+              40.8039016
+            ],
+            [
+              -73.9301985,
+              40.8038882
+            ],
+            [
+              -73.9301909,
+              40.8038743
+            ],
+            [
+              -73.9298895,
+              40.8032556
+            ],
+            [
+              -73.9298854,
+              40.8032466
+            ],
+            [
+              -73.9296256,
+              40.8026118
+            ],
+            [
+              -73.9296235,
+              40.8026065
+            ],
+            [
+              -73.9294538,
+              40.802141
+            ],
+            [
+              -73.9290246,
+              40.8011829
+            ],
+            [
+              -73.9287982,
+              40.8007182
+            ],
+            [
+              -73.9292442,
+              40.8005938
+            ],
+            [
+              -73.9294716,
+              40.8010607
+            ],
+            [
+              -73.9294736,
+              40.8010651
+            ],
+            [
+              -73.929906,
+              40.8020303
+            ],
+            [
+              -73.9299101,
+              40.8020402
+            ],
+            [
+              -73.9300807,
+              40.802508
+            ],
+            [
+              -73.9303375,
+              40.8031356
+            ],
+            [
+              -73.9306298,
+              40.8037357
+            ],
+            [
+              -73.9315344,
+              40.8049297
+            ],
+            [
+              -73.9323645,
+              40.8058457
+            ],
+            [
+              -73.9337897,
+              40.8073497
+            ],
+            [
+              -73.9338005,
+              40.8073621
+            ],
+            [
+              -73.9338098,
+              40.8073751
+            ],
+            [
+              -73.9338177,
+              40.8073887
+            ],
+            [
+              -73.9346742,
+              40.8090381
+            ],
+            [
+              -73.9346809,
+              40.8090528
+            ],
+            [
+              -73.9346859,
+              40.8090678
+            ],
+            [
+              -73.9346891,
+              40.8090831
+            ],
+            [
+              -73.934823,
+              40.8099548
+            ],
+            [
+              -73.934351,
+              40.8099964
+            ],
+            [
+              -73.9342206,
+              40.8091479
+            ]
+          ]
+        ]
+      }
+    ]
   },
   "scanBox": {
-    "south": 40.801,
-    "north": 40.8225,
-    "west": -73.9425,
-    "east": -73.925
+    "south": 40.7975,
+    "north": 40.824,
+    "west": -73.944,
+    "east": -73.924
   },
   "views": {
     "start": {
-      "x": 17,
-      "y": -590,
-      "headingDeg": 0,
+      "x": 98,
+      "y": -662,
+      "headingDeg": 245,
       "distance": 650
     },
     "pilot": {
-      "x": 17,
-      "y": -590,
-      "headingDeg": 0,
+      "x": 98,
+      "y": -662,
+      "headingDeg": 245,
       "distance": 650
     },
     "whole": {
-      "x": 0,
-      "y": 0,
-      "headingDeg": 0,
-      "distance": 2300
+      "x": 140,
+      "y": -150,
+      "headingDeg": 245,
+      "distance": 2600
     }
   },
   "placeable": [
-    "add-bike-lane",
-    "add-bike-parking",
-    "add-citibike-station",
-    "add-pedestrian-bridge",
-    "add-protected-bike-lane",
-    "add-traffic-calming",
-    "ban-turn-on-red",
-    "bike-repair-stand",
-    "daylight-this-corner",
-    "drinking-fountain",
-    "fix-dangerous-intersection",
-    "lower-speed-limit",
-    "remove-road",
-    "street-redesign",
-    "add-a-path",
-    "add-crosswalk",
-    "add-intersection-lighting",
-    "add-stairs",
-    "comfort-station",
-    "fitness-station",
-    "jogging-loop",
-    "move-path",
-    "remove-path",
-    "add-bus-lane",
-    "add-bus-shelter",
-    "add-subway-elevator",
-    "fix-broken-elevator",
-    "fix-signal-timing",
-    "add-accessible-parking-space",
-    "add-curb-cut",
-    "add-raised-crosswalk",
-    "clear-sidewalk-obstruction",
-    "extend-crossing-time",
-    "fix-broken-sidewalk",
-    "fix-curb-cut",
-    "improve-accessibility",
-    "improve-sidewalk",
-    "widen-sidewalk",
-    "barbecue-area",
-    "lawn",
-    "litter-and-recycling-bins",
+    "add-bench",
     "picnic-area",
     "shade-sail",
-    "add-curb-extension",
-    "add-pedestrian-refuge-island",
-    "add-pedestrian-signal",
-    "add-tree",
-    "add-tree-lined-street",
-    "boardwalk",
-    "create-your-own",
-    "granite-blocks",
-    "remove-building",
-    "wayfinding-sign",
-    "pollinator-meadow",
-    "rain-garden",
     "scenic-overlook",
-    "add-bench",
-    "handball-court",
-    "move-court",
-    "remove-court",
-    "basketball-court",
-    "public-art",
-    "mini-pitch",
-    "cafe-kiosk",
-    "climbing-boulder",
-    "move-playground",
+    "fishing-spot",
+    "kayak-launch",
+    "add-tree",
+    "rain-garden",
+    "pollinator-meadow",
+    "drinking-fountain",
+    "comfort-station",
+    "litter-and-recycling-bins",
+    "wayfinding-sign",
+    "add-bike-parking",
+    "add-citibike-station",
+    "bike-repair-stand",
+    "fitness-station",
     "playground",
-    "remove-playground",
-    "ring-trek",
-    "spray-shower",
-    "swings",
-    "clay-tennis-court",
-    "pickleball-court",
-    "tennis-court",
-    "bocce-court",
     "chess-tables",
-    "add-pedestrian-plaza",
-    "market-stalls",
-    "move-plaza",
-    "remove-plaza",
-    "food-truck",
-    "add-planter-boxes",
-    "community-garden",
-    "dog-run",
-    "sand-volleyball-court",
-    "skate-park",
-    "ping-pong-table",
-    "add-seating",
-    "pergola",
-    "amphitheater",
-    "performance-stage"
+    "spray-shower",
+    "public-art",
+    "performance-stage",
+    "cafe-kiosk",
+    "add-pedestrian-bridge",
+    "lighting-wanted",
+    "railing-problem",
+    "ponding-after-rain",
+    "tree-wanted"
+  ],
+  "paths": [
+    "add-bike-lane",
+    "add-protected-bike-lane",
+    "add-a-path",
+    "jogging-loop",
+    "boardwalk"
   ],
   "fixedSizes": true,
-  "askName": true,
-  "help": {}
+  "features": {
+    "panel": true,
+    "suggestInstead": true,
+    "accounts": true,
+    "multiSelect": true,
+    "jointVotes": true,
+    "phases": true,
+    "topMap": true,
+    "undoFlight": true,
+    "conditionalMarker": true,
+    "oneBar": true
+  },
+  "types": [
+    {
+      "id": "ponding-after-rain",
+      "label": "Ponding after rain",
+      "description": "Water that stands here after a storm; add a photo to help build the case",
+      "kind": "point",
+      "widthM": 2.0,
+      "shape": "circle",
+      "pin": true,
+      "photo": true
+    },
+    {
+      "id": "tree-wanted",
+      "label": "Tree wanted here",
+      "description": "A place you would like a tree",
+      "kind": "point",
+      "widthM": 2.0,
+      "shape": "circle",
+      "pin": true
+    },
+    {
+      "id": "lighting-wanted",
+      "label": "Lighting wanted here",
+      "description": "A stretch that is too dark after sunset",
+      "kind": "point",
+      "widthM": 2.0,
+      "shape": "circle",
+      "pin": true
+    },
+    {
+      "id": "railing-problem",
+      "label": "Railing needs repair",
+      "description": "A broken or loose railing along the water; add a photo",
+      "kind": "point",
+      "widthM": 2.0,
+      "shape": "circle",
+      "pin": true,
+      "photo": true
+    },
+    {
+      "id": "fishing-spot",
+      "label": "Fishing spot",
+      "description": "A good place to fish from the railing",
+      "kind": "point",
+      "widthM": 2.0,
+      "shape": "circle",
+      "pin": true
+    }
+  ],
+  "families": [
+    {
+      "id": "reports",
+      "label": "Reports",
+      "hue": 330,
+      "keywords": [],
+      "types": {
+        "ponding-after-rain": [],
+        "tree-wanted": [],
+        "lighting-wanted": [],
+        "railing-problem": []
+      }
+    },
+    {
+      "id": "waterfront",
+      "label": "Waterfront",
+      "hue": 200,
+      "keywords": [],
+      "types": {
+        "fishing-spot": []
+      }
+    }
+  ],
+  "voice": {
+    "about": "The voice place list: East Harlem's streets are East up to E 133rd St (the Bronx's East streets across the river are not these), West ones above; the park is at their east ends, on Harlem River Drive; the bridges' Manhattan ends and the Drive by name.",
+    "sides": {
+      "East": [
+        110,
+        133
+      ],
+      "West": [
+        134,
+        160
+      ]
+    },
+    "end": "east",
+    "drive": "Harlem River Drive",
+    "driveSaid": [
+      "harlem river drive",
+      "the drive"
+    ],
+    "landmarks": [
+      {
+        "name": "Willis Avenue Bridge",
+        "line": "Willis Avenue Bridge",
+        "kind": "bridge",
+        "what": "the Willis Avenue Bridge's Manhattan end, by E 125th St and First Avenue",
+        "aka": [
+          "willis avenue bridge",
+          "willis ave bridge",
+          "the willis bridge",
+          "willis bridge",
+          "the bridge to the bronx at first avenue"
+        ],
+        "street": 125
+      },
+      {
+        "name": "Third Avenue Bridge",
+        "line": "3rd Avenue Bridge",
+        "kind": "bridge",
+        "what": "the Third Avenue Bridge's Manhattan end, by E 128th and E 129th St",
+        "aka": [
+          "3rd avenue bridge",
+          "third ave bridge",
+          "3rd ave bridge",
+          "the third avenue bridge",
+          "the 3rd avenue bridge"
+        ],
+        "street": 129
+      },
+      {
+        "name": "RFK Bridge path to Randall's Island",
+        "line": "RFK North Side Path",
+        "kind": "bridge",
+        "what": "the RFK (Triborough) Bridge's path to Randall's Island, at its Manhattan end by E 125th St",
+        "aka": [
+          "randall's island connector",
+          "randalls island connector",
+          "the randall's island connector",
+          "the connector",
+          "randall's island",
+          "randalls island",
+          "rfk bridge",
+          "the rfk",
+          "triborough bridge",
+          "the triborough",
+          "the path to randall's island"
+        ],
+        "street": 125
+      },
+      {
+        "name": "Madison Avenue Bridge",
+        "line": "Madison Avenue Bridge",
+        "kind": "bridge",
+        "what": "the Madison Avenue Bridge's Manhattan end, by E 138th St",
+        "aka": [
+          "madison avenue bridge",
+          "madison ave bridge",
+          "the madison bridge"
+        ],
+        "street": 138
+      },
+      {
+        "name": "145th Street Bridge",
+        "line": "145th Street Bridge",
+        "kind": "bridge",
+        "what": "the 145th Street Bridge's Manhattan end",
+        "aka": [
+          "145th street bridge",
+          "the 145th street bridge",
+          "a hundred and forty fifth street bridge"
+        ],
+        "street": 145
+      },
+      {
+        "name": "Harlem River Drive",
+        "line": "Harlem River Drive",
+        "kind": "street",
+        "at": "middle",
+        "what": "the Drive along the park",
+        "aka": [
+          "harlem river drive",
+          "the harlem river drive",
+          "the drive",
+          "hrd",
+          "the highway"
+        ]
+      }
+    ],
+    "skip": [
+      "Oak Point Link Running Track",
+      "Harlem Line",
+      "Hudson Line"
+    ]
+  },
+  "help": {
+    "tree": "Old trees' root zones, the seawall and the drive's ramps limit where trees can go. NYC Parks decides."
+  }
 }

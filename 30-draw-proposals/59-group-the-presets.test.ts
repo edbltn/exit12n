@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CUSTOM_TYPE_ID, PLACE_PRESETS, placeMenuOf, placeable, typesOfKind } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, PLACE_PRESETS, placeMenuOf, pathMenuOf, placeable, typesOfKind } from "@vote-on-proposals/10-define-proposal-types";
 import { OTHER_COLOUR, OTHER_FAMILY, familyOf } from "@vote-on-proposals/12-group-the-types";
 import { makeServing, serving } from "@vote-on-proposals/13-serve-by-persona";
 import library from "@vote-on-proposals/personas.json";
@@ -143,3 +143,14 @@ describe("a limited menu (an area that lists what can be placed)", () => {
     expect(searchPresets(tree, "basketball zzz").some((h) => h.node.suggest)).toBe(true); // Exit 12N's still does
   });
 });
+
+describe("a limited menu that names its paths (Harlem: greenway lanes)", () => {
+  const some = placeMenuOf(["add-bench", "drinking-fountain"]);
+  const paths = pathMenuOf(["add-bike-lane", "add-a-path"]);
+  const limited = presetTree(true, some, undefined, paths);
+  it("has the objects and exactly the paths it names, and still no type of one's own", () => {
+    expect(limited.flatMap(leaves).sort()).toEqual(["add-a-path", "add-bench", "add-bike-lane", "drinking-fountain"]);
+    expect(searchPresets(limited, "zzz", true)).toEqual([]);
+  });
+});
+

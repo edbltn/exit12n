@@ -3,7 +3,7 @@
 // offered by name (the most voted of each name), places by the camera's named views, proposal types by what people
 // call them (proposal-families.json's synonyms). A vote or a new proposal writes, so it is said back for a tap first.
 import families from "@vote-on-proposals/proposal-families.json";
-import { PLACE_PRESETS, CUSTOM_TYPE_ID, MENU_IS_LIMITED, typesOfKind, nameOf } from "@vote-on-proposals/10-define-proposal-types";
+import { PLACE_PRESETS, PATH_PRESETS, CUSTOM_TYPE_ID, MENU_IS_LIMITED, typesOfKind, nameOf } from "@vote-on-proposals/10-define-proposal-types";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 
 /** One option for POST /api/decide. */
@@ -57,8 +57,8 @@ export function spoken(name: string): string {
 /** How many of a type's synonyms the free local match knows by name (three verbs and "here" each, with the type's own name, which also has "new": 21 of the endpoint's 24 keywords). */
 export const ADDABLE_SYNONYMS = 4;
 
-/** Voice offers both drawing kinds on Exit 12N; a restricted area's menu remains authoritative. */
-export const ADDABLE_TYPES = [...PLACE_PRESETS, ...(MENU_IS_LIMITED ? [] : typesOfKind("line"))];
+/** Voice offers what the Add menu offers: the objects and the paths (every route type on Exit 12N, an area's own list). */
+export const ADDABLE_TYPES = [...PLACE_PRESETS, ...PATH_PRESETS];
 
 /** Every name a type goes by (its label, "Add bench" as "bench", and its synonyms), for telling a line that says only the
  *  type from one that says more (the note, 22). */

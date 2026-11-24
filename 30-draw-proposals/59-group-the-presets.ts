@@ -8,7 +8,7 @@
 // enters it, Left closes and goes back up), keeping one group open at each level. No create-your-own in the tree: since
 // 2026-11-04 a search offers what was typed instead. Area-neutral: a menu for another area (Harlem Esplanade's) is a call of
 // `presetTree` with its own types and its own `Serving`.
-import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, PLACE_PRESETS, typesOfKind, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, PATH_PRESETS, PLACE_PRESETS, typesOfKind, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { OTHER_COLOUR } from "@vote-on-proposals/12-group-the-types";
 import { serving as thisSite, type Serving } from "@vote-on-proposals/13-serve-by-persona";
 
@@ -37,10 +37,11 @@ function groupTree(types: ProposalType[], serve: Serving): PresetNode[] {
   return out;
 }
 
-/** The groups of the placeable objects and (unless the area limits the menu to a list of its own) the route types. */
-export function presetTree(limited: boolean = MENU_IS_LIMITED, objects: ProposalType[] = PLACE_PRESETS, serve: Serving = thisSite): PresetNode[] {
-  // an area that lists what can be placed has objects only: no paths
-  return groupTree(limited ? objects : [...objects, ...typesOfKind("line")], serve);
+/** The groups of the placeable objects and the route types: all of them, or, where the area limits the menu to a list of its
+ *  own, the paths it names (`paths`; none on Riverside's). */
+export function presetTree(limited: boolean = MENU_IS_LIMITED, objects: ProposalType[] = PLACE_PRESETS, serve: Serving = thisSite,
+  paths: ProposalType[] = limited ? (MENU_IS_LIMITED ? PATH_PRESETS : []) : typesOfKind("line")): PresetNode[] {
+  return groupTree([...objects, ...paths], serve);
 }
 
 /** The people of the tree who hold a type of one kind, with only those types (the card's type list: an object's type is

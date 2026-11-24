@@ -116,3 +116,20 @@ def test_a_park_made_of_several_properties_takes_them_all_and_only_those_named()
     a.definition["park"]["alsoIds"] = ["P3", "GONE"]
     with pytest.raises(ValueError, match="GONE"):
         build_park_area(a, pieces)
+
+
+def test_ground_beyond_the_property_that_the_area_names_is_editable_too():
+    """The Harlem River greenway link (E 125th to E 132nd) is not NYC Parks property: `alsoAreas` names it as editable
+    ground with its own outline (lon, lat rings) and source, cut to the streets like the property."""
+    a = area()
+    plain = build_park_area(a, park_pieces())
+    ribbon = [lonlat(x, y) for x, y in [(100, -500), (140, -500), (140, 500), (100, 500), (100, -500)]]  # east of the park, past both cuts
+    a.definition["park"]["alsoAreas"] = [{"name": "Greenway link", "source": "OpenStreetMap way 1", "rings": [ribbon]}]
+    more = build_park_area(a, park_pieces())
+    e = more["easement"]
+    assert not point_in_polygons((120, 0), plain["easement"]["outlines"])
+    assert point_in_polygons((120, 0), e["outlines"]) and point_in_polygons((60, 0), e["outlines"])
+    assert not point_in_polygons((120, 350), e["outlines"])   # cut at the north street like the rest
+    assert e["areaM2"] == pytest.approx(plain["easement"]["areaM2"] + 40 * 600, rel=0.05)
+    assert "Greenway link" in e["source"]
+    assert any(p["name"] == "Greenway link" for p in more["neighbourhood"]["pieces"])

@@ -73,7 +73,8 @@
     "move-path",
     "remove-road",
     "remove-building",
-    "ponding-after-rain"
+    "ponding-after-rain",
+    "lighting-wanted"
    ],
    "primaryKinds": [
     "fix-dangerous-intersection",
@@ -369,10 +370,12 @@
    ],
    "kinds": [
     "add-intersection-lighting",
-    "add-bus-shelter"
+    "add-bus-shelter",
+    "lighting-wanted"
    ],
    "primaryKinds": [
-    "add-intersection-lighting"
+    "add-intersection-lighting",
+    "lighting-wanted"
    ],
    "signal": "A hospital or a bus or train depot within a ten-minute walk."
   },
@@ -427,7 +430,8 @@
     "drinking-fountain",
     "remove-path",
     "move-path",
-    "bathroom-wanted"
+    "bathroom-wanted",
+    "lighting-wanted"
    ],
    "primaryKinds": [
     "jogging-loop",
@@ -1136,7 +1140,8 @@
     "litter-and-recycling-bins",
     "remove-building",
     "ponding-after-rain",
-    "bathroom-problem"
+    "bathroom-problem",
+    "railing-problem"
    ],
    "primaryKinds": [
     "litter-and-recycling-bins",
@@ -1197,9 +1202,13 @@
    ],
    "kinds": [
     "scenic-overlook",
-    "boardwalk"
+    "boardwalk",
+    "fishing-spot",
+    "railing-problem"
    ],
-   "primaryKinds": [],
+   "primaryKinds": [
+    "fishing-spot"
+   ],
    "signal": "A pier or fishing spot within a ten-minute walk."
   },
   {
@@ -1216,11 +1225,14 @@
    "kinds": [
     "add-bench",
     "scenic-overlook",
-    "boardwalk"
+    "boardwalk",
+    "fishing-spot",
+    "railing-problem"
    ],
    "primaryKinds": [
     "scenic-overlook",
-    "boardwalk"
+    "boardwalk",
+    "railing-problem"
    ],
    "signal": "The shoreline within a five-minute walk."
   },
@@ -2370,6 +2382,38 @@
     "park-volunteer",
     "older-adult",
     "stroller-parent"
+   ]
+  },
+  "fishing-spot": {
+   "label": "Fishing spot",
+   "geometry": "point",
+   "family": "waterfront",
+   "source": "harlem-esplanade",
+   "personas": [
+    "angler",
+    "river-watcher"
+   ]
+  },
+  "lighting-wanted": {
+   "label": "Lighting wanted here",
+   "geometry": "point",
+   "family": "reports",
+   "source": "harlem-esplanade",
+   "personas": [
+    "night-shift-worker",
+    "walker",
+    "runner"
+   ]
+  },
+  "railing-problem": {
+   "label": "Railing needs repair",
+   "geometry": "point",
+   "family": "reports",
+   "source": "harlem-esplanade",
+   "personas": [
+    "river-watcher",
+    "angler",
+    "park-volunteer"
    ]
   }
  }
