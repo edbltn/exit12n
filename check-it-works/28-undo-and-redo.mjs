@@ -280,7 +280,10 @@ try {
     await settle();
     // the undo before this one flew to the bench and framed it from afar (2026-11-19), where a pin stands over it: come back
     // to 45 m over it, the bench in the middle of the map, clear of the panel at the right
-    await page.evaluate(([x, y]) => { const { rig } = window.exit12n; rig.goTo({ x, y, headingDeg: rig.pose.headingDeg, distance: 45 }, false); }, [pair.bx, pair.by]);
+    // and from the far side of it (heading turned round): from the near side the camera looks at the bench low over a
+    // bridge (the "bridges" layer), and with the ground stretched (20-show-the-ground/19-exaggerate-the-heights) the press met the
+    // deck before the bench (2026-11-24)
+    await page.evaluate(([x, y]) => { const { rig } = window.exit12n; rig.goTo({ x, y, headingDeg: rig.pose.headingDeg + 180, distance: 45 }, false); }, [pair.bx, pair.by]);
     await page.waitForTimeout(500);
     await page.evaluate((id) => { const t = window.exit12n.tools; if (t.selected()?.id !== id) t.select(id); }, pair.b);
     await frames(2);
