@@ -21,8 +21,8 @@ const publish = (env: string) => {
 };
 
 describe("the fast lane's environments", () => {
-  it("are Riverside as it was, Exit 12N's staging (its branch, the light gate) and Exit 12N itself (main, only on a go)", () => {
-    expect(lane.envs.riverside).toEqual({ folder: "riverside", area: "riverside-85-120", apiService: "exit12n-api-riverside", voiceLog: true });
+  it("are Riverside (the light gate since 11/24), Exit 12N's staging (its branch, the light gate) and Exit 12N itself (main, only on a go)", () => {
+    expect(lane.envs.riverside).toEqual({ folder: "riverside", area: "riverside-85-120", apiService: "exit12n-api-riverside", gate: "light", voiceLog: true });
     expect(lane.envs.staging).toEqual({ folder: "exit12n-staging", area: "", apiService: "exit12n-api-staging", voiceLog: true, branch: "staging", gate: "light", site: "newer" });
     expect(lane.envs.production).toEqual({ folder: "exit12n", area: "", apiService: "exit12n-api", voiceLog: true, branch: "main", confirm: true, site: "newer" });
   });
