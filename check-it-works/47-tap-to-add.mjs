@@ -173,7 +173,8 @@ try {
   // ── a tap while it is selected only deselects ──
   await step("Tap deselects first", async () => {
     const spots = await emptySpots();
-    const s = spots.find((q) => !first || Math.hypot(q.sx - first.sx, q.sy - first.sy) > 120);
+    // on a phone the status line hangs under the bar and the selection's card covers the foot: the tap goes between them
+    const s = spots.find((q) => (!first || Math.hypot(q.sx - first.sx, q.sy - first.sy) > 120) && (!phone || (q.sy >= 160 && q.sy <= 620)));
     if (!s) throw new Error("no open spot");
     const was = await state();
     await tap(s.sx, s.sy);
