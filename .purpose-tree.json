@@ -4,7 +4,17 @@
  ],
  "exempt": [
   "40-vote-on-proposals/nyc-proposal-types.json",
-  "80-introduce-the-site/style/"
+  "80-introduce-the-site/style/",
+  "00-set-up/45-domain-handoff.browser.test.ts",
+  "20-show-the-ground/70-stand-over-the-keyboard.test.ts",
+  "20-show-the-ground/79-fit-the-panel.test.ts",
+  "20-show-the-ground/79-never-show-an-empty-view.test.ts",
+  "20-show-the-ground/79-step-the-type-down.test.ts",
+  "30-draw-proposals/60-keep-the-card-type-small.test.ts",
+  "30-draw-proposals/60-show-the-card-buttons.test.ts",
+  "30-draw-proposals/60-show-the-card-row.test.ts",
+  "30-draw-proposals/60-wrap-the-note.test.ts",
+  "check-it-works/72-run-the-phase-browser.test.py"
  ],
  "lingua_franca": [
   "data",
