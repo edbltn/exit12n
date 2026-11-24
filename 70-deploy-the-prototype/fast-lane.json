@@ -9,7 +9,8 @@
   "serviceUrl": "https://exit12n-builds-906562157830.us-central1.run.app",
   "siteOrigin": "https://sphericalharmonics.org",
   "envs": {
-    "riverside": { "folder": "riverside", "area": "riverside-85-120", "apiService": "exit12n-api-riverside", "voiceLog": true },
+    "riverside": { "folder": "riverside", "area": "riverside-85-120", "apiService": "exit12n-api-riverside",
+      "gate": "light", "voiceLog": true },
     "staging": { "folder": "exit12n-staging", "area": "", "apiService": "exit12n-api-staging", "voiceLog": true, "branch": "staging", "gate": "light", "site": "newer" },
     "production": { "folder": "exit12n", "area": "", "apiService": "exit12n-api", "voiceLog": true, "branch": "main", "confirm": true, "site": "newer" }
   }
