@@ -43,6 +43,8 @@ try {
   cdp = phone ? await context.newCDPSession(page) : null;
   await page.addInitScript(() => { try { localStorage.setItem("exit12n.name.asked", "1"); } catch { /* storage off */ } });
   await page.addInitScript(() => { new MutationObserver(() => document.getElementById("prompt-not-now")?.click()).observe(document, { childList: true, subtree: true }); });
+  // where the tap's grey kite came and went (a failed "Tap opens Add" says whether it was never drawn or taken away)
+  await page.addInitScript(() => { window.__spotLog = []; new MutationObserver((ms) => { for (const m of ms) { for (const n of m.addedNodes) if (n.classList?.contains("tap-spot")) window.__spotLog.push(`+${Math.round(performance.now())}`); for (const n of m.removedNodes) if (n.classList?.contains("tap-spot")) window.__spotLog.push(`-${Math.round(performance.now())}`); } }).observe(document, { childList: true, subtree: true }); });
   page.on("request", (r) => { const m = /^(.*)\/submissions(\?|$)/.exec(r.url()); if (m && !api) api = m[1]; });
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon") && !m.text().includes("ERR_CONNECTION_RESET")) errors.push(`console: ${m.text().slice(0, 300)}`); });
@@ -50,6 +52,7 @@ try {
   await page.goto(base.toString(), { waitUntil: "load" });
   await page.waitForFunction(() => window.exit12n?.state?.phase === "ready" && !!window.exit12n.visits && !!window.exit12n.tools, null, { timeout: 240_000 });
   log("ready");
+  await page.evaluate(() => { window.__said = []; window.exit12n.app.on("status", (s) => window.__said.push(s.text.slice(0, 100))); });
   await page.waitForTimeout(2500);
   const shot = async (name) => { await page.screenshot({ path: `${shots}/${tag}-${name}.png` }); };
   const settle = async () => { await page.waitForFunction(() => !window.exit12n.rig.moving, null, { timeout: 20_000 }).catch(() => undefined); await page.waitForTimeout(400); };
@@ -91,7 +94,7 @@ try {
     const e = window.exit12n, a = document.activeElement, plate = document.getElementById("presets"), r = plate && !plate.hidden ? plate.getBoundingClientRect() : null;
     return { menu: e.state.menu ?? null, mode: e.tools.mode(), focus: a ? (a.id || a.tagName) : null, plate: r ? { left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } : null,
       atPoint: !!plate?.hasAttribute("data-at-point"), spot: !!document.querySelector(".tap-spot"), prompt: document.getElementById("prompt-words")?.textContent ?? null,
-      selected: e.tools.selectedIds(), count: e.tools.submissions().length };
+      selected: e.tools.selectedIds(), count: e.tools.submissions().length, spotLog: (window.__spotLog ?? []).slice(-6).join(" "), status: (window.__said ?? []).slice(-3).join(" | ") };
   });
   const clear = async () => {
     await page.evaluate(() => { const e = window.exit12n; e.state.menu && e.tools.select(null); e.tools.setMode("select"); e.tools.select(null); e.tools.selectThing(null); });
