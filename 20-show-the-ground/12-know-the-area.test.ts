@@ -87,6 +87,13 @@ describe("the features a page has (the panel+phases round, 2026-11-19)", () => {
     const a = areaOf("f", file({ features: { panel: true } }));
     for (const name of FEATURE_NAMES) expect(featuresOf(a)[name]).toBe(true);
   });
+  it("are Exit 12N's exactly on Riverside, whose own file also names all ten on and asks no name (parity, Eric 11/24)", async () => {
+    const { featuresOf, FEATURE_NAMES } = await import("./12-know-the-area");
+    const riverside = areaOf("riverside-85-120");
+    expect(featuresOf(riverside)).toEqual(featuresOf(null));
+    for (const name of FEATURE_NAMES) expect(riverside!.features?.[name]).toBe(true);
+    expect(riverside!.askName).toBeUndefined();
+  });
   it("refuse a name the page does not know", () => {
     expect(() => areaOf("f", file({ features: { panle: true } }))).toThrow(/features/);
   });
