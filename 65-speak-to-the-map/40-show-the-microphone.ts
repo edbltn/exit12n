@@ -276,7 +276,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
       try { r.abort(); } catch { /* already gone */ }
       const t = turn;
       turn = null; typing = true;
-      leave(); flow.idle(); openTyping();
+      leave(); flow.idle(); openTyping(true); // the line opened instead is a try of its own, with its record (review, 11/23)
       void t?.end({ did: "error", action: null, line: "A line to type in opened instead", error: e.error });
     };
     r.onend = () => {
@@ -310,7 +310,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
       console.warn("Starting speech recognition", e);
       const t = turn;
       turn = null; typing = true;
-      leave(); flow.idle(); openTyping();
+      leave(); flow.idle(); openTyping(true); // the line opened instead is a try of its own, with its record (review, 11/23)
       void t?.end({ did: "error", action: null, line: "A line to type in opened instead", error: "could not start" });
     }
   };
@@ -387,7 +387,8 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
       leave(); flow.idle();
       void t?.end({ did: "error", action: null, line: "", error: `${how} in voice mode` });
     }
-    if (typingTurn) endTyping(how);
+    // a typing line outlives a hidden page (a phone's dictation, a look at another app): its record ends only when the page goes
+    if (typingTurn && how === "page closed") endTyping(how);
   };
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") away("page hidden"); });
   window.addEventListener("pagehide", () => away("page closed"));

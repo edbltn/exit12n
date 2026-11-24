@@ -302,7 +302,7 @@ def test_riverside_has_no_railway_place_its_line_is_underground():
     ("the parkway", "Henry Hudson Parkway at the ramp"),
     ("12th avenue", "12th Avenue at the ramp"),
     ("twelfth avenue", "12th Avenue at the ramp"),
-    ("the cherry trees", "Sakura Park"),
+    ("the cherry blossoms", "Sakura Park"),
 ])
 def test_the_roads_the_ramp_joins_and_the_cherry_trees(said, label):
     index = bvi.build("", ROOT)
@@ -311,3 +311,11 @@ def test_the_roads_the_ramp_joins_and_the_cherry_trees(said, label):
     if "at the ramp" in label:
         ramp = [x for x in leaves(index) if x["kind"] == "ramp"]
         assert min(math.hypot(leaf["x"] - r["x"], leaf["y"] - r["y"]) for r in ramp) < 120, leaf
+
+
+def test_the_bare_cherry_trees_are_not_sakura_park():
+    # Cherry Walk is the cherry path: the bare words name no one park (review, 11/23, finding g)
+    index = bvi.build("", ROOT)
+    for said in ("the cherry trees", "cherry trees"):
+        got, leaf = resolve(index, said)
+        assert not (got.sure and leaf and leaf["label"] == "Sakura Park"), (said, got, leaf)

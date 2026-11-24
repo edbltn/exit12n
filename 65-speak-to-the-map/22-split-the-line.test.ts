@@ -128,7 +128,7 @@ describe("a reason said with the thing (Exit 12N log, 11/22)", () => {
       "put a barrier at the corner to prevent cars from parking on the grass",
     ]) expect(splitRouteLine(said), said).toBeNull();
     // a path's own ends still split
-    expect(splitRouteLine("add a footpath from the tennis courts to the river to keep runners off the road")).toEqual({ thing: "add a footpath", from: "the tennis courts", to: "the river" }); // and its reason is not the far end
+    expect(splitRouteLine("add a footpath from the tennis courts to the river to keep runners off the road")).toMatchObject({ thing: "add a footpath", from: "the tennis courts", to: "the river" }); // and its reason is not the far end
   });
   it("is cut from the place and kept apart", () => {
     expect(splitTheLine("Add a gate by the old pier to keep kids from climbing onto the rocks")).toMatchObject({ thing: "Add a gate", where: "place", place: "the old pier", purpose: "to keep kids from climbing onto the rocks" });
@@ -141,5 +141,39 @@ describe("a reason said with the thing (Exit 12N log, 11/22)", () => {
     expect(noteOf("Add a hedge by the old pier to keep kids from climbing onto the rocks", ["hedge"])).toBe("A hedge to keep kids from climbing onto the rocks");
     expect(noteOf("add a tall hedge with flowers near the lawn so that dogs stay in", ["hedge"])).toBe("A tall hedge with flowers so that dogs stay in");
     expect(noteOf("add a hedge near the lawn", ["hedge"])).toBeNull();
+  });
+});
+
+// The second review of the log's fixes (11/23, findings b, c, d, f, g): what a thing asked for is called, a name after
+// "from", a reason before a path's ends.
+describe("the review's findings on the log's fixes (11/23)", () => {
+  it("names a thing only after an explicit verb for building, never an abstract noun (b)", async () => {
+    const { thingNamed } = await import("./22-split-the-line");
+    expect(thingNamed("add a gate by the old pier")).toBe("Gate");
+    for (const said of ["I need a better view", "we need a closer look", "I want a minute to think", "there should be a better way", "make a decision", "I'd like a better view of the river"])
+      expect(thingNamed(said), said).toBeNull();
+    for (const said of ["put a closer look here", "add a better view"]) expect(thingNamed(said), said).toBeNull();
+  });
+  it("stops a thing's name at its place words (g)", async () => {
+    const { thingNamed } = await import("./22-split-the-line");
+    expect(thingNamed("add a gate near the old pier")).toBe("Gate");
+    expect(thingNamed("build a little free library beside the lawn")).toBe("Little free library");
+    expect(thingNamed("install a sculpture at the corner")).toBe("Sculpture");
+    expect(thingNamed("add a sundial on the lawn")).toBe("Sundial");
+    expect(thingNamed("add a Little Free Library by the lawn")).toBe("Little Free Library"); // the said casing
+  });
+  it("splits a path from a street whose capitalised name ends in -ing (c)", async () => {
+    const { splitRouteLine } = await import("./22-split-the-line");
+    expect(splitRouteLine("add a bike path from Sterling Place to the river")).toMatchObject({ thing: "add a bike path", from: "Sterling Place", to: "the river" });
+    expect(splitRouteLine("add a hedge to keep kids from climbing onto the rocks")).toBeNull();
+  });
+  it("cuts a reason said before a path's ends and keeps looking for them; the reason is handed back (d, f)", async () => {
+    const { splitRouteLine } = await import("./22-split-the-line");
+    expect(splitRouteLine("add a bike path so kids can ride safely from the tennis courts to the river"))
+      .toEqual({ thing: "add a bike path", from: "the tennis courts", to: "the river", purpose: "so kids can ride safely" });
+    expect(splitRouteLine("add a footpath from the tennis courts to the river to keep runners off the road"))
+      .toEqual({ thing: "add a footpath", from: "the tennis courts", to: "the river", purpose: "to keep runners off the road" });
+    // a "from" in the reason itself is still no end
+    expect(splitRouteLine("put a fence so that kids are kept from reaching the road")).toBeNull();
   });
 });

@@ -68,7 +68,7 @@ NICKNAMES = {
     "Hippo Playground": ["hippo park", "the hippos", "hippo playground"],
     "Dinosaur Playground": ["dinosaur park", "the dinosaur playground"],
     "Pollinator Meadow": ["the meadow", "pollinator garden"],
-    "Sakura Park": ["the cherry trees", "cherry trees", "the cherry blossoms", "cherry blossom park"],
+    "Sakura Park": ["the cherry blossoms", "cherry blossom park"],  # not the bare cherry trees: Cherry Walk is the cherry path
 }
 ONES = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
         "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
