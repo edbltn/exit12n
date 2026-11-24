@@ -814,3 +814,17 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
 - What shows has a fifth switch, "Top proposals only": on (the default at one's own turn, as before) the map is the top
   map; off, every proposal the turn lets the visitor see. Entering Vote mode turns it off, leaving turns it back on. In
   Vote mode with it on the map is exactly the top map at the final turn, the set the static page at /final/ showed.
+
+## 2026-11-24: Export CSV, Sinkhole and Rain Corps, the Add menu two levels at most (not shipped yet: branch riverside3-2026-11-24)
+
+- Export CSV (Eric, 11/24): a row in the hamburger, under the GeoJSON download, on both apps. It downloads the proposals the
+  visitor sees on the map, one row each: id, type, persona, object or path, name, note, lat and lon (a path's start and end),
+  votes for, against and net, author, when placed, and the link that opens it. Check 63.
+- Riverside's catalogue gains "Sinkhole", a report pin with a photo, and its ponding report is now "Flooding or ponding (Rain
+  Corps)", after the Riverside Park Conservancy's volunteer program that photographs flooding after storms (the id stays, so the
+  reports already made are this type). Riverside has twelve kinds; the voice knows both.
+- The Add menu at most two levels (same words): the people, each opening to the kinds they are served by first, and the kinds of
+  a person with fewer than three on their own in the first level; every kind row has an object or path icon at its end. A menu
+  of twelve kinds or fewer is one level: Riverside's. A desk shows two columns (one for Riverside), a phone the first level,
+  every person shut. The search is unchanged except that a kind's trail is its person. The tree can put the people an answer
+  chose first, for the coming "what brings you here" question (not built yet). Check 63; checks 62, 27 and 47 read the new menu.

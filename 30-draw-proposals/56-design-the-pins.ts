@@ -216,6 +216,8 @@ export const ICONS: Readonly<Record<string, Icon>> = {
   "remove-building": removed(BUILDING),
   // Riverside's reports
   "ponding-after-rain": icon("M12 2.5c2.2 3 3.5 4.8 3.5 6.5a3.5 3.5 0 0 1-7 0c0-1.7 1.3-3.5 3.5-6.5zM3 18c0-1.7 4-3 9-3s9 1.3 9 3s-4 3-9 3s-9-1.3-9-3z"),
+  // the ground's line sunk into a hole
+  "sinkhole": icon("M2 9h5l3 7h4l3-7h5M9 20h6"),
   "tree-wanted": icon(`${o(9, 10, 5.5)}M9 21v-9${PLUS}`),
   "tree-not-doing-well": icon("M12 21V11M12 11L7 5M12 11l5-6M12 15l-4-3M12 16l5-3.5M9 7.5V4M15 7.5V4"),
   "bathroom-wanted": icon(`${TOILET}${PLUS}`),
