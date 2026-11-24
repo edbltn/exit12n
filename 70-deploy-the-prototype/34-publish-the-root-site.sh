@@ -79,7 +79,7 @@ grep -q "$MAP" "$FRONT/index.html" || fail "the front page does not name the app
 [ -f "$DIST/index.html" ] && [ -f "$DIST/build.json" ] || fail "the build has no index.html and build.json"
 grep -q '#handoff=' "$DIST/index.html" || fail "the build's page has no receiver for the old origin's handoff: it is not the domain export (EXIT12N_DOMAIN_EXPORT=1)"
 BUILD_ID="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["build"])' "$DIST/build.json")"
-grep -q "href=\"[^\"]*${MAP}assets/" "$DIST/index.html" || fail "the app's build is not for $MAP (no ${MAP}assets/ in its page)"
+grep -q "rel=\"canonical\" href=\"https://exit12n.org${MAP}\"" "$DIST/index.html" || fail "the app's build is not for $MAP (its page does not name https://exit12n.org${MAP} as its own address; build with EXIT12N_BASE_PATH=$MAP)"
 for p in "${PROTECTED[@]}"; do [ ! -e "$DIST/$p" ] || fail "the build has a top-level $p, a path this script never replaces"; done
 
 SITE="$WORK/site"

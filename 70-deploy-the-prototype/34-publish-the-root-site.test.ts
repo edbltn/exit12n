@@ -30,7 +30,7 @@ function setup(site: Record<string, string>, build: Record<string, string>, fron
   const frontDir = join(dir, "front"); put(frontDir, front);
   return { dir, bare, buildDir, frontDir, head: () => sh(bare, "rev-parse", "main").stdout.trim() };
 }
-const NEW_APP = { "index.html": '<link href="/map/assets/new.css"> new app page #handoff=', "build.json": '{"build":"NEW-1"}', "assets/new.js": "new", "draco/d.js": "d", "10-fetch-the-ground/a.json": "2", "data-manifest.json": "{}" };
+const NEW_APP = { "index.html": '<link rel="canonical" href="https://exit12n.org/map/"> new app page #handoff=', "build.json": '{"build":"NEW-1"}', "assets/new.js": "new", "draco/d.js": "d", "10-fetch-the-ground/a.json": "2", "data-manifest.json": "{}" };
 const FRONT = { "index.html": "front page #handoff= location.replace(go) /map/", "404.html": "not found #handoff= location.replace(go) /map/", "logo.png": "png" };
 function run(s: ReturnType<typeof setup>, ...args: string[]) {
   return spawnSync("bash", [SCRIPT, ...args], { encoding: "utf8", timeout: 120_000,
@@ -114,14 +114,14 @@ describe("the root publish of exit12n.org", () => {
   });
 
   it("refuses an app build that is not the domain export (no receiver for the old origin's handoff)", () => {
-    const s = setup({ ...OLD_APP, ...PROTECTED }, { ...NEW_APP, "index.html": '<link href="/map/assets/x.css"> a plain page' });
+    const s = setup({ ...OLD_APP, ...PROTECTED }, { ...NEW_APP, "index.html": '<link rel="canonical" href="https://exit12n.org/map/"> a plain page' });
     const r = run(s, "--push");
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/not the domain export/);
   });
 
   it("refuses an app build made for the root (its files would not load under /map/)", () => {
-    const s = setup({ ...OLD_APP, ...PROTECTED }, { ...NEW_APP, "index.html": '<link href="/assets/x.css"> page #handoff=' });
+    const s = setup({ ...OLD_APP, ...PROTECTED }, { ...NEW_APP, "index.html": '<link rel="canonical" href="https://exit12n.org/"> page #handoff=' });
     const r = run(s, "--push");
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/not for \/map\//);
