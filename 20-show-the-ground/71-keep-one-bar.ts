@@ -9,6 +9,7 @@
 // On the map stays one cluster, bottom right, clear of the panel: zoom in, zoom out, Home, Show where I am (a phone: Home
 // and Show where I am, since a pinch zooms), and one line at the bottom for "Place here" and the first
 // visit's hint. The CSS (90-style-the-page.css, "the two-row bar") is one grid: 4 px between any two, square corners.
+import CITY_EDIT_SVG from "./city-edit-2line.svg?raw";
 import type { ChromeHooks } from "./70-lay-out-the-chrome";
 import { afterWhich, menuRowOf, placeOf, type MenuRowKey } from "./68-order-the-menu";
 import { mountTheStrip, type Strip } from "./81-keep-the-strip";
@@ -28,8 +29,8 @@ export type BarSlot = (typeof ON_SCREEN)[number] | (typeof ROW_TWO)[number] | "h
 export const BAR_GAP = 4;
 /** The one bar is a phone-wide object even on a wide desktop (63 holds the number, and the wider one a finger gets where there is room). */
 export { BAR_CAP };
-/** City Edit's mark, wide to tall: four columns of cells by two rows, 72 by 40. */
-export const LOGO_ASPECT = 72 / 40;
+/** City Edit's mark, wide to tall: its file's 460 by 232 (four tiles by two, with their margin). */
+export const LOGO_ASPECT = 460 / 232;
 const SMALLEST_SQUARE = 32;
 /** The narrowest rectangle that holds Add's + and its word: the 18 px icon, 4 px between, "Add" at the body size (15 px:
  *  three letters of 9 px) and 8 px of room each side. Below it the rectangle shows the + alone, centred, never a clipped word. */
@@ -80,20 +81,14 @@ const MINUS = svg(`<path d="M3 9h12" stroke="currentColor" stroke-width="1.6" fi
 const HOME = svg(`<path d="M2.5 8.5 9 3l6.5 5.5M4.5 7.5V15h3.5v-4h2v4h3.5V7.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
 /** Three lines: the hamburger. */
 const MENU = svg(`<path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" stroke-width="1.6" fill="none"/>`);
-/** The mark's letters, each drawn in a 16-unit box with its middle at (8, 8) and about 7 wide by 7 tall (Eric, 2026-11-22: the
- *  letters stood stuck to the top of their boxes on his iPad). They were text with dominant-baseline="central", which WebKit
- *  ignores: the baseline sat at the box's middle and the letter hung above it, and the font's own height varied from one
- *  device to the next. Drawn shapes have no font and no baseline, so they sit in the middle everywhere. */
-export const LOGO_GLYPHS: Record<string, string> = {
-  C: "M11.5 4.5H4.5V11.5H11.5",
-  I: "M5.5 4.5H10.5M8 4.5V11.5M5.5 11.5H10.5",
-  T: "M4.5 4.5H11.5M8 4.5V11.5",
-  Y: "M4.5 4.5L8 8L11.5 4.5M8 8V11.5",
-  E: "M11.5 4.5H4.5V11.5H11.5M4.5 8H10.5",
-  D: "M4.5 4.5H7.5Q11.5 4.5 11.5 8Q11.5 11.5 7.5 11.5H4.5Z",
-};
-/** City Edit's compact CITY-over-EDIT crossword mark: eight boxes, a letter drawn in the middle of each. */
-export const CITY_EDIT = `<svg viewBox="0 0 72 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g stroke="currentColor" stroke-width="1.4">${[0,18,36,54].map((x) => `<rect x="${x + 1}" y="1" width="16" height="16"/><rect x="${x + 1}" y="23" width="16" height="16"/>`).join("")}</g><g stroke="currentColor" stroke-width="1.9" stroke-linejoin="miter">${["CITY", "EDIT"].map((word, row) => [...word].map((letter, i) => `<path data-letter="${letter}" transform="translate(${1 + 18 * i} ${row ? 23 : 1})" d="${LOGO_GLYPHS[letter]}"/>`).join("")).join("")}</g></svg>`;
+/** City Edit's CITY-over-EDIT tile mark, sphericalharmonics.org's own file (Eric, 2026-11-24: "use the correct CITY EDIT logo, the
+ *  one shown on sphericalharmonics.org. Take the exact asset from the main site rather than redrawing it"): copied verbatim from
+ *  actogon/sphericalharmonics assets/logos/city-edit-2line.svg (made by its make_city_edit_2line.py: tiles as strokes, Red Hat
+ *  Mono Bold letters as outlines centred in each tile, all currentColor). Shapes, no font, so the letters sit in the middle of
+ *  their tiles on every device (11/22: text hung at the top of its box on an iPad). Inlined, so it takes the bar's ink. */
+export const CITY_EDIT: string = CITY_EDIT_SVG;
+/** The SHA-256 of the site's file this is a copy of: the test holds the copy to it. */
+export const SITE_LOGO_SHA256 = "13e6ad84682048e32346f5d9c6d55ec14987558ebe82b2124e1a2e8c268b14e7";
 
 export function installCityMark(toolbar: HTMLElement): HTMLAnchorElement {
   const existing = toolbar.querySelector<HTMLAnchorElement>("#city-edit");

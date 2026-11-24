@@ -9,7 +9,7 @@
 //   layout     phone (the sheet)   desk (the window at the left)
 //
 //   pointer    fine (a mouse)                      coarse (a finger)
-//   controls   the bar 390 px wide, 35 px squares   the bar 470 px wide and 44 px squares where the screen is 486 px wide
+//   controls   the bar 390 px wide, 34 px squares   the bar 487 px wide and 44 px squares where the screen is 503 px wide
 //                                                   or more (an iPad, whole or split); a phone keeps the bar it had
 //
 // 700 stands between the widest half of an iPad (694 px) and the narrowest whole one (744 px): under it the window would
@@ -32,8 +32,8 @@ export const TOUCH_TARGET = 44;
 /** The one bar's width under a mouse: a phone-wide object, even on a wide desktop (Eric, 11/21). */
 export const BAR_CAP = 390;
 /** And under a finger, where the screen has the room: the narrowest bar whose squares are 44 px (71's barSizesAt). Set
- *  it to BAR_CAP and an iPad has the bar and the window of a desktop, 35 px squares and all. */
-export const BAR_CAP_TOUCH = 470;
+ *  it to BAR_CAP and an iPad has the bar and the window of a desktop, 34 px squares and all. */
+export const BAR_CAP_TOUCH = 487;   // (470 until 11/24: the site's City Edit mark is a little wider than the one drawn before)
 /** The narrowest screen with that room: the wider bar and 8 px each side. Under it (every phone) the bar is as it was. */
 export const TOUCH_BAR_FROM = BAR_CAP_TOUCH + 16;
 
@@ -42,7 +42,7 @@ export function layoutFor(width: number, _height: number, pointer: Pointer): Cho
   return { layout: width >= DESK_FROM ? "desk" : "phone", controls: pointer === "coarse" ? "touch" : "mouse" };
 }
 /** How wide the bar may grow on a screen of this width under this pointer (71's barSizesAt takes it as its cap): one of
- *  two widths, never one between, so the squares are 35 px or 44. */
+ *  two widths, never one between, so the squares are 34 px or 44. */
 export const barCapFor = (pointer: Pointer, width: number): number => (pointer === "coarse" && width >= TOUCH_BAR_FROM ? BAR_CAP_TOUCH : BAR_CAP);
 /** How wide the desk's window is: the bar's width, so the two are one column (a desk is always wide enough for the finger's bar). */
 export const deskWindowPx = (pointer: Pointer): number => barCapFor(pointer, DESK_FROM);
