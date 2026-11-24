@@ -36,7 +36,7 @@ import { changeOf, isChange, netVotes, type Joint, type Me, type Submission, typ
 import { untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
-import { pressOnOf, routeAPress, toggledByATap } from "./46-route-a-press";
+import { pressOnOf, releasedWithoutADrag, routeAPress, toggledByATap, waypointUnder, type PathOnScreen } from "./46-route-a-press";
 import { DrawingTool, OUTSIDE, boxHits, edgeResized, plainName, scaledExtent, scaledWidth, selectionBox, snapTurn, type Change, type LatLon, type Mode, type ViewerHidden } from "./40-keep-the-drawing-state";
 import { keepInStep } from "./72-keep-in-step-with-the-room";
 import type { Action, History } from "./45-remember-the-actions";
@@ -359,11 +359,17 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   let gesture: { kind: GestureKind; subId: string | null; base: Submission | null; framed: boolean; last: PointerEvent | null; from: { x: number; y: number }; pointerId: number; dragged: boolean;
     lead?: { x: number; y: number }; corner: [number, number] | null; side: number | null; press: { x: number; y: number; t: number } | null; selBefore: string | null } | null = null;
   let pressSel: string | null = null;
+  /** Whether the press under way (or the last one) was taken by a gesture: its double-click does not recentre the camera. */
+  let pressTaken = false;
   /** Whether the last press on the map was a finger's (a pin gives a finger a few pixels more: 57's TAP_SLOP). */
   let lastPressTouch = false;
   function take(ev: PointerEvent, kind: GestureKind, subId: string | null, corner: [number, number] | null = null, side: number | null = null, lead?: { x: number; y: number }): void {
     ev.stopPropagation(); ev.preventDefault();
     ground.rig.enabled = false;
+    // a grab during a flight (Previous or Next, the location button) stops it where it is, as a press on the ground does:
+    // the camera must not carry the map from under the hand
+    ground.rig.stopFlight();
+    pressTaken = true;
     gesture = { kind, subId, base: subId ? tool.subs.get(subId) ?? null : null, framed: false, last: null, from: { x: ev.clientX, y: ev.clientY }, pointerId: ev.pointerId, dragged: kind === "ghost", corner, side, press: null, selBefore: pressSel, ...(lead ? { lead } : {}) };
     setHover(null);
     setHoverThing(null);
@@ -450,12 +456,13 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   function secondFinger(ev: PointerEvent): void {
     if (touch && ev.pointerId !== touch.pointerId) { disarmTouch(); return; }
     const g = gesture;
-    if (!g || ev.pointerType !== "touch" || ev.pointerId === g.pointerId || (g.kind !== "ghost" && g.kind !== "move" && g.kind !== "box")) return;
+    if (!g || ev.pointerType !== "touch" || ev.pointerId === g.pointerId || (g.kind !== "ghost" && g.kind !== "move" && g.kind !== "box" && !reshapes(g.kind))) return;
     const first: PanStart = { pointerId: g.pointerId, clientX: g.last?.clientX ?? g.from.x, clientY: g.last?.clientY ?? g.from.y, timeStamp: ev.timeStamp };
     if (g.kind === "ghost") { ghostToCamera(first); return; }
     // group mode: two fingers are the camera's (pan and pinch), so the box one finger began is let go, drawing nothing
     if (g.kind === "box") { endGesture(true); ground.rig.beginPan(first); return; }
-    // a press on an object that two fingers turn out to be pinching selected nothing: the selection goes back
+    // a press on an object or a path's waypoint that two fingers turn out to be pinching selected nothing, and the
+    // object or path goes back as it was: the selection goes back
     const back = !g.dragged ? g.selBefore : undefined;
     endGesture(true);
     if (back !== undefined) tool.reselectQuietly(back);
@@ -532,12 +539,16 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return;
     }
     if (g.kind === "path") { const copy = copying; act(tool.endPath(copy ? `place a copy of ${plainName(copy)}` : undefined).then((s) => { if (s && copy) void finishCopy(s, copy); app.status(s ? (tool.isUnsaved(s) ? NOT_SAVED_YET : "Saved with your +") : "Press on the ground and drag to draw a path", "info"); }), "Drawing the path"); }
-    // a press on a line's body or on the selected place let go without a drag is a click (it selects what is under
-    // it, another drawing first), not a reshape or a move; a press on a bend let go removes the bend
-    else if (!g.dragged && (g.kind === "move" || (g.kind === "reshape" && tool.reshaping()?.kind === "bend"))) {
+    // a press on a line's body or on a place let go without a drag is a click (it selects what is under it, another
+    // drawing first), not a reshape or a move; so is a press on a waypoint of a path not selected (it selects the path,
+    // and a bend there stays); on the selected path a bend pressed and let go is removed, an end stays (46)
+    else if (!g.dragged && (g.kind === "move" || (reshapes(g.kind) && releasedWithoutADrag(tool.reshaping()?.kind ?? "bend", g.selBefore === g.subId) === "click"))) {
+      const onWaypoint = reshapes(g.kind) && tool.reshaping()?.kind !== "bend" ? (g.subId ? tool.subs.get(g.subId) ?? null : null) : null;
       tool.cancelReshape(); tool.cancelMove();
       tool.reselectQuietly(g.selBefore);
-      onClick(g.from.x, g.from.y);
+      // a waypoint can lie a fingertip from the path's line: the path itself is what the tap meant
+      if (onWaypoint) pickPinned(onWaypoint);
+      else onClick(g.from.x, g.from.y);
     }
     else if (reshapes(g.kind)) act(tool.endReshape(), "Saving the line");
     else if (g.kind === "move") act(tool.endMove(), "Moving the shape");
@@ -548,6 +559,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   // Before the camera rig hears it (capture on the scene's container): a press that starts a gesture is ours.
   container.addEventListener("pointerdown", (ev) => {
     pressSel = tool.selectedId; // a grab selects what it takes; a press that turns out a click puts this back first
+    if (ev.isPrimary) pressTaken = false;
     secondFinger(ev);
     // In Select several a press on a handle (it can overlap a neighbour on a phone) belongs to the selection beneath it,
     // not to editing the selected drawing. Keep the existing area builds unchanged.
@@ -589,17 +601,30 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       return;
     }
     if (tool.mode !== "select") return;
-    // A press on one of my placed objects takes it (it is selected, and a drag carries it from where it was grabbed; let
-    // go without a drag it only selects); anywhere else the map keeps the press, with or without a selection. A line's
-    // edits and a box's resize and turn begin at their own handles, which stop propagation before this listener.
+    // A press on a waypoint of a path I may reshape (an end or a bend, selected or not, a fingertip off its dot) takes
+    // that waypoint before anything else there (Eric, 11/23: "waypoint drags take priority"): its kite stands above the
+    // dot and the end circles only on the selected path, so a press on the dot itself, below the kite or on a path not
+    // selected reached the camera. A press on the selected path's body bends it there. A press on one of my placed
+    // objects takes it (it is selected, and a drag carries it from where it was grabbed; let go without a drag it only
+    // selects); anywhere else the map keeps the press, with or without a selection. A box's resize and turn begin at
+    // its own handles, which stop propagation before this listener.
     // The pin stands above its object and is as much a handle as the body: the pin's proposal first, as a click takes it.
+    const wp = waypointAt(ev.clientX, ev.clientY, pointerOf(ev));
     const pinId = pins.hitAt(ev.clientX, ev.clientY, ev.pointerType === "touch");
     const pinned = pinId ? tool.subs.get(pinId) ?? null : null;
     const p = ground.pick(ev.clientX, ev.clientY);
     const hit = pinned ? null : p ? grabbable(ev.clientX, ev.clientY, p) : null;
     const under = pinned ?? hit;
-    const on = pressOnOf(under ? { id: under.id, kind: under.kind === "line" ? "line" : "point", mine: tool.editable(under) } : null, null, tool.selectedId);
-    if (!under || routeAPress({ mode: "select", severalMode, modifier, pointer: pointerOf(ev), on }) !== "move") return;
+    const on = pressOnOf(under ? { id: under.id, kind: under.kind === "line" ? "line" : "point", mine: under.kind === "line" ? reshapeable(under) : tool.editable(under) } : null, null, tool.selectedId, wp?.id ?? null);
+    const goes = routeAPress({ mode: "select", severalMode, modifier, pointer: pointerOf(ev), on });
+    if (goes === "reshape") {
+      const line = wp ? tool.subs.get(wp.id) : under;
+      const last = (line?.waypoints?.length ?? 0) - 1;
+      if (wp) startHandleDrag(ev, wp.id, wp.index === 0 ? "start" : wp.index === last ? "end" : "bend", wp.index);
+      else if (line && p && tool.beginReshape(line.id, p, grabM(p))) take(ev, "reshape", line.id);
+      return;
+    }
+    if (!under || goes !== "move") return;
     // A body is grabbed at the ground point under the press. A pin is held by its head, which stands above and away from
     // its object: the object follows the ground under the pointer less that gap (as the pin stood on press), so it does not
     // jump to the head.
@@ -657,6 +682,16 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   function lineOfMineAt(p: Pick): Submission | null {
     const hit = tool.hitTest(p.x, p.y, grabM(p));
     return hit && hit.kind === "line" && tool.editable(hit) && !tool.isProvisional(hit) ? hit : null;
+  }
+  /** A path whose waypoints a press takes: one I may shape (mine, or someone else's selected on a desk), saved already. */
+  const reshapeable = (s: Submission) => s.kind === "line" && (s.waypoints?.length ?? 0) >= 2 && tool.shapeable(s) && !tool.isProvisional(s);
+  /** The waypoint of a path I may reshape under a client pixel, within the pointer's reach (46's waypointUnder). */
+  function waypointAt(clientX: number, clientY: number, pointer: "mouse" | "touch" | "pen"): { id: string; index: number } | null {
+    const paths: PathOnScreen[] = tool.visible().filter(reshapeable).map((s) => ({
+      id: s.id, selected: s.id === tool.selectedId,
+      waypoints: s.waypoints!.map((w) => { const c = clientOf(w[0], w[1]); return c ? { x: c[0], y: c[1] } : null; }),
+    }));
+    return paths.length ? waypointUnder({ x: clientX, y: clientY }, paths, pointer) : null;
   }
   /** The drawing a press at a client pixel takes: one of mine no one else has voted on, met first along the press (its
    *  object, or its footprint on the ground), never one behind a bridge or a pier (a crown or a building never hides one). */
@@ -805,7 +840,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     onClick(ev.clientX, ev.clientY);
   });
   // A double-click recentres the camera, only with the select tool.
-  ground.rig.recentreOnDoubleClick = () => tool.mode === "select";
+  ground.rig.recentreOnDoubleClick = () => tool.mode === "select" && !pressTaken; // not a double-click on a waypoint or an object
+
   function onClick(clientX: number, clientY: number) {
     const p = ground.pick(clientX, clientY);
     if (tool.mode === "place") {
@@ -922,6 +958,17 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
         return;
       }
       app.setCursorTier(null);
+      // over a waypoint of a path I may reshape: its circle and cue, as a press there takes it (before a pin or a body)
+      const wp = waypointAt(x, y, "mouse");
+      const wpLine = wp ? tool.subs.get(wp.id) : undefined, wpAt = wpLine?.waypoints?.[wp!.index];
+      if (wp && wpAt) {
+        painter?.setNode({ x: wpAt[0], y: wpAt[1], waypoint: wp.index }, wp.id);
+        canvas.style.cursor = "grab";
+        setHover({ id: wp.id, x, y });
+        setHoverThing(null);
+        canvas.dispatchEvent(new CustomEvent<GroundPoint | null>(GROUND_HOVER, { detail: { x: wpAt[0], y: wpAt[1], drawingId: wp.id } }));
+        return;
+      }
       const under = p ? tool.hitTest(p.x, p.y, grabM(p)) : null;
       // over another proposal's pin: that proposal is the one under the pointer, whatever lies on the ground behind it
       // (over its own drawing's pin the drawing answers as before: a path of mine shows the node a press would take)
@@ -939,9 +986,10 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       // "here today" outline; a drawing under a crown is still the one under the pointer (a crown never takes it)
       const thing = p ? thingUnder(x, y, p, under) : null;
       const hit = thing ? null : under;
-      // a line of mine to change shows the node a press would take; a place of mine is carried by a press, selected or not
-      // (only where a press would take it: nothing standing in front); someone else's is not, and keeps the plain pointer
-      const grab = hit && p && tool.shapeable(hit) && (hit.kind === "line" || tool.editable(hit)) ? grabbable(x, y, p) : null;
+      // the selected path I may shape shows the node a press would bend; a place of mine is carried by a press, selected or
+      // not (only where a press would take it: nothing standing in front); the body of a path not selected pans, as does
+      // someone else's place, and keeps the plain pointer (its waypoints are taken above)
+      const grab = hit && p && tool.shapeable(hit) && (hit.kind === "line" ? hit.id === tool.selectedId && reshapeable(hit) : tool.editable(hit)) ? grabbable(x, y, p) : null;
       const line = grab?.kind === "line" ? grab : null;
       showNode(line, p);
       canvas.style.cursor = grab ? "grab" : hit || thing ? "pointer" : "";

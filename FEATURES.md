@@ -767,3 +767,15 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
   it (Eric was refused at W 116th St and Riverside Drive, 70 m inside the south-west edge) is centred on the nearest
   point inside, also said to be approximate. Off the drawn area beyond the fix's reach it still says "You are outside …"
   and the view stays. The page's own question at opening moves nothing on such a fix.
+
+## The 11/23 batch: a waypoint's drag before the map's pan
+- A drag on a path's waypoint moves the waypoint, never the map (Eric, 11/23: "dragging a path waypoint is interpreted as
+  panning the map. Fix the drag hierarchy so waypoint drags take priority"). In Select a press within 22 px of an end or
+  a bend on a touch screen (10 px with a mouse) of a path I may reshape takes that waypoint, whether the path is selected
+  or not, before a pin, an object or the ground there; before, a press on the dot itself, just below its kite, or on a
+  path not selected went to the camera. A press on the selected path's body bends it there, as its "Drag to bend" says;
+  the body of a path not selected still pans, and its hover and touch cues no longer offer "Drag to bend". A tap on a
+  waypoint of a path not selected only selects it (its bend stays). A grab stops a flight (Previous, Next, the location
+  button) where it is; a double-click on a waypoint does not recentre; a second finger is the camera's, putting the path
+  back as it was. Someone else's path pans unless it is selected on a desk (then its waypoints are reshaped into a fork,
+  as its kites already were). Verify: check 96-drag-a-waypoint (mouse, and `--touch` at 390 × 844).

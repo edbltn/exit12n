@@ -628,14 +628,16 @@ export class DrawingPainter {
     if (this.nodeSpot) this.node = this.nodeCircle(this.nodeSpot);
     this.ground.requestRender();
   }
-  /** A finger's touch: on a node of a path I may shape, its cue for `TOUCH_CUE_MS` (then gone; a drag replaces it). */
+  /** A finger's touch: on a waypoint of a path I may shape, or on a node of the selected one, its cue for `TOUCH_CUE_MS`
+   *  (then gone; a drag replaces it). */
   private touchAt(clientX: number, clientY: number): void {
     const p = this.ground.pick(clientX, clientY);
     if (!p) return;
     const tol = Math.max(0.75, 24 * metresPerPixel(this.ground, p.x, p.y));
     const hit = this.tool.hitTest(p.x, p.y, tol);
     const node = hit && hit.kind === "line" ? this.tool.nodeAt(hit.id, p.x, p.y, tol) : null;
-    if (!hit || !node) return;
+    // on a path not selected only its waypoints take a finger (its body pans the map, 00/46): no "Drag to bend" there
+    if (!hit || !node || (node.waypoint === null && hit.id !== this.tool.selectedId)) return;
     this.clearTouchCue();
     const obj = this.nodeCircle({ x: node.x, y: node.y, waypoint: node.waypoint, subId: hit.id });
     if (!obj) return;
