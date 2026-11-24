@@ -139,10 +139,12 @@ try {
     // the kite is drawn in the next frame, which software rendering (swiftshader) can take a few hundred ms to finish
     await page.waitForSelector(".tap-spot", { state: "attached", timeout: 4000 }).catch(() => undefined);
     const st = { ...s.st, spot: (await state()).spot };
-    const near = phone ? true : st.plate && Math.abs(st.plate.left - (s.sx + 8)) <= 2 && (Math.abs(st.plate.top - (s.sy + 8)) <= 2 || Math.abs(st.plate.top + st.plate.h - (s.sy - 8)) <= 2 || st.plate.top <= s.sy);
+    // beside the point: right of it or, when that runs off the screen, left of it; below it or above it (65's placeAtAPoint)
+    const p = st.plate, close = (a, b) => Math.abs(a - b) <= 2;
+    const near = phone ? true : !!p && (close(p.left, s.sx + 8) || close(p.left + p.w, s.sx - 8)) && (close(p.top, s.sy + 8) || close(p.top + p.h, s.sy - 8) || p.top <= s.sy);
     await shot("1-tap-opens-add");
     say("Tap opens Add", st.focus === "preset-search" && st.atPoint && st.spot && near,
-      `tapped (${s.sx}, ${s.sy}): the menu is open${phone ? " as the sheet" : ` beside the point, at (${st.plate.left}, ${st.plate.top})`}, the search has the focus 700 ms on, a grey kite on the spot`, JSON.stringify(st));
+      `tapped (${s.sx}, ${s.sy}): the menu is open${phone ? " as the sheet" : ` beside the point, at (${st.plate.left}, ${st.plate.top})`}, the search has the focus 700 ms on, a grey kite on the spot`, JSON.stringify({ tapped: [s.sx, s.sy], ...st }));
     return s;
   });
 
