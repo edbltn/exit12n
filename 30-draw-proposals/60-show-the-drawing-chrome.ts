@@ -1007,7 +1007,8 @@ export class DrawingChrome {
     }
     // a new selection: the switcher folded, its own person the one to open
     const fresh = this.popupFor !== sel.id;
-    if (fresh) { this.typesShown = false; this.popupOpen = pathTo(TREE, `t:${sel.typeId}`)[1] ?? null; }
+    // the selection's own person open at first (a type on its own in the first level has none to open)
+    if (fresh) { const path = pathTo(TREE, `t:${sel.typeId}`); this.typesShown = false; this.popupOpen = path.length > 1 ? path[0]! : null; }
     this.popupFor = sel.id;
     renderKeepingFocus(this.card, this.cardHtml(sel));
     this.bindCard(sel);
