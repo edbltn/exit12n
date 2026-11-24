@@ -3,7 +3,8 @@
   "00-set-up/07-check-the-tree.py"
  ],
  "exempt": [
-  "40-vote-on-proposals/nyc-proposal-types.json"
+  "40-vote-on-proposals/nyc-proposal-types.json",
+  "80-introduce-the-site/style/"
  ],
  "lingua_franca": [
   "data",
