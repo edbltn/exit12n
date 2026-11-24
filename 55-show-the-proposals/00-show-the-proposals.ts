@@ -4,7 +4,7 @@
 // narrower one of its type paints fainter), and fills the panel's list of every proposal on the map (by net votes, each
 // with an eye that hides it for this viewer through the drawing step's `viewerHidden`; ids no longer in the store are
 // forgotten once its list is in) and the colour key (20-show-the-ground/74-key-the-colours). Its "Download every
-// proposal" row is the GeoJSON export.
+// proposal" row is the GeoJSON export, and its "Export CSV" row the proposals on the map as a spreadsheet (40).
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
@@ -18,6 +18,10 @@ import { typeColor } from "@vote-on-proposals/12-group-the-types";
 import { nameOf } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, netVotes } from "@vote-on-proposals/20-describe-a-submission";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
+import { TYPES_BY_ID } from "@vote-on-proposals/10-define-proposal-types";
+import { serving } from "@vote-on-proposals/13-serve-by-persona";
+import { linkParam, urlWith } from "@draw-proposals/82-link-to-a-proposal";
+import { csvFileName, proposalsCsv } from "./40-export-the-csv";
 import { BOTH_ON, filterThePair, keptPair, opacityOfLook, rememberPair, type Look, type Me, type ViewFilter, type ViewMode, type ViewPair } from "./30-filter-by-the-view";
 import type { ViewerHidden } from "@draw-proposals/40-keep-the-drawing-state";
 import type { Submission as Drawing } from "@vote-on-proposals/20-describe-a-submission";
@@ -51,6 +55,8 @@ export interface ProposalViewOptions {
   /** My drawings hidden for want of a + (the drawing step's), listed with the others so they can be shown again. */
   hiddenOfMine?: () => Submission[];
   showAgain?: (id: string) => Promise<unknown>;
+  /** The page's area key, for the CSV's file name ("" for Exit 12N). */
+  fileKey?: string;
   /** Put a press of the Mine or Others' switch in the drawing step's history (undo-redo, 2026-11-03): its words, undo and redo. */
   remember?: (label: string, undo: () => void, redo: () => void) => void;
 }
@@ -110,6 +116,26 @@ export function showTheProposals(app: App, ground: Ground, opts: ProposalViewOpt
     a.href = `${API_BASE}/export.geojson`; a.download = "exit12n-drawings.geojson"; a.click();
   }, 6);
   exportRow.title = "Every proposal with its votes, lon/lat, for QGIS";
+  // "Export CSV": the proposals this viewer sees on the map now (their turn's, the eye's switches and the ones they hid
+  // taken into account), one row each, made here and downloaded
+  const csvRow = ground.controls.addMoreRow("more-csv", "Export CSV", () => {
+    const may = opts.eligibleRows ? new Set(opts.eligibleRows().map((s) => s.id)) : null;
+    const rows = rankSelectProposals(listed.filter((s) => (!may || may.has(s.id)) && !opts.hidden?.has(s.id) && filter.lookOf(s) === "full"));
+    const csv = proposalsCsv(rows, {
+      toLatLon: (x, y) => ground.grid.local.toLatLon(x, y),
+      personaOf: (typeId) => serving.personaOf(typeId)?.name ?? null,
+      typeLabel: (typeId) => TYPES_BY_ID.get(typeId)?.label ?? typeId,
+      // the page's own address with only the proposal on it (not this visitor's menu or tip)
+      linkOf: (s) => urlWith(location.origin + location.pathname, linkParam(s, nameOf(s), listed)),
+    });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = csvFileName(opts.fileKey ?? "");
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    app.status(`Exported ${rows.length} proposal${rows.length === 1 ? "" : "s"}`, "info");
+  }, 7);
+  csvRow.title = "The proposals you see on the map, one row each: type, persona, place, votes, author, link";
 
   /** Every drawing on the map, the hidden ones too (the Proposals list's rows). */
   let listed: Submission[] = [];

@@ -99,19 +99,19 @@ try {
 
   await step("Menu", async () => {
     await openMenu();
-    // the groups of neighbours (Eric, 2026-11-23), not Objects and Paths: hover each, read the people it holds
+    // the neighbours (Eric, 2026-11-23), at most two levels (11/24): hover each person, read the types they hold
     const groups = await page.evaluate(() => [...document.querySelectorAll('#preset-list [data-col="1"] .row.group')].map((r) => ({ id: r.id, text: r.innerText.replace(/\s+/g, " ").trim() })));
+    const loose = await page.evaluate(() => [...document.querySelectorAll('#preset-list [data-col="1"] .row.type')].map((r) => r.innerText.replace(/\s+/g, " ").trim()));
     const people = [];
     for (const g of groups) {
       await page.hover(`#${g.id}`);
-      await need(`${g.text}'s people shown`, () => document.querySelectorAll('#preset-list [data-col="2"] .row').length > 0);
+      await need(`${g.text}'s types shown`, () => document.querySelectorAll('#preset-list [data-col="2"] .row').length > 0);
       people.push(...await page.evaluate(() => [...document.querySelectorAll('#preset-list [data-col="2"] .row')].map((r) => r.innerText.replace(/\s+/g, " ").trim())));
     }
-    const col2 = groups.map((g) => g.text), col2p = people;
     const custom = await page.evaluate(() => !!document.querySelector('#preset-list [data-type="create-your-own"]'));
     await shot("menu");
-    const all = [...col2, ...col2p];
-    say("Menu", groups.length === 6 && people.some((t) => /^Dog walker/.test(t)) && !custom && !all.some((t) => /create your own|^other$|unhoused/i.test(t)), `Groups: ${col2.join(", ")}; people: ${col2p.join(", ")}`, `custom row ${custom}; ${groups.length} groups; ${all.join(", ")}`);
+    const all = [...groups.map((g) => g.text), ...loose, ...people];
+    say("Menu", groups.length >= 5 && groups.some((g) => /^Cyclist/.test(g.text)) && !custom && !all.some((t) => /create your own|^other$|unhoused/i.test(t)), `People: ${groups.map((g) => g.text).join(", ")}; on their own: ${loose.join(", ")}`, `custom row ${custom}; ${groups.length} people; ${all.join(", ")}`);
   });
 
   await step("Exact", async () => {

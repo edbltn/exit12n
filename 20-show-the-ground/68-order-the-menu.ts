@@ -1,7 +1,7 @@
 // The menu's sections and what stands in each (Eric, 2026-11-21: "redesign of the Hamburger Menu to have clearer visual
 // hierarchy and sections"). Four sections in the order a newcomer scans: You (who I am: one row, my name, which
 // opens the account view), then Add a proposal and Top proposals together under no label (Eric, 2026-11-21: they are
-// the only ones in their section; "Make" and "See" are gone) with Vote mode after them (Eric, 2026-11-23; 30/87), Colours (the family key) and Help and about (How to move the view, About this map, the download); the build line stands last. Nothing in the menu is not a
+// the only ones in their section; "Make" and "See" are gone) with Vote mode after them (Eric, 2026-11-23; 30/87), Colours (the family key) and Help and about (How to move the view, About this map, the download, Export CSV); the build line stands last. Nothing in the menu is not a
 // menu row: Undo and Redo, grab and the pointer (Select and move, Select several) and the eye's four switches (Trees,
 // Buildings, Others' proposals, Mine) are the bar's, my votes, Log out and Admin are the account view's, and the list
 // of every proposal is a section of Top proposals. Pure: the order, which row an element is, where a row goes among those already there,
@@ -16,7 +16,7 @@ export const MENU_SECTIONS = [
   { key: "you", label: "You", rows: ["account"] },
   { key: "propose", label: "", rows: ["add", "top", "vote"] },
   { key: "colours", label: "Colours", rows: ["key"] },
-  { key: "help", label: "Help and about", rows: ["help", "about", "export"] },
+  { key: "help", label: "Help and about", rows: ["help", "about", "export", "csv"] },
 ] as const;
 export type MenuSectionKey = (typeof MENU_SECTIONS)[number]["key"];
 export type MenuRowKey = (typeof MENU_SECTIONS)[number]["rows"][number];
@@ -30,7 +30,7 @@ export function placeOf(row: string): { section: MenuSectionKey; at: number } | 
 /** The rows other steps make, by their ids (80's name, 86's Top proposals, 55's Hotspots and export, 75's tip, 85's About). */
 const ROW_IDS: Record<string, MenuRowKey> = {
   "name-chip": "account", "menu-add": "add", "top-button": "top", "menu-vote": "vote",
-  "help-button": "help", "about-button": "about", "more-export": "export",
+  "help-button": "help", "about-button": "about", "more-export": "export", "more-csv": "csv",
 };
 /** Which row an element of the menu is: the one it was placed as, else the one its id names, else none. */
 export function menuRowOf(el: { id: string; row?: string }): MenuRowKey | null {
