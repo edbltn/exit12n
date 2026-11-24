@@ -51,7 +51,7 @@ The scale sits in the bottom left (above the sheet under 900 px): a line over a 
 
 ## Relief and contours
 
-Since 2026-11-24 (workshop proposal 42) Exit 12N's ground is drawn 1.5 times as high as measured about the Hudson's level (19-exaggerate-the-heights), with contour lines by the true height: a thin line every 2 m and a stronger one every 10 m in a warm dark grey-brown (the palette's `contours`), each about a pixel wide at any zoom and fading out where its lines would crowd, on the terrain and on the lawns, footways and pitches but not on the paved streets, and under the drawings and the placed objects. Buildings, trees and the clearance under the decks keep their true heights; drawings are stored with the measured heights (30-draw-proposals/05-store-true-heights). Riverside is drawn as measured and has no contours.
+Since 2026-11-24 (workshop proposal 42) the ground is drawn 1.5 times as high as measured about the Hudson's level (19-exaggerate-the-heights), with contour lines by the true height: a thin line every 2 m and a stronger one every 10 m in a warm dark grey-brown (the palette's `contours`), each about a pixel wide at any zoom and fading out where its lines would crowd, on the terrain and on the lawns, footways and pitches but not on the paved streets, and under the drawings and the placed objects. Buildings, trees and the clearance under the decks keep their true heights; drawings are stored with the measured heights (30-draw-proposals/05-store-true-heights). Riverside gets the same stretch and contours (the parity rule); an area's file may set its own `verticalExaggeration` or `contours: false`.
 
 ## The camera
 

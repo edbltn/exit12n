@@ -5,8 +5,8 @@
 // placed objects, the labels, the camera's floor), so all of it stays on the ground. What the scan measured in absolute
 // heights (the streets' surfaces, the trees' feet, the LOD2 buildings, the decks, the piers) moves up by what its ground
 // moved, so a building, a tree or the clearance under a deck keeps its true height: only the land is stretched.
-// A per-area setting (an area's `verticalExaggeration`); absent, an area is drawn as measured (Riverside). The contour
-// lines that go with it (40-drape-the-ortho's contoursAt) are an area's `contours`; absent, an area has none.
+// Every area gets Exit 12N's stretch and contour lines (Eric's parity rule, 2026-11-24: Riverside has exactly what Exit 12N
+// has); an area's file may still set its own `verticalExaggeration` or turn its `contours` off.
 import { AREA } from "./12-know-the-area";
 
 /** Exit 12N's stretch. */
@@ -30,18 +30,17 @@ export class Exaggeration {
   }
 }
 
-/** An area's stretch: its own `verticalExaggeration`, else none; Exit 12N's when there is no area. */
+/** An area's stretch: its own `verticalExaggeration`, else Exit 12N's. */
 export function exaggerationOf(area: { verticalExaggeration?: number } | null): number {
-  if (!area) return EXIT12N_EXAGGERATION;
-  return area.verticalExaggeration ?? 1;
+  return area?.verticalExaggeration ?? EXIT12N_EXAGGERATION;
 }
 
 /** This page's stretch. */
 export const EXAGGERATION = new Exaggeration(exaggerationOf(AREA as { verticalExaggeration?: number } | null));
 
-/** Whether an area's ground carries contour lines: Exit 12N's does; an area's only when its file says so. */
+/** Whether an area's ground carries contour lines: yes, unless its file turns them off. */
 export function contoursOf(area: { contours?: boolean } | null): boolean {
-  return area ? area.contours === true : true;
+  return area?.contours !== false;
 }
 
 /** Whether this page's ground carries contour lines. */

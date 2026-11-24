@@ -11,16 +11,17 @@ const meta = (w: number, h: number): GroundMeta => ({
 } as unknown as GroundMeta);
 
 describe("the exaggeration", () => {
-  it("is Exit 12N's modest stretch, and 1 (none) for an area that does not ask", () => {
+  it("is Exit 12N's modest stretch, for every area unless its file says otherwise (parity: Riverside too)", () => {
     expect(EXIT12N_EXAGGERATION).toBeGreaterThanOrEqual(1.3);
     expect(EXIT12N_EXAGGERATION).toBeLessThanOrEqual(1.6);
     expect(exaggerationOf(null)).toBe(EXIT12N_EXAGGERATION);
-    expect(exaggerationOf({})).toBe(1);
+    expect(exaggerationOf({})).toBe(EXIT12N_EXAGGERATION);
     expect(exaggerationOf({ verticalExaggeration: 1.2 })).toBe(1.2);
   });
-  it("draws contours on Exit 12N, and on an area only when it asks", () => {
+  it("draws contours on every area unless its file turns them off (parity: Riverside too)", () => {
     expect(contoursOf(null)).toBe(true);
-    expect(contoursOf({})).toBe(false);
+    expect(contoursOf({})).toBe(true);
+    expect(contoursOf({ contours: false })).toBe(false);
     expect(contoursOf({ contours: true })).toBe(true);
   });
   it("stretches heights about the datum and gives them back", () => {
