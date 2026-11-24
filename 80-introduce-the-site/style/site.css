@@ -255,6 +255,16 @@ footer li { font-size: var(--fs-small); margin-bottom: 0.2rem; }
 .copyright { margin-top: 1.5rem; padding-top: 0.6rem; border-top: 0.5px solid var(--hairline); font-size: var(--fs-small); color: var(--ink-faint); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
 
 /* ---------- Responsive ---------- */
+/* ---------- Gallery (as sphericalharmonics.org) ---------- */
+.sec-body.wide { max-width: none; }
+.gallery-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1rem; }
+.gallery-grid figure { margin: 0; }
+.gallery-grid img { width: 100%; height: 220px; object-fit: cover; display: block; filter: saturate(0.85); transition: filter 0.25s ease; }
+.gallery-grid figure:hover img { filter: saturate(1.05); }
+.gallery-grid figcaption { font-size: 0.85rem; color: var(--ink-soft); padding-top: 0.3rem; }
+@media (max-width: 900px) { .gallery-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 540px) { .gallery-grid { grid-template-columns: 1fr; } }
+
 @media (max-width: 900px) {
     .footer-inner { grid-template-columns: 1fr 1fr; }
     .footer-inner > div:first-child { grid-column: 1 / -1; }
