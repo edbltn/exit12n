@@ -266,11 +266,14 @@ export class VoiceFlow {
     const pathNamed = action ? null : pathTypeSaid(thingText); // "build a bike path": a path said outright, the endpoint unsure
     if (pathNamed) action = list.actionOf(`add:${pathNamed}`) ?? null;
     // a thing asked for outright that no kind is (a gate, a little free library): a create-your-own of that name
-    const unlisted = action ? null : customOf(said);
+    const unlisted = customOf(said);
+    // without the model the fallback guesses a kind from any shared word ("a gate ... tracks" a bike lane): when the
+    // words name an unlisted thing (customOf already refuses a kind the menu has), that guess gives way (page check, 11/24)
+    if (action?.kind === "add" && d.by === "fallback" && unlisted && !pathNamed) action = null;
     if (split.where && action?.kind !== "add") { // the thing alone was not an addition: the whole line may be something else
       const [again, againMs] = await timed(this.deps.decide(said, list.choices, this.context));
       const other = again.action ? list.actionOf(again.action) ?? null : null;
-      if (other && again.confidence >= MIN_ACT_CONFIDENCE) { d = again; decideMs = againMs; action = other; }
+      if (other && again.confidence >= MIN_ACT_CONFIDENCE && !(other.kind === "add" && again.by === "fallback" && unlisted)) { d = again; decideMs = againMs; action = other; }
     }
     if (!action && unlisted) action = unlisted;
     const quick: FoundPlace | null = looked ? looked[0] : null;
@@ -355,7 +358,9 @@ export class VoiceFlow {
       route.thing ? this.deps.decide(route.thing, list.choices, this.context) : Promise.resolve(nothing),
       route.thing && route.from && route.to && this.deps.findRoute ? this.deps.findRoute(route.from, route.to, this.deps.actions.focus?.() ?? null) : Promise.resolve(null),
     ]);
-    const decided = d.action && d.confidence >= MIN_ACT_CONFIDENCE ? list.actionOf(d.action) ?? null : null;
+    let decided = d.action && d.confidence >= MIN_ACT_CONFIDENCE ? list.actionOf(d.action) ?? null : null;
+    // a fallback's guess of another kind gives way to an unlisted thing named outright (as in decideAndAct, page check, 11/24)
+    if (decided?.kind === "add" && d.by === "fallback" && customOf(said)) decided = null;
     // the kind of path the words name outright goes before the endpoint's pick (the model's, when it was unsure)
     const named = pathTypeSaid(route.thing);
     const action = (named ? list.actionOf(`add:${named}`) : null) ?? decided;

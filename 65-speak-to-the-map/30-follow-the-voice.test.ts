@@ -820,6 +820,18 @@ describe("a thing the menu has no kind for (Exit 12N log, 11/22)", () => {
   });
 
   // the second review (11/23)
+  it("lets a fallback's guess of another kind give way to the thing named (no model: a gate is no bike lane) (page check, 11/24)", async () => {
+    const lane = custom({ status: "place", place: pier, confidence: 0.9, how: "named" }, { action: "add:add-protected-bike-lane", confidence: 0.5, by: "fallback" });
+    expect(await lane.flow.heard("add a gate by the old pier to keep kids from climbing onto the tracks")).toMatchObject({ did: "asked", action: { typeId: "create-your-own", name: "gate" } });
+    const play = custom({}, { action: "add:playground", confidence: 0.6, by: "fallback" });
+    expect(await play.flow.heard("build a little free library between the lawn and the playground")).toMatchObject({ did: "asked", action: { typeId: "create-your-own", label: "Little free library" } });
+    // a fallback that names the kind said stays ("add a bench"), and the model's answer is never overruled
+    const bench = custom({}, { action: "add:add-bench", confidence: 0.5, by: "fallback" });
+    expect(await bench.flow.heard("add a bench")).toMatchObject({ action: { typeId: "add-bench" } });
+    const model = custom({}, { action: "add:add-protected-bike-lane", confidence: 0.8, by: "model" });
+    expect((await model.flow.heard("add a gate")).action).toMatchObject({ typeId: "add-protected-bike-lane" });
+  });
+
   it("never makes a create-your-own of a known kind the model was unsure of (a)", async () => {
     const { flow } = custom({}, { action: "add:add-bench", confidence: 0.2, by: "model" });
     const o = await flow.heard("add a bench made of old railway sleepers");
