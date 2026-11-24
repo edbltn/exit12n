@@ -17,7 +17,7 @@
 // Entered and left by the hamburger's "Vote mode" row, left too by the line under the bar, and opened by the page's
 // address with `?mode=vote`, which the address carries while the mode is on. Pure and tested: the turn shown, the
 // filter the drawing tool takes, the address, the words. Every area has it (Eric, 11/24: Riverside has the same menus and
-// behaviour as Exit 12N). An area without turns (Riverside) has every proposal at its final turn already; there Top
+// behaviour as Exit 12N). An area without turns (none today: Riverside has them since 11/24) has every proposal at its final turn already; there Top
 // proposals only starts off, so its map shows every proposal as before, and on it shows the judge's set at the final turn.
 // The area's features come from the page's start (05), so this interface file does not read the area (00-set-up/35).
 import type { Ground } from "@show-the-ground/00-show-the-ground";

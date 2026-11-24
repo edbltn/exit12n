@@ -112,8 +112,10 @@ try {
     await settle(page);
     const total = (await feedNow()).length;
     const b = await read(page);
-    say("Before", !b.voteMode && b.showAll === true && b.drawn.length === total && b.row === "false" && b.topOnly === "false" && b.line === null && b.addOpacity === 1,
-      `the row and the switch are there, Top proposals only off: all ${b.drawn.length} of ${total} show (${placed} placed by this check)`, JSON.stringify({ ...b, drawn: b.drawn.length, total }));
+    // the area's own start: with turns (Riverside's file since 11/24) Top proposals only is on, as on Exit 12N; without, off
+    const home = b.showAll;
+    say("Before", !b.voteMode && b.drawn.length === total && b.row === "false" && b.topOnly === String(!home) && b.line === null && b.addOpacity === 1,
+      `the row and the switch are there, Top proposals only ${home ? "off" : "on"}: ${b.drawn.length} of ${total} show, this visitor's own (${placed} placed by this check)`, JSON.stringify({ ...b, drawn: b.drawn.length, total }));
     await step("Enter", async () => {
       await press(page, "#layers-button");
       await page.waitForSelector("#menu-vote", { state: "visible" });
@@ -146,7 +148,7 @@ try {
     await step("Leave", async () => {
       await press(page, "#vote-mode-leave"); await settle(page);
       const l = await read(page);
-      say("Leave", !l.voteMode && !/mode=vote/.test(l.search) && l.line === null && l.addOpacity === 1 && l.showAll === true && l.topOnly === "false" && l.drawn.length === total,
+      say("Leave", !l.voteMode && !/mode=vote/.test(l.search) && l.line === null && l.addOpacity === 1 && l.showAll === home && l.topOnly === String(!home) && l.drawn.length === total,
         `back as before: all ${l.drawn.length} show, Add whole, the address ${l.search || "(no parameters)"}`, JSON.stringify({ ...l, drawn: l.drawn.length }));
       await shot(page, "area-9-left");
     });
