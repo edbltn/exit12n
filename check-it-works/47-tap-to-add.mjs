@@ -71,9 +71,8 @@ try {
     };
   });
   // a closer view, so a tap's metre is a few pixels
-  // the crowns off (a tap on a tree selects the tree, by design, and a phone's narrow view of the park is mostly crowns),
-  // and a phone a little further back so open ground is in view
-  await page.evaluate((ph) => { const e = window.exit12n; e.app.setLayer("trees", false); e.rig.goTo({ ...e.rig.target, distance: ph ? 140 : 90 }, false); }, phone);
+  // the crowns off (a tap on a tree selects the tree, by design, and a phone's narrow view of the park is mostly crowns)
+  await page.evaluate((ph) => { const e = window.exit12n; e.app.setLayer("trees", false); e.rig.goTo({ ...e.rig.target, distance: 90 }, false); }, phone);
   await settle();
 
   const tap = async (x, y) => { if (phone) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y); };
