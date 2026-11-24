@@ -107,7 +107,7 @@ try {
   const emptySpots = () => page.evaluate(([w, h, ph]) => {
     const e = window.exit12n, out = [];
     const subs = e.tools.visible();
-    const [x0, x1, y0, y1] = ph ? [50, w - 50, 210, 470] : [260, w - 380, 230, h - 200];
+    const [x0, x1, y0, y1] = ph ? [30, w - 30, 140, 640] : [260, w - 380, 230, h - 200];
     for (let sy = y0; sy <= y1; sy += 30) for (let sx = x0; sx <= x1; sx += 30) {
       const [x, y] = window.__localAt(sx, sy);
       if (!e.region.contains(x, y) || e.tools.thingAt(x, y)) continue;
