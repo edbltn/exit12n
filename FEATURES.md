@@ -767,3 +767,14 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
   it (Eric was refused at W 116th St and Riverside Drive, 70 m inside the south-west edge) is centred on the nearest
   point inside, also said to be approximate. Off the drawn area beyond the fix's reach it still says "You are outside …"
   and the view stays. The page's own question at opening moves nothing on such a fix.
+
+## 2026-11-23: Vote mode (not shipped yet: branch votemode-2026-11-23)
+
+- Vote mode (Eric, 11/23: "redo it as the final turn, showing all proposals so people can vote on everything"): a
+  switch in the hamburger, under Add a proposal and Top proposals. On, the map shows the final turn: every proposal,
+  each open to + and −, with a line under the bar ("Vote mode: all 104 proposals", Leave). Nothing new is made while it
+  is on: Add is dimmed and says why, and the voice's "add" is refused. The address carries `?mode=vote`, which is the
+  link to it (what /final/ can point at).
+- What shows has a fifth switch, "Top proposals only": on (the default at one's own turn, as before) the map is the top
+  map; off, every proposal the turn lets the visitor see. Entering Vote mode turns it off, leaving turns it back on. In
+  Vote mode with it on the map is exactly the top map at the final turn, the set the static page at /final/ showed.

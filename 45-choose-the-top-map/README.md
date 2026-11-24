@@ -39,6 +39,7 @@ The timing gate uses 1,000 proposals, 5,000 votes and 1,000 conditional votes, t
 - `05-define-the-contract.ts`: Inputs, result fields and options, including the viewer's turn.
 - `10-measure-the-overlaps.ts`: Footprint measurements and cached spatial lookup (test beside it).
 - `20-count-the-votes.ts`: Direct and conditional support, phase filtering and per-person deduplication (test beside it).
+- `25-find-the-final-turn.ts`: The final turn (`finalTurnOf`): one past the last placement and at least the latest vote; the chooser's own last turn, and the turn the page's Vote mode shows (test beside it: at that turn the page's call chooses what the static final map chose, 77 of production's 104 of 11/21).
 - `30-place-the-proposals.ts`: Greedy placement with cascades and the search over conflicting ties (test beside it).
 - `40-find-the-collisions.ts`: The invariant from outside: the pairs of what a view draws that collide (test beside it).
 

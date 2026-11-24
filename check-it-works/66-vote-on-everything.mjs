@@ -210,7 +210,8 @@ try {
       // step 45's answer on the API's own feed and joints, by the static final map's call (past every phase, pooled),
       // asked of the judge's module itself, apart from the page's state
       const answer = await page.evaluate(async (apiBase) => {
-        const judge = await import("/45-choose-the-top-map/00-choose-the-top-map.ts"), collide = await import("/45-choose-the-top-map/40-find-the-collisions.ts");
+        const root = location.pathname.replace(/[^/]*$/, "");   // the app's base path (/ or /map/)
+        const judge = await import(`${root}45-choose-the-top-map/00-choose-the-top-map.ts`), collide = await import(`${root}45-choose-the-top-map/40-find-the-collisions.ts`);
         const [subs, joints] = await Promise.all([fetch(`${apiBase}/submissions`).then((r) => r.json()), fetch(`${apiBase}/joints`).then((r) => (r.ok ? r.json() : []))]);
         const { proposals, votes, ghosts } = judge.topInputOf(subs, joints);
         const top = judge.chooseTopMap(proposals, votes, ghosts, { phase: Number.MAX_SAFE_INTEGER, phaseVotes: "upto", ghosts: "after", phases: "pool", overlaps: new judge.OverlapTable() });
