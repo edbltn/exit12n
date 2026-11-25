@@ -44,6 +44,9 @@ Choose what the map shows: the Mine and Others' switches, the list of every prop
 ### 65-speak-to-the-map
 Let a visitor tap a microphone and say what the map should do (go to a proposal or place, open the top proposals, vote, hide the trees or buildings, add a proposal here, go back), decided by the shared, cheap decision endpoint, with one tap to confirm anything that writes.
 
+### 67-view-a-photo
+Link the map and a photo both ways: find where a photo was taken, show every proposal and its votes on it at any zoom, let people vote and comment on the photo, and carry that back to the map as votes and alternate proposals. A skeleton so far: the contract between its five stages and their acceptance checks.
+
 ### 70-deploy-the-prototype
 Put the prototype on the web for the workshop: the votes API on Cloud Run with its rows in Postgres, the client at https://sphericalharmonics.org/exit12n/, and a smoke check of the live page.
 

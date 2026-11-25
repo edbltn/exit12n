@@ -27,6 +27,7 @@ export const storyAliases = {
   "@find-areas": here("./50-find-proposal-areas"),
   "@show-the-proposals": here("./55-show-the-proposals"),
   "@speak-to-the-map": here("./65-speak-to-the-map"),
+  "@view-a-photo": here("./67-view-a-photo"),
 };
 
 const base = process.env.VITE_BASE_PATH ?? "/";
