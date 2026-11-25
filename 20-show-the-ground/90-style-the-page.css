@@ -1225,7 +1225,10 @@ html[data-keyboard] body[data-one-bar] #rail[data-panel] #draw-card > .pane-part
 .wby-plate { width: min(420px, calc(100vw - 32px)); box-sizing: border-box; max-height: calc(100% - 32px); overflow-y: auto; top: 50%; }
 .wby-choices { display: flex; flex-direction: column; gap: var(--space-1); }
 .wby-choice { min-height: 44px; padding: 8px 12px; text-align: left; font: inherit; color: var(--ink-strong); background: none; border: 1px solid var(--plate-line); border-radius: var(--pane-radius); cursor: pointer; }
-.wby-choice:hover { background: var(--hover-bg); }
+/* every picked choice looks the same on a phone too: no browser tap flash, and the hover tint only where there is a hover
+   (a touch screen keeps :hover on the last tap) */
+.wby-choice, .wby-skip, #wby-continue { -webkit-tap-highlight-color: transparent; }
+@media (hover: hover) { .wby-choice:hover { background: var(--hover-bg); } }
 .wby-choice[aria-pressed="true"] { border-color: var(--accent); }
 .wby-choice[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
 .wby-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
