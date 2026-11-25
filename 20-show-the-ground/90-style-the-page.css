@@ -304,6 +304,19 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: var(--type-quiet);
 .camera-tip .lines { color: var(--ink-strong); }
 .camera-tip .forever { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-compact); cursor: pointer; }
 .camera-tip .forever input { accent-color: var(--accent); margin: 0; }
+/* the first visit's welcome (83-welcome-the-first-visit.ts): one small plate high over the middle of the map, clear of the bar,
+   the camera tip below it and the sheet; it never takes the map's presses (only its × and its box do), so a tap under it opens Add as ever */
+.welcome { position: absolute; left: 50%; top: 120px; transform: translateX(-50%); z-index: var(--z-chrome);
+  width: max-content; max-width: min(340px, calc(100% - 4 * var(--float-gutter))); box-sizing: border-box; padding: var(--space-2) var(--space-2) var(--space-1) var(--space-3);
+  font-size: var(--type-body); line-height: 1.45; color: var(--ink-strong); pointer-events: none; }
+@media (min-width: 700px) { body[data-one-bar] .welcome { left: calc(50% + var(--bar-cap) / 2); } }   /* the middle of the map beside the window */
+.welcome[hidden] { display: none; }
+.welcome p { margin: 0; flex: 1; min-width: 0; }
+.welcome-line { display: flex; align-items: center; gap: var(--space-2); }
+.welcome .close { width: 32px; height: 32px; flex: none; margin: 0; pointer-events: auto; }
+.welcome .forever { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-compact); cursor: pointer; pointer-events: auto; width: max-content; color: var(--ink); }
+.welcome .forever input { accent-color: var(--accent); margin: 0; }
+body:has(#name-plate:not([hidden])) .welcome, body:has(#about-plate:not([hidden])) .welcome { display: none; }
 /* the plates over the map (the camera tip, the name plate): padding 12, body 13/1.45, a title of 15 over a hairline
    (8 above it, 12 below), blocks 12 apart, the controls in one row of 32 px */
 .camera-tip, .name-plate { padding: var(--space-3); font-size: var(--type-body); line-height: 1.45; display: flex; flex-direction: column; gap: var(--space-3); }

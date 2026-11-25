@@ -239,6 +239,12 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   draw over everything so they stay readable. staged. Verify: `?view=ramp&distance=200`: "Riverside Drive" reads whole.
 
 ## Chrome and layout
+- A first visit's welcome (Eric, 11/25, by voice: "no" to the persona question; "on the first visit to the map, a simple welcome:
+  Welcome! Tap anywhere on the map to place a vote. [ ] Don't show this again"). One small plate high over the map with an ×;
+  it takes none of the map's presses, so a tap on the map hides it and still opens Add at the point; the box ticked is kept on
+  the device per site (`exit12n.welcome.exit12n`), unticked it shows again. Exit 12N only (an area shows it when its file says
+  `welcome: true`; Riverside's does not). Check 48 (desk and `--phone`). Open question for Eric: a map tap opens "Add a
+  proposal", so "add a proposal" may be the better verb than "place a vote". review: preview of welcome-2026-11-25.
 - City Edit's look: Red Hat Mono, plates, 44 px controls, rail, cast buttons (10/19). done, live.
 - Compact, aligned popups and cards at 1280, 640 and 390 px (10/24). done, live. Verify: shots v7-layout-*.png.
 - No Trees button in the toolbar and no Summer grass setting (10/28): Layers lists Trees, Buildings, Bridges only; the
