@@ -9,7 +9,7 @@
 //   layout     phone (the sheet)   desk (the window at the left)
 //
 //   pointer    fine (a mouse)                      coarse (a finger)
-//   controls   the bar 390 px wide, 34 px squares   the bar 487 px wide and 44 px squares where the screen is 503 px wide
+//   controls   the bar 393 px wide, 34 px squares   the bar 495 px wide and 44 px squares where the screen is 511 px wide
 //                                                   or more (an iPad, whole or split); a phone keeps the bar it had
 //
 // 700 stands between the widest half of an iPad (694 px) and the narrowest whole one (744 px): under it the window would
@@ -30,10 +30,10 @@ export const PHONE_TIERS = [480, 440, 375] as const;
 /** The least a finger hits, in CSS px. */
 export const TOUCH_TARGET = 44;
 /** The one bar's width under a mouse: a phone-wide object, even on a wide desktop (Eric, 11/21). */
-export const BAR_CAP = 390;
+export const BAR_CAP = 393;   // (390 until 11/24 evening: the mark's tiles now span both rows, 6 px wider, and the squares stay 34)
 /** And under a finger, where the screen has the room: the narrowest bar whose squares are 44 px (71's barSizesAt). Set
  *  it to BAR_CAP and an iPad has the bar and the window of a desktop, 34 px squares and all. */
-export const BAR_CAP_TOUCH = 487;   // (470 until 11/24: the site's City Edit mark is a little wider than the one drawn before)
+export const BAR_CAP_TOUCH = 495;   // (470 until 11/24, 487 until that evening: the site's mark, then its tiles spanning the rows)
 /** The narrowest screen with that room: the wider bar and 8 px each side. Under it (every phone) the bar is as it was. */
 export const TOUCH_BAR_FROM = BAR_CAP_TOUCH + 16;
 

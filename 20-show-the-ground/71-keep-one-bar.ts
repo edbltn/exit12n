@@ -29,8 +29,17 @@ export type BarSlot = (typeof ON_SCREEN)[number] | (typeof ROW_TWO)[number] | "h
 export const BAR_GAP = 4;
 /** The one bar is a phone-wide object even on a wide desktop (63 holds the number, and the wider one a finger gets where there is room). */
 export { BAR_CAP };
-/** City Edit's mark, wide to tall: its file's 460 by 232 (four tiles by two, with their margin). */
-export const LOGO_ASPECT = 460 / 232;
+/** City Edit's file: a 460 by 232 viewBox whose eight tiles' outer edges stand 9 in from every side. */
+export const MARK_FILE = { width: 460, height: 232, margin: 9 } as const;
+/** The logo's box, wide to tall, is its tiles' box, 442 by 214 (Eric, 2026-11-24 20:03: "the CITY EDIT letter boxes line up
+ *  with the other boxes": the tiles' top and bottom edges are the rows', the gap after them the bar's one gap). */
+export const LOGO_ASPECT = (MARK_FILE.width - 2 * MARK_FILE.margin) / (MARK_FILE.height - 2 * MARK_FILE.margin);
+/** How the file is drawn for a logo box this tall: whole, at the tiles' scale, its margin hanging outside the box (a
+ *  negative margin of the same size all round, inside the bar's 8 px padding), so the tiles fill the box exactly. */
+export function markDrawnAt(logoHeight: number): { width: number; height: number; bleed: number } {
+  const scale = logoHeight / (MARK_FILE.height - 2 * MARK_FILE.margin);
+  return { width: MARK_FILE.width * scale, height: MARK_FILE.height * scale, bleed: -MARK_FILE.margin * scale };
+}
 const SMALLEST_SQUARE = 32;
 /** The narrowest rectangle that holds Add's + and its word: the 18 px icon, 4 px between, "Add" at the body size (15 px:
  *  three letters of 9 px) and 8 px of room each side. Below it the rectangle shows the + alone, centred, never a clipped word. */
@@ -131,6 +140,10 @@ export function keepOneBar(toolbar: HTMLElement, hooks: Pick<ChromeHooks, "zoom"
     document.documentElement.style.setProperty("--bar-square", `${sizes.square}px`);
     toolbar.style.setProperty("--bar-logo-w", `${sizes.logoWidth}px`);
     toolbar.style.setProperty("--bar-logo-h", `${sizes.logoHeight}px`);
+    const drawn = markDrawnAt(sizes.logoHeight);
+    toolbar.style.setProperty("--bar-mark-w", `${drawn.width}px`);
+    toolbar.style.setProperty("--bar-mark-h", `${drawn.height}px`);
+    toolbar.style.setProperty("--bar-mark-bleed", `${drawn.bleed}px`);
     toolbar.dataset.addWord = String(addShowsItsWord(2 * sizes.square + sizes.gap));
     cityEdit.className = "bar-control city-edit";
     if (cityEdit.parentElement !== toolbar) toolbar.prepend(cityEdit);

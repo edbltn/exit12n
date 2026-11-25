@@ -42,7 +42,7 @@ describe("phone or desk, for a width, a height and a pointer", () => {
 describe("the bar and the window on a finger's screen", () => {
   it("keeps the phone-wide bar under a mouse and widens it under a finger so every square is a full touch target", () => {
     for (const w of [390, 700, 820, 1440]) expect(barCapFor("fine", w)).toBe(BAR_CAP);
-    for (const w of [507, 694, 744, 820, 1366]) { expect(barCapFor("coarse", w), `${w}`).toBe(BAR_CAP_TOUCH); expect(barSizesAt(w, barCapFor("coarse", w)).square, `${w}`).toBe(TOUCH_TARGET); }
+    for (const w of [511, 694, 744, 820, 1366]) { expect(barCapFor("coarse", w), `${w}`).toBe(BAR_CAP_TOUCH); expect(barSizesAt(w, barCapFor("coarse", w)).square, `${w}`).toBe(TOUCH_TARGET); }
     expect(barSizesAt(820, barCapFor("fine", 820)).square).toBe(barSizesAt(1280, BAR_CAP).square);
   });
   it("is the narrowest cap that gives a 44 px square (one px less gives 43)", () => {
@@ -60,8 +60,8 @@ describe("the bar and the window on a finger's screen", () => {
   });
   it("leaves the narrowest iPad a strip of map beside the window that a finger can pan", () => {
     const gutters = 2 * 10;
-    // 237 px since 11/24 (the site's City Edit mark is wider: the touch bar is 487, not 470, to keep 44 px squares)
-    expect(744 - deskWindowPx("coarse") - gutters).toBeGreaterThanOrEqual(235);
+    // 229 px since 11/24 evening (the mark's tiles span the rows, so the touch bar is 495, not 487, to keep 44 px squares)
+    expect(744 - deskWindowPx("coarse") - gutters).toBeGreaterThanOrEqual(225);
     expect(DESK_FROM - deskWindowPx("fine") - gutters).toBeGreaterThanOrEqual(280);
   });
 });
@@ -115,7 +115,7 @@ describe("the stylesheets mirror the function", () => {
   it("give the desk's window the bar's width, so the two stay one column", () => {
     const page = read("./90-style-the-page.css");
     // the one place the stylesheet names the bar's width: the default the function's number mirrors
-    expect(page.match(/\b390px/g)).toEqual(["390px"]);
+    expect(page.match(new RegExp(`\\b${BAR_CAP}px`, "g"))).toEqual([`${BAR_CAP}px`]);
     expect(page).toContain(`:root { --bar-cap: ${BAR_CAP}px; }`);
     expect(page).toMatch(/body\[data-one-bar\] #rail\[data-panel\] \{[^}]*width: var\(--bar-cap\)/);
   });

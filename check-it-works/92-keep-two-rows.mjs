@@ -57,7 +57,12 @@ try {
       const shows = (e) => !!e && getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden" && e.getBoundingClientRect().width > 0;
       const one = (id) => { const e = document.getElementById(id); const svg = e?.querySelector("svg"); return { id, ...(box(e) ?? {}), shows: shows(e), icon: svg ? box(svg) : null, text: (e?.textContent ?? "").trim() }; };
       const bar = document.getElementById("toolbar"), city = document.getElementById("city-edit"), logo = city?.querySelector("svg");
-      return { row1: row1.map(one), row2: row2.map(one), bar: box(bar), city: box(city), logo: box(logo), logoViewBox: logo?.getAttribute("viewBox"),
+      // the logo's box is its eight tiles' box (the file's margin hangs outside it: Eric, 11/24 20:03)
+      // (a rect's box leaves out half its stroke: put it back, the tile's outer edge)
+      const half = (t) => (logo.getBoundingClientRect().height / 232) * Number(t.getAttribute("stroke-width")) / 2;
+      const tiles = [...(logo?.querySelectorAll("rect") ?? [])].map((t) => { const q = t.getBoundingClientRect(), k = half(t); return { left: q.left - k, top: q.top - k, right: q.right + k, bottom: q.bottom + k }; });
+      const tileBox = tiles.length ? (() => { const x = Math.min(...tiles.map((t) => t.left)), y = Math.min(...tiles.map((t) => t.top)), r = Math.max(...tiles.map((t) => t.right)), b = Math.max(...tiles.map((t) => t.bottom)); return { x, y, w: r - x, h: b - y, r, b }; })() : null;
+      return { row1: row1.map(one), row2: row2.map(one), bar: box(bar), city: box(city), logo: tileBox, logoViewBox: logo?.getAttribute("viewBox"),
         vars: { w: bar.style.getPropertyValue("--bar-logo-w"), h: bar.style.getPropertyValue("--bar-logo-h"), sq: bar.style.getPropertyValue("--bar-square") },
         scroll: document.documentElement.scrollWidth, vw: innerWidth, micInBar: !!bar.querySelector("#voice-mic"), micInCluster: !!document.querySelector("#map-cluster #voice-mic"),
         add: (() => { const a = document.getElementById("tool-add"), wd = a?.querySelector(".word"), g = a?.querySelector(".glyph"); const b = (e) => { const r = e?.getBoundingClientRect(); return r ? { x: r.x, r: r.right, w: r.width } : null; };
@@ -75,9 +80,9 @@ try {
     say(read.row2.slice(0, 4).every((c, i) => near(c.x, read.row1[i].x)) && near(add.x, read.row1[4].x), `${k}: row 2 stands under row 1 from the left; Add starts in the fifth column`);
     say(near(add.r, read.row1[5].r, 1) && near(read.row1[5].r, Math.max(...all.map((c) => c.r)), 1), `${k}: Add ends flush with the person: both rows end at the same right edge (within 1 px)`, `${add.r.toFixed(2)} vs ${read.row1[5].r.toFixed(2)}`);
     const span = read.row2[0].b - read.row1[0].y;
-    say(read.logo.h <= span + 0.5 && read.logo.y >= read.row1[0].y - 0.5 && read.logo.b <= read.row2[0].b + 0.5 && near(read.logo.w / read.logo.h, 460 / 232, 0.02) && read.logoViewBox === "-9 -9 460 232",
-      `${k}: City Edit stands across both rows at its aspect ratio`, `${read.logo.w.toFixed(1)} x ${read.logo.h.toFixed(1)} of ${span.toFixed(1)} tall; vars ${read.vars.w} x ${read.vars.h}`);
-    say(near(read.logo.w, parseFloat(read.vars.w), 1) && near(read.logo.h, parseFloat(read.vars.h), 1), `${k}: the logo is the sizing function's box`);
+    say(read.logo.h <= span + 0.5 && read.logo.y >= read.row1[0].y - 0.5 && read.logo.b <= read.row2[0].b + 0.5 && near(read.logo.w / read.logo.h, 442 / 214, 0.02) && read.logoViewBox === "-9 -9 460 232",
+      `${k}: City Edit's tiles stand across both rows at their aspect ratio`, `${read.logo.w.toFixed(1)} x ${read.logo.h.toFixed(1)} of ${span.toFixed(1)} tall; vars ${read.vars.w} x ${read.vars.h}`);
+    say(near(read.logo.w, parseFloat(read.vars.w), 1) && near(read.logo.h, parseFloat(read.vars.h), 1), `${k}: the tiles are the sizing function's box`);
     say(squares.every((c) => c.icon && c.icon.w > 4 && c.icon.h > 4 && c.text === ""), `${k}: every square shows an icon, none worded (Undo and Redo too: icons of the bar's own set, not letters)`, squares.filter((c) => !(c.icon && c.icon.w > 4 && c.icon.h > 4 && c.text === "")).map((c) => `${c.id}:${c.text}:${c.icon ? c.icon.w : "no icon"}`).join(","));
     say(read.add.word && read.add.wordBox.w > 0 && read.add.wordBox.x >= add.x + 1 && read.add.wordBox.r <= add.r - 1 && read.add.scrollW <= read.add.clientW && read.add.overflow !== "ellipsis" && Math.abs((read.add.wordBox.r + read.add.glyphBox.x) / 2 - (add.x + add.r) / 2) <= 1.5,
       `${k}: Add holds the + and the word "Add" centred together, nothing clipped, no ellipsis`, JSON.stringify(read.add));

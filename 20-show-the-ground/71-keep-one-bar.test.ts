@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { addShowsItsWord, BAR_CAP, barSizesAt, CITY_EDIT, LOGO_ASPECT, ON_SCREEN, ROW_ONE, ROW_TWO, SITE_LOGO_SHA256, type MenuRow } from "./71-keep-one-bar";
+import { addShowsItsWord, BAR_CAP, barSizesAt, CITY_EDIT, LOGO_ASPECT, markDrawnAt, MARK_FILE, ON_SCREEN, ROW_ONE, ROW_TWO, SITE_LOGO_SHA256, type MenuRow } from "./71-keep-one-bar";
 import { createHash } from "node:crypto";
 import { MENU_SECTIONS } from "./68-order-the-menu";
 
@@ -21,18 +21,21 @@ describe("what stands in the bar's two rows (Eric, 2026-11-21: a second row; the
 });
 
 describe("the two-row bar (Eric, 2026-11-21: enlarge City Edit, shrink the buttons to squares)", () => {
-  it("caps the bar at 390 px", () => {
-    expect(BAR_CAP).toBe(390);
+  it("caps the bar at 393 px", () => {
+    // 390 until 11/24 evening: the mark's tiles, not its file's margin, now span the two rows, so it is 6 px wider and the bar 3
+    expect(BAR_CAP).toBe(393);
   });
   it("states the square, the gap and the logo's box at every required width", () => {
     const at = (w: number) => { const s = barSizesAt(w); return { ...s, logoWidth: Math.round(s.logoWidth * 10) / 10, logoHeight: Math.round(s.logoHeight * 10) / 10 }; };
-    // six columns of squares beside the mark; the inside is min(390, width - 2 margins) - 16
-    // (the site's mark since 11/24, 460 by 232: a little wider than the 72 by 40 drawn before, so a square is a px or two less)
-    expect(at(320)).toEqual({ square: 32, gap: 4, logoWidth: 80, logoHeight: 40.3 });
-    expect(at(360)).toEqual({ square: 32, gap: 4, logoWidth: 120, logoHeight: 60.5 });
-    expect(at(390)).toEqual({ square: 32, gap: 4, logoWidth: 134.8, logoHeight: 68 });
-    expect(at(768)).toEqual({ square: 34, gap: 4, logoWidth: 142.8, logoHeight: 72 });
-    expect(at(1280)).toEqual({ square: 34, gap: 4, logoWidth: 142.8, logoHeight: 72 });
+    // six columns of squares beside the mark; the inside is min(393, width - 2 margins) - 16; the logo's box is its tiles' box
+    // (Eric, 11/24 20:03: the CITY EDIT boxes line up with the buttons: same top and bottom edges, same spacing)
+    expect(at(320)).toEqual({ square: 32, gap: 4, logoWidth: 80, logoHeight: 38.7 });
+    expect(at(360)).toEqual({ square: 32, gap: 4, logoWidth: 120, logoHeight: 58.1 });
+    expect(at(375)).toEqual({ square: 32, gap: 4, logoWidth: 135, logoHeight: 65.4 });
+    expect(at(390)).toEqual({ square: 32, gap: 4, logoWidth: 140.4, logoHeight: 68 });
+    expect(at(430)).toEqual({ square: 34, gap: 4, logoWidth: 148.7, logoHeight: 72 });
+    expect(at(768)).toEqual({ square: 34, gap: 4, logoWidth: 148.7, logoHeight: 72 });
+    expect(at(1280)).toEqual({ square: 34, gap: 4, logoWidth: 148.7, logoHeight: 72 });
   });
   it("never has a square under 32 px, never spends more than the bar holds, keeps the logo at its aspect ratio inside both rows' height", () => {
     for (let w = 280; w <= 1600; w += 1) {
@@ -46,7 +49,7 @@ describe("the two-row bar (Eric, 2026-11-21: enlarge City Edit, shrink the butto
     }
   });
   it("grows the squares past 32 px only while the logo still spans both rows at its own aspect ratio", () => {
-    // a bar cap wide enough for squares past 32: 460/232 * (2 * 39 + 4) + 6 * 39 + 6 * 4 = 420.6 inside
+    // a bar cap wide enough for squares past 32: 442/214 * (2 * 38 + 4) + 6 * 38 + 6 * 4 = 417.2 inside
     const { square, logoWidth, logoHeight } = barSizesAt(1280, 440);
     expect(square).toBeGreaterThan(32);
     expect(logoHeight).toBeCloseTo(2 * square + 4, 6);
@@ -104,9 +107,42 @@ describe("the CITY EDIT logo is sphericalharmonics.org's own, its letters in the
     expect(CITY_EDIT).toBe(file);
     expect(CITY_EDIT).not.toMatch(/<text|dominant-baseline|font-family|<image/); // shapes: no font, no baseline, no picture
   });
-  it("keeps the mark's own shape: the bar's box is its 460 by 232", () => {
+  it("keeps the mark's own shape: the file's 460 by 232 is drawn whole, and the bar's box is its tiles' 442 by 214 inside it", () => {
     expect(CITY_EDIT).toContain('viewBox="-9 -9 460 232"');
-    expect(LOGO_ASPECT).toBe(460 / 232);
+    expect(MARK_FILE).toEqual({ width: 460, height: 232, margin: 9 });
+    expect(LOGO_ASPECT).toBe(442 / 214);
+    // the tiles' outer edges: the first at 2.75 - 5.5/2 = 0, the last at 344.75 + 94.5 + 2.75 = 442 across and 116.75 + 94.5 + 2.75 = 214 down
+    const rects = [...CITY_EDIT.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"[^>]*stroke-width="([\d.]+)"/g)].map((m) => m.slice(1).map(Number) as [number, number, number, number, number]);
+    expect(rects).toHaveLength(8);
+    expect(Math.min(...rects.map(([x, , , , s]) => x - s / 2))).toBeCloseTo(0, 9);
+    expect(Math.min(...rects.map(([, y, , , s]) => y - s / 2))).toBeCloseTo(0, 9);
+    expect(Math.max(...rects.map(([x, , w, , s]) => x + w + s / 2))).toBeCloseTo(442, 9);
+    expect(Math.max(...rects.map(([, y, , h, s]) => y + h + s / 2))).toBeCloseTo(214, 9);
+  });
+  it("draws the file so its tiles fill the logo's box exactly: the margin hangs outside it, in the bar's padding", () => {
+    for (const w of [320, 375, 390, 430, 1280]) {
+      const { logoWidth, logoHeight } = barSizesAt(w);
+      const drawn = markDrawnAt(logoHeight);
+      const scale = logoHeight / 214;
+      expect(drawn.width).toBeCloseTo(460 * scale, 9);
+      expect(drawn.height).toBeCloseTo(232 * scale, 9);
+      expect(drawn.bleed).toBeCloseTo(-9 * scale, 9);
+      expect(drawn.width + 2 * drawn.bleed).toBeCloseTo(logoWidth, 6);
+      expect(drawn.height + 2 * drawn.bleed).toBeCloseTo(logoHeight, 6);
+      expect(-drawn.bleed).toBeLessThan(8);   // the bar's padding holds the margin
+    }
+    const css = readFileSync(join(__dirname, "90-style-the-page.css"), "utf8");
+    expect(css).toMatch(/one-bar #city-edit svg \{ width: var\(--bar-mark-w\); height: var\(--bar-mark-h\); margin: var\(--bar-mark-bleed\); flex: none; \}/);
+  });
+  it("lines the tiles' rows up with the buttons' rows wherever the mark has its full height (a desk, a 390 px phone)", () => {
+    for (const w of [390, 393, 430, 768, 1280]) {
+      const { square, gap, logoHeight } = barSizesAt(w);
+      expect(logoHeight, `${w}`).toBeCloseTo(2 * square + gap, 6);
+      const px = logoHeight / 214;
+      // row 1's tiles 0 to 100, row 2's 114 to 214: within half a px of the buttons' 0 to square and square + gap to the end
+      expect(Math.abs(100 * px - square), `${w}`).toBeLessThan(0.5);
+      expect(Math.abs(114 * px - (square + gap)), `${w}`).toBeLessThan(0.5);
+    }
   });
   /** A path's box from its points (M, L, H, V, Q ends and Z, absolute): a glyph's outline has a point at each extreme. */
   const bounds = (d: string) => {

@@ -47,9 +47,9 @@
    with, as its values of the same names: take this block out and it wears Exit 12N's */
 body:not([data-one-bar]) { --type-display: 24px; --type-title: 15px; --type-body: 13px; --type-quiet: 11px; --bar-square: 44px; --vote-for: #00C4D4; --vote-against: #DC343B; }
 @media (pointer: coarse) { body:not([data-one-bar]) { --type-body: 16px; --type-quiet: 14px; } }
-/* the one bar's width, which the strip under it and the desk's window share: 390 px under a mouse; under a finger, where the
-   screen has the room, 63-choose-the-layout.ts writes 487 px on the root (44 px squares) */
-:root { --bar-cap: 390px; }
+/* the one bar's width, which the strip under it and the desk's window share: 393 px under a mouse; under a finger, where the
+   screen has the room, 63-choose-the-layout.ts writes 495 px on the root (44 px squares) */
+:root { --bar-cap: 393px; }
 
 html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: var(--weight-body) var(--type-body)/1.4 var(--font-main);
   -webkit-user-select: none; user-select: none; }
@@ -980,7 +980,7 @@ body[data-one-bar] :is(button, a.pane-row, label.pane-row) svg:not(.row-pin, .co
    is a worded row of the hamburger, in three groups a gap apart. On the map: one cluster, bottom right, clear of the
    panel, and one line at its foot. One style for the bar and the cluster: 44 px high, 18 px icons, 8 px apart, 4 px
    corners, one border, one pressed state. */
-body[data-one-bar] { --bar-gap: 4px; --bar-button: 32px; --bar-logo-w: 52px; --bar-logo-h: 29px; }
+body[data-one-bar] { --bar-gap: 4px; --bar-button: 32px; --bar-logo-w: 52px; --bar-logo-h: 29px; --bar-mark-w: 52px; --bar-mark-h: 29px; --bar-mark-bleed: 0px; }
 body[data-one-bar] .toolbar.one-bar { flex: 0 1 auto; width: min(var(--bar-cap), calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 2 * var(--float-gutter))); min-width: 0; height: auto; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); padding: var(--bar-gap); box-sizing: border-box; }
 body[data-one-bar] .toolbar.one-bar::after { display: none; }
 body[data-one-bar] .one-bar #tools { display: inline-flex; flex: none; min-width: 0; flex-wrap: nowrap; align-items: center; gap: var(--bar-gap); }
@@ -1090,7 +1090,9 @@ body[data-one-bar] .toolbar.one-bar[data-finalized="false"] { visibility: hidden
 body[data-one-bar] .one-bar .logo { display: none; }
 body[data-one-bar] .one-bar :is(#tool-history, #tools, #account-bar-slot, #tool-select-slot, #select-several-slot, #voice-slot, #voice-slot .voice) { display: contents; }
 body[data-one-bar] .one-bar #city-edit { grid-area: 1 / 1 / span 2 / 1; align-self: stretch; justify-self: stretch; display: flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; width: var(--bar-logo-w); min-width: 0; height: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink-strong); overflow: visible; text-decoration: none; cursor: pointer; }
-body[data-one-bar] .one-bar #city-edit svg { width: var(--bar-logo-w); height: var(--bar-logo-h); flex: none; }
+/* the file is drawn whole at its tiles' scale and its 9-unit margin hangs outside the cell, so the tiles are the cell: their top
+   and bottom edges are the rows', and the gap after them is the bar's gap (Eric, 11/24 20:03; 71's markDrawnAt) */
+body[data-one-bar] .one-bar #city-edit svg { width: var(--bar-mark-w); height: var(--bar-mark-h); margin: var(--bar-mark-bleed); flex: none; }
 /* every button is the one square; Add is two of them and the gap between */
 body[data-one-bar] .one-bar :is(#layers-button, #panel-back, #panel-forward, #undo-action, #redo-action, #tool-add, #bar-account-button, #tool-select, #dock-select-several, #voice-mic, #eye-button) {
   box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: var(--bar-square); min-width: 0; height: var(--bar-square); min-height: 0; margin: 0; padding: 0;
