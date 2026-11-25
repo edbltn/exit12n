@@ -42,6 +42,20 @@ export function decodeTile(tile: SurfaceMesh["tiles"][number], vertices: Int16Ar
   return { position, code, index };
 }
 
+/** A tile's vertices moved up by what the exaggeration (19) moved the ground under each (`lift` at a local point), in place:
+ *  each vertex's centimetres about the tile's origin, written back as the 16-bit steps from the one before. */
+export function liftTheTile(tile: SurfaceMesh["tiles"][number], vertices: Int16Array, lift: (x: number, y: number) => number): void {
+  const [ox, oy] = tile.origin;
+  let x = 0, y = 0, z = 0, written = 0;
+  for (let i = 0; i < tile.vertexCount; i++) {
+    const o = 4 * (tile.vertexOffset + i);
+    x = ((x + vertices[o]!) << 16) >> 16; y = ((y + vertices[o + 1]!) << 16) >> 16; z = ((z + vertices[o + 2]!) << 16) >> 16;
+    const lifted = Math.max(-32768, Math.min(32767, z + Math.round(100 * lift(ox + x / 100, oy + y / 100))));
+    vertices[o + 2] = ((lifted - written) << 16) >> 16;
+    written = lifted;
+  }
+}
+
 /** A unit normal (y up) as two numbers in −1..1, octahedrally (every direction, a face turned down too): the shader's
  *  octDecode undoes it. */
 export function octEncode(x: number, y: number, z: number): [number, number] {
@@ -164,6 +178,7 @@ float concreteGrain(vec2 p, vec2 dpdx, vec2 dpdy, float metres, float amount) {
 void main() {
   vec2 p = localOf(vWorld);
   vec2 dpdx = dFdx(p), dpdy = dFdy(p); // before the discard and the branches: the hex tiling's gradients (41)
+  float contours = contoursAt(vWorld); // and the contours' (40)
   vec2 d = tierDistances(p);
   float cover = boardCover(d);
   if (cover <= 0.0 || underSolid(vWorld)) discard; // under a placed object's base the streets draw nothing (40's cut)
@@ -190,6 +205,7 @@ void main() {
   if (k != 5) col *= detailOf(ortho);
   float light = k == 5 ? 1.0 : hillshade(vNormalW);
   col *= light * mix(1.0, getShadowMask(), ${palette.light.groundShadow});
+  if (k == 1 || k == 3 || k == 4 || k == 9) col = applyContours(col, contours); // the lawns, footways and pitches carry the terrain's contours; the paved streets stay clean
   col = applyOverlay(col, vWorld);
   col = applyStudyAreas(col, vWorld, d);
   gl_FragColor = vec4(col, cover);
@@ -244,7 +260,7 @@ function streetMaterial(shared: SurfaceUniforms, lines: boolean): ShaderMaterial
   return mat;
 }
 
-async function loadMeshes(file: string, shared: SurfaceUniforms, lines: boolean): Promise<Group | null> {
+async function loadMeshes(file: string, shared: SurfaceUniforms, lines: boolean, lift?: (x: number, y: number) => number): Promise<Group | null> {
   const meta = await fetchOptionalJson(SCAN_DATA_URL + file, surfaceMeshSchema);
   if (!meta) return null;
   const [v, i] = await Promise.all([fetchBinary(SCAN_DATA_URL + meta.vertexFile), fetchBinary(SCAN_DATA_URL + meta.indexFile)]);
@@ -256,6 +272,7 @@ async function loadMeshes(file: string, shared: SurfaceUniforms, lines: boolean)
   let done = 0;
   let sunk = 0, sinkMs = 0;
   for (const tile of meta.tiles) {
+    if (lift) liftTheTile(tile, vertices, lift);
     const { geometry: geo, matrix, world: { position, code, index } } = streetGeometry(tile, vertices, indices, lines); // the markings are unlit: no normals
     // the terrain's own vertices that stand over this tile's surfaces go just under them (a few thousand in all)
     if (!lines) {
@@ -278,9 +295,9 @@ async function loadMeshes(file: string, shared: SurfaceUniforms, lines: boolean)
 
 export interface Streets { group: Group; triangles: number }
 
-/** Load the streets' surfaces and markings (null when step 15 has not laid them). */
-export async function layTheStreets(shared: SurfaceUniforms): Promise<Streets | null> {
-  const [ground, lines] = await Promise.all([loadMeshes("surfaces-ground.json", shared, false), loadMeshes("surfaces-lines.json", shared, true)]);
+/** Load the streets' surfaces and markings (null when step 15 has not laid them), each vertex moved by `lift` (19). */
+export async function layTheStreets(shared: SurfaceUniforms, lift?: (x: number, y: number) => number): Promise<Streets | null> {
+  const [ground, lines] = await Promise.all([loadMeshes("surfaces-ground.json", shared, false, lift), loadMeshes("surfaces-lines.json", shared, true, lift)]);
   if (!ground) return null;
   const group = new Group();
   group.name = "streets";

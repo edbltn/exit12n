@@ -64,6 +64,7 @@
   },
   "placeable": [
     "ponding-after-rain",
+    "sinkhole",
     "tree-wanted",
     "tree-not-doing-well",
     "bathroom-wanted",
@@ -91,8 +92,18 @@
   "types": [
     {
       "id": "ponding-after-rain",
-      "label": "Ponding after rain",
-      "description": "Water that stands here after a storm; add a photo to help build the case",
+      "label": "Flooding or ponding (Rain Corps)",
+      "description": "Water that floods or stands here after a storm; add a photo to help build the case (the Conservancy’s Rain Corps)",
+      "kind": "point",
+      "widthM": 2.0,
+      "shape": "circle",
+      "pin": true,
+      "photo": true
+    },
+    {
+      "id": "sinkhole",
+      "label": "Sinkhole",
+      "description": "Ground that has sunk or caved in; add a photo",
       "kind": "point",
       "widthM": 2.0,
       "shape": "circle",
@@ -145,6 +156,7 @@
       "keywords": [],
       "types": {
         "ponding-after-rain": [],
+        "sinkhole": [],
         "bathroom-problem": [],
         "bathroom-wanted": [],
         "tree-not-doing-well": [],

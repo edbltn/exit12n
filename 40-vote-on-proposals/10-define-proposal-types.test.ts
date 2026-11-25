@@ -208,7 +208,7 @@ describe("vote types stay separate per area", () => {
     vi.stubEnv("VITE_AREA", area);
     try { return await import("./10-define-proposal-types"); } finally { vi.unstubAllEnvs(); }
   }
-  const riversideOnly = ["ponding-after-rain", "tree-wanted", "tree-not-doing-well", "bathroom-wanted", "bathroom-problem"];
+  const riversideOnly = ["ponding-after-rain", "sinkhole", "tree-wanted", "tree-not-doing-well", "bathroom-wanted", "bathroom-problem"];
 
   it("Exit 12N offers none of Riverside's own types, and no area's limit on its menu", async () => {
     const x = await typesFor("");
@@ -224,7 +224,7 @@ describe("vote types stay separate per area", () => {
     expect(r.MENU_IS_LIMITED).toBe(true);
     expect(r.AREA_TYPES.map((t) => t.id)).toEqual(riversideOnly);
     for (const id of riversideOnly) expect(r.TYPES_BY_ID.get(id)?.kind, id).toBe("point");
-    expect(r.PLACE_PRESETS.map((t) => t.id)).toEqual(["ponding-after-rain", "tree-wanted", "tree-not-doing-well", "bathroom-wanted", "bathroom-problem", "drinking-fountain", "add-bench", "add-bike-parking", "litter-and-recycling-bins", "add-planter-boxes", "wayfinding-sign"]);
+    expect(r.PLACE_PRESETS.map((t) => t.id)).toEqual(["ponding-after-rain", "sinkhole", "tree-wanted", "tree-not-doing-well", "bathroom-wanted", "bathroom-problem", "drinking-fountain", "add-bench", "add-bike-parking", "litter-and-recycling-bins", "add-planter-boxes", "wayfinding-sign"]);
     expect(r.PLACE_PRESETS.some((t) => t.id === r.CUSTOM_TYPE_ID)).toBe(false); // no create-your-own
     expect(r.defaultTypeFor("point").id).toBe("ponding-after-rain");
   });
@@ -250,7 +250,7 @@ describe("vote types stay separate per area", () => {
   it("the two builds do not leak into each other", async () => {
     const r = await typesFor("riverside-85-120");
     const x = await typesFor("");
-    expect(r.PLACE_PRESETS.length).toBe(11);
+    expect(r.PLACE_PRESETS.length).toBe(12);
     expect(x.PLACE_PRESETS.length).toBeGreaterThan(11);
     expect(x.PROPOSAL_TYPES.length).toBe(r.PROPOSAL_TYPES.length - riversideOnly.length);
   });

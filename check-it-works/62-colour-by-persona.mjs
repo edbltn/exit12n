@@ -1,8 +1,8 @@
 // Check 62: the map's colours and the Add menu by the neighbour a thing helps (Eric, 2026-11-23: "recolor Exit 12N: group by type of
 // neighbourhood person it helps instead of object type; the Add menu should be grouped the same way"). On the page it
 // places one object of each of the six groups (and a bike lane, a path), then reads: every drawing wears its group's colour, in the
-// store and on the pins; the colour key lists the groups on the map, each swatch the group's colour; the Add menu's top level is
-// the groups, each with its people; a search for a person's name ("dog") finds that person's kinds; a search for an
+// store and on the pins; the colour key lists the groups on the map, each swatch the group's colour; the Add menu's first level is
+// people (three or more types each) and the types of the rest; a search for a person's name ("dog") finds that person's kinds; a search for an
 // object's name still does. `--shots-only` takes the same pictures and reads nothing (for the version before). Riverside
 // (`--riverside`, a page for that area): the menu holds its own list, grouped the same way. `--phone`: 390 × 844 with touch.
 // Needs a dev server (the key is built from source) and its own API; refuses the shared one. Usage:
@@ -117,26 +117,26 @@ try {
   await page.waitForTimeout(400);
   const first = await listNow();
   await shoot(page, "menu");
-  const firstGroups = first.filter((r) => r.id.startsWith("group-g-")).map((r) => r.text);
-  const sixGroups = riverside ? firstGroups.length >= 4 : firstGroups.length === 6;
-  verdict("Menu, first view", sixGroups && !first.some((r) => /^(Objects|Paths)\b/.test(r.text)),
+  // the first level (Eric, 11/24): people, each with three or more types, and the types of a person with fewer on their own;
+  // Riverside's twelve types are all first level
+  const personRows = first.filter((r) => r.id.startsWith("group-p-"));
+  const looseTypes = first.filter((r) => r.type);
+  verdict("Menu, first view", riverside ? !personRows.length && looseTypes.length >= 10 : personRows.length >= 5 && looseTypes.length >= 5 && !first.some((r) => /^(Objects|Paths)\b/.test(r.text)),
     `${phone ? "a phone shows" : "the desk shows"} ${first.length} rows first: ${first.map((r) => r.text).join(" | ")}`);
-  // open the groups one by one and read the people (a hover on a desk, a tap on a phone)
+  // open the people one by one and read their types (a hover on a desk, a tap on a phone)
   const people = [];
-  const groupRows = first.filter((r) => r.id.startsWith("group-g-"));
-  for (const g of groupRows) {
+  for (const g of personRows) {
     if (phone) await page.locator(`#${g.id}`).tap(); else await page.hover(`#${g.id}`);
     await page.waitForTimeout(150);
-    const now = await listNow();
-    const at = now.findIndex((r) => r.id === g.id);
-    for (const r of now.slice(at + 1)) { if (/^group-g-/.test(r.id)) break; if (/^group-p-/.test(r.id)) people.push(r.text); }
-    if (!phone) { const col2 = await page.evaluate(() => [...document.querySelectorAll('#preset-list [data-col="2"] .row')].map((r) => r.innerText.replace(/\s+/g, " ").trim())); for (const t of col2) if (!people.includes(t)) people.push(t); }
+    const kids = phone ? await page.evaluate((id) => [...(document.getElementById(id)?.nextElementSibling?.querySelectorAll(".row") ?? [])].length, g.id)
+      : await page.evaluate(() => document.querySelectorAll('#preset-list [data-col="2"] .row').length);
+    people.push(`${g.text} ${kids}`);
     if (phone) await page.locator(`#${g.id}`).tap();
   }
-  verdict("Menu, people", !shotsOnly && people.length >= (riverside ? 5 : 20) && !people.some((t) => /unhoused/i.test(t)) && (riverside || people.some((t) => /^Dog walker/.test(t)) && people.some((t) => /^Cyclist/.test(t)) && people.some((t) => /^Climber/.test(t))),
-    `${people.length} people: ${people.join(", ")}`);
-  // a group open on the page, for the picture
-  if (groupRows[0]) { if (phone) await page.locator(`#${groupRows[0].id}`).tap(); else await page.hover(`#${groupRows[0].id}`); await page.waitForTimeout(200); }
+  verdict("Menu, people", !shotsOnly && (riverside ? !personRows.length : personRows.length >= 5 && people.every((t) => Number(t.split(" ").at(-1)) >= 3) && people.some((t) => /^Cyclist/.test(t))) && !people.some((t) => /unhoused/i.test(t)),
+    people.length ? `${people.length} people: ${people.join(", ")}` : "one level: no person to open");
+  // a person open on the page, for the picture
+  if (personRows[0]) { if (phone) await page.locator(`#${personRows[0].id}`).tap(); else await page.hover(`#${personRows[0].id}`); await page.waitForTimeout(200); }
   await shoot(page, "menu-open");
   // search by a person's name
   const input = page.locator("#preset-search");

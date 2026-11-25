@@ -199,12 +199,12 @@ try {
   });
 
   // ── a path: tap, choose a path, the prompt, a second tap ──
-  /** Type words until a Paths row shows, and give its centre (null in an area without paths). */
+  /** Type words until a path's row shows (its path icon), and give its centre (null in an area without paths). */
   const pathRow = async () => {
     for (const w of ["lane", "path", "walk", "bike"]) {
       await page.fill("#preset-search", w);
       await page.waitForTimeout(250);
-      const r = await page.evaluate(() => { const q = [...document.querySelectorAll("#preset-list .row.type:not(.suggest)")].find((x) => /^Paths/.test(x.querySelector(".trail")?.textContent ?? "")); if (!q) return null; const b = q.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, type: q.dataset.type, label: q.querySelector(".name")?.firstChild?.textContent?.trim() }; });
+      const r = await page.evaluate(() => { const q = [...document.querySelectorAll("#preset-list .row.type:not(.suggest)")].find((x) => x.querySelector('.kind-icon[data-kind="line"]')); if (!q) return null; const b = q.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, type: q.dataset.type, label: q.querySelector(".name")?.firstChild?.textContent?.trim() }; });
       if (r) return r;
     }
     return null;

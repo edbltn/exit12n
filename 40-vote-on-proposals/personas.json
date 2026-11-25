@@ -74,7 +74,8 @@
     "remove-road",
     "remove-building",
     "ponding-after-rain",
-    "lighting-wanted"
+    "lighting-wanted",
+    "sinkhole"
    ],
    "primaryKinds": [
     "fix-dangerous-intersection",
@@ -151,7 +152,8 @@
     "fix-broken-elevator",
     "add-accessible-parking-space",
     "clear-sidewalk-obstruction",
-    "fix-broken-sidewalk"
+    "fix-broken-sidewalk",
+    "sinkhole"
    ],
    "primaryKinds": [
     "improve-accessibility",
@@ -1141,7 +1143,8 @@
     "remove-building",
     "ponding-after-rain",
     "bathroom-problem",
-    "railing-problem"
+    "railing-problem",
+    "sinkhole"
    ],
    "primaryKinds": [
     "litter-and-recycling-bins",
@@ -2331,7 +2334,7 @@
    ]
   },
   "ponding-after-rain": {
-   "label": "Ponding after rain",
+   "label": "Flooding or ponding (Rain Corps)",
    "geometry": "point",
    "family": "reports",
    "source": "voice",
@@ -2339,6 +2342,17 @@
     "flood-neighbour",
     "park-volunteer",
     "walker"
+   ]
+  },
+  "sinkhole": {
+   "label": "Sinkhole",
+   "geometry": "point",
+   "family": "reports",
+   "source": "voice",
+   "personas": [
+    "walker",
+    "wheelchair-user",
+    "park-volunteer"
    ]
   },
   "tree-wanted": {

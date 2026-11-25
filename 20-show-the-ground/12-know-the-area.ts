@@ -76,6 +76,10 @@ export const areaSchema = z.object({
   help: z.record(z.string(), z.string()).optional(),
   /** The panel+phases round's features this area turns on; absent, every one is off (Riverside). Exit 12N has them all. */
   features: featuresSchema.optional(),
+  /** How much the ground's heights are stretched (19-exaggerate-the-heights); absent, Exit 12N's. */
+  verticalExaggeration: z.number().min(1).max(3).optional(),
+  /** Whether the ground carries contour lines (40-drape-the-ortho); absent, yes. */
+  contours: z.boolean().optional(),
   /** This area's defaults for the top map's switches (absent: Eric's answers). */
   topMap: topMapSchema.optional(),
 }).passthrough();

@@ -78,6 +78,7 @@ describe("the site's personas (the picker's file for Exit 12N)", () => {
     expect(servingForArea("").personaOf("ring-trek")?.id).toBe("climber");
     expect(servingForArea("riverside-85-120").personaOf("ring-trek")?.id).toBe("outdoor-gym-regular");
     expect(servingForArea("riverside-85-120").personaOf("ponding-after-rain")?.id).toBe("flood-neighbour");
+    expect(servingForArea("riverside-85-120").personaOf("sinkhole")?.id).toBe("walker");
     // Harlem reads its own site file: the picker's, with the personas of the kinds Eric named turned on
     expect(servingForArea("harlem-esplanade").personaOf("kayak-launch")?.id).toBe("paddler");
     expect(servingForArea("harlem-esplanade").personaOf("fishing-spot")?.id).toBe("angler");

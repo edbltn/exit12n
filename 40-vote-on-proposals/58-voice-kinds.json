@@ -1415,7 +1415,22 @@
       "water pooling",
       "standing water",
       "flooded path",
-      "water collects here"
+      "water collects here",
+      "flooding or ponding",
+      "rain corps",
+      "flooded"
+     ]
+    },
+    {
+     "id": "sinkhole",
+     "kind": "point",
+     "say": [
+      "sinkhole",
+      "sink hole",
+      "the ground caved in",
+      "ground sinking",
+      "hole in the ground",
+      "collapsed ground"
      ]
     },
     {

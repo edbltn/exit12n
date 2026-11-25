@@ -15,6 +15,7 @@ import { Color, DataTexture, LinearSRGBColorSpace, RGBAFormat, type IUniform, ty
 import { COMPACT_STARTUP, GROUND_PHOTO } from "./15-read-the-data-files";
 import { glslColour, palette, toSun } from "./38-choose-the-palette";
 import { HEX_TILING_GLSL, tilingDefines } from "./41-hide-the-tiling";
+import { CONTOURS, EXAGGERATION } from "./19-exaggerate-the-heights";
 import type { Bounds, Overlay } from "./45-paint-the-overlay";
 import { EDGE_ROW, MAX_EDGES, edgeSegments, type Region } from "./25-mark-the-region";
 
@@ -72,6 +73,8 @@ export interface SurfaceUniforms {
 
 /** A colour as its sRGB hex says, unconverted: the shaders here write what they compute straight to the screen
  *  (as they do the ortho's own texels), so #00c4d4 must arrive as 0, 0.77, 0.83. */
+/** A number as a GLSL float literal. */
+function glslFloat(v: number): string { const t = String(+v.toFixed(6)); return /[.e]/.test(t) ? t : `${t}.0`; }
 export function rawColor(hex: string): Color { return new Color().setStyle(hex, LinearSRGBColorSpace); }
 
 /** The cut mask's layer: its name (the painter asks the overlay for the same) and its side, over the inner grid. */
@@ -221,6 +224,23 @@ vec3 litterAt(vec2 p, vec2 dpdx, vec2 dpdy) {
 const vec3 SUN = vec3(${toSun().map((v) => v.toFixed(4)).join(", ")});
 float hillshadeBy(vec3 n, float amount) { return clamp(1.0 + amount * (max(0.0, dot(normalize(n), SUN)) - SUN.y), 0.5, 1.2); }
 float hillshade(vec3 n) { return hillshadeBy(n, ${palette.light.hillshade}); }
+// The contour lines (38-choose-the-palette's contours) by the true height, the drawn one unstretched (19): each line
+// about its width in pixels at any zoom (the screen-space derivative of the height in steps), fading out once the steps
+// come closer than a few pixels (a far or steep slope), so the minor lines go first and the major ones stay a while.
+float contourLine(float steps, float px) {
+  float w = max(fwidth(steps), 1e-5);
+  float dist = abs(fract(steps + 0.5) - 0.5) / w;
+  return (1.0 - smoothstep(0.5 * px - 0.5, 0.5 * px + 0.5, dist)) * (1.0 - smoothstep(0.08, 0.25, w));
+}
+// How much of the contours' colour lies on this pixel: taken at the top of main, before the discard and any branch
+// (the derivatives), and laid on with applyContours.
+float contoursAt(vec3 world) {${CONTOURS ? "" : "\n  return 0.0; // this area has none"}
+  float h = ${glslFloat(EXAGGERATION.datum)} + (world.y - ${glslFloat(EXAGGERATION.datum)}) / ${glslFloat(EXAGGERATION.k)};
+  float minor = contourLine(h / ${glslFloat(palette.contours.minorM)}, ${glslFloat(palette.contours.minorPx)}) * ${glslFloat(palette.contours.minorAlpha)};
+  float major = contourLine(h / ${glslFloat(palette.contours.majorM)}, ${glslFloat(palette.contours.majorPx)}) * ${glslFloat(palette.contours.majorAlpha)};
+  return max(minor, major);
+}
+vec3 applyContours(vec3 col, float amount) { return mix(col, ${glslColour(palette.contours.colour)}, amount); }
 // The ortho as a detail layer: a ${DETAIL} multiply about its mean brightness.
 vec3 detailOf(vec3 ortho) { return mix(vec3(1.0), clamp(ortho / 0.42, 0.0, 2.2), ${DETAIL}); }
 vec3 orthoAt(vec2 p) {
@@ -313,6 +333,7 @@ vec3 liven(vec3 col) {
 void main() {
   vec2 p = localOf(vWorld);
   vec2 dpdx = dFdx(p), dpdy = dFdy(p); // before the discard and any branch: the hex tiling's gradients
+  float contours = contoursAt(vWorld); // and the contours'
   vec2 d = tierDistances(p);
   float cover = boardCover(d);
   if (cover <= 0.0 || underSolid(vWorld)) discard; // off the board, or under a placed object's base: nothing
@@ -328,6 +349,7 @@ void main() {
     col = mix(col, ground * detailOf(ortho), uSurfOn);
   }
   col *= hillshadeBy(vNormalW, uShade) * mix(1.0, getShadowMask(), ${palette.light.groundShadow}); // the objects' shadows: soft
+  col = applyContours(col, contours); // under the drawings
   col = applyOverlay(col, vWorld);
   col = applyStudyAreas(col, vWorld, d);
   gl_FragColor = vec4(col, cover);
