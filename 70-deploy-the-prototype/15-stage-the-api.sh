@@ -13,7 +13,7 @@ for f in "$ROOT"/40-vote-on-proposals/[0-9][0-9]-*.py; do case "$f" in *.test.py
 # the type resolver reads the proposal types and families at import, the app the sizes each type may be given, and the
 # voice index of kinds (58) its own data, with every area's own types beside the catalogue
 cp "$ROOT/40-vote-on-proposals/nyc-proposal-types.json" "$ROOT/40-vote-on-proposals/proposal-families.json" "$ROOT/40-vote-on-proposals/proposal-sizes.json" \
-  "$ROOT/40-vote-on-proposals/58-voice-kinds.json" "$STAGE/40-vote-on-proposals/"
+  "$ROOT/40-vote-on-proposals/58-voice-kinds.json" "$ROOT/40-vote-on-proposals/what-brings-you.json" "$STAGE/40-vote-on-proposals/"
 mkdir -p "$STAGE/10-fetch-the-ground/areas"
 cp "$ROOT"/10-fetch-the-ground/areas/*.json "$STAGE/10-fetch-the-ground/areas/"
 # every schema change, whatever the length of its number (100 and on follow 99: 45-keep-the-votes.py reads them the same way)

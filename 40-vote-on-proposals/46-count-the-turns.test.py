@@ -55,7 +55,7 @@ def old_dump(store):
 
 def test_migration_from_old_dump_preserves_rows_and_backfills_by_hand(store):
     before_subs, before_votes = old_dump(store)
-    assert store.migrate() == ["99-know-the-users-and-their-turns", "100-keep-the-email-and-what-admins-remove", "101-reverse-the-placement-turn"]  # in number order: 100 after 99
+    assert store.migrate() == ["99-know-the-users-and-their-turns", "100-keep-the-email-and-what-admins-remove", "101-reverse-the-placement-turn", "102-keep-what-brings-you"]  # in number order: 100 after 99
     with store._tx() as cur:
         subs = store._all(cur, "SELECT * FROM submissions ORDER BY id")
         votes = store._all(cur, "SELECT * FROM votes ORDER BY submission_id,device_id")

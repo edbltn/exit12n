@@ -3,6 +3,7 @@ import { CUSTOM_TYPE_ID, PLACE_PRESETS, placeMenuOf, placeable, typesOfKind } fr
 import { OTHER_COLOUR, OTHER_FAMILY, familyOf } from "@vote-on-proposals/12-group-the-types";
 import { makeServing, serving } from "@vote-on-proposals/13-serve-by-persona";
 import library from "@vote-on-proposals/personas.json";
+import { personasOfGroups } from "@vote-on-proposals/14-group-the-neighbours";
 import { FLAT_AT, findNode, pathTo, personasFirst, presetTree, presetsOfKind, searchPresets, stepPresets, suggestedStyle, type PresetNode } from "./59-group-the-presets";
 
 const tree = presetTree();
@@ -197,5 +198,20 @@ describe("Riverside's Add menu", () => {
       expect(t.map((n) => n.label)).toEqual(expect.arrayContaining(["Sinkhole", "Flooding or ponding (Rain Corps)"]));
       expect(m.searchPresets(t, "rain corps", true).map((h) => h.node.typeId)).toEqual(["ponding-after-rain"]);
     } finally { vi.unstubAllEnvs(); vi.resetModules(); }
+  });
+});
+
+describe("the first visit's answer orders the first level (83 hands the personas of the groups picked)", () => {
+  const people = (tree: PresetNode[]) => [...new Set(tree.map((n) => n.persona ?? n.label))];
+  it("puts the people of the groups picked first, the rest after, nothing dropped", () => {
+    const plain = presetTree(), bike = presetTree(undefined, undefined, undefined, personasOfGroups(["bike"]));
+    const bikers = new Set(["Cyclist", "Bike commuter", "Kid learning to ride", "Delivery rider"]);
+    const lead = people(bike).findIndex((p) => !bikers.has(p));
+    expect(lead).toBeGreaterThan(0);
+    expect(people(bike).slice(0, lead).every((p) => bikers.has(p))).toBe(true);
+    expect(new Set(bike.map((n) => n.key))).toEqual(new Set(plain.map((n) => n.key)));
+  });
+  it("with nothing picked (Didn't say), is the menu as it was", () => {
+    expect(presetTree(undefined, undefined, undefined, personasOfGroups([])).map((n) => n.key)).toEqual(presetTree().map((n) => n.key));
   });
 });

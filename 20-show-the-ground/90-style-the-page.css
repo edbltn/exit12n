@@ -1219,3 +1219,20 @@ html[data-keyboard] body[data-one-bar] #rail[data-panel] #draw-card > .pane-part
   /* the map's buttons, its line and the ruler stand on the sheet's top edge, which is now where the bar ends: they step aside, as they do for Add's list */
   html[data-keyboard] body[data-one-bar] :is(#map-cluster, #map-line, .scale) { visibility: hidden; }
 }
+
+/* What brings you here (83): the nine groups as full-width choices, pressed ones marked by the accent's line; Skip for
+   now a quiet link beside Continue. The plate scrolls rather than run off a short screen. */
+.wby-plate { width: min(420px, calc(100vw - 32px)); box-sizing: border-box; max-height: calc(100% - 32px); overflow-y: auto; top: 50%; }
+.wby-choices { display: flex; flex-direction: column; gap: var(--space-1); }
+.wby-choice { min-height: 44px; padding: 8px 12px; text-align: left; font: inherit; color: var(--ink-strong); background: none; border: 1px solid var(--plate-line); border-radius: var(--pane-radius); cursor: pointer; }
+.wby-choice:hover { background: var(--hover-bg); }
+.wby-choice[aria-pressed="true"] { border-color: var(--accent); }
+.wby-choice[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
+.wby-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.wby-actions .primary { min-height: 44px; }
+.wby-skip { min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: var(--ink-quiet); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.wby-skip:hover { color: var(--ink-strong); }
+@media (max-width: 699px) { .wby-plate { left: 50%; top: 50%; } }
+/* one plate at a time: the camera's tip waits under the first visit's question and comes back when it is answered */
+body:has(#wby-plate:not([hidden])) #camera-tip { display: none; }
+@media (max-width: 699px) { body:has(#wby-plate:not([hidden])) #dock { visibility: hidden; } }

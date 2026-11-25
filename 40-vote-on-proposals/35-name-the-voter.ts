@@ -77,6 +77,7 @@ const peopleSchema = z.object({ names: z.record(z.string()) });
 const meNameSchema = z.object({ name: z.string(), signedIn: z.boolean() });
 const sessionSchema = z.object({ enabled: z.boolean(), signedIn: z.boolean(), name: z.string().nullable(), fake: z.boolean().default(false), admin: z.boolean().default(false) });
 const ticketSchema = z.object({ ticket: z.string() });
+const myGroupsSchema = z.object({ groups: z.array(z.string()).nullable() });
 const logoutSchema = z.object({ logoutUrl: z.string().nullable() });
 /** `admin`: the server takes this signed-in account for an admin (contract 2); false for everyone else. */
 export interface SignIn { enabled: boolean; fake: boolean; signedIn: boolean; name: string | null; admin: boolean }
@@ -151,6 +152,16 @@ export class People {
       this.signedIn = me.signedIn;
     }
     return this.myName;
+  }
+
+  /** What brings this person here, as the server keeps it (null: never answered; []: skipped). Null without the API. */
+  async myGroups(): Promise<string[] | null> {
+    if (!this.api) return null;
+    return (await this.call("GET", "/me/groups", myGroupsSchema)).groups;
+  }
+  /** Keep what brings this person here on the server (the first visit's question, or a change to it). */
+  async setGroups(groups: readonly string[]): Promise<void> {
+    if (this.api) await this.call("PUT", "/me/groups", myGroupsSchema, { groups });
   }
 
   // ── sign in with City Edit (off unless the API says it is configured) ─────

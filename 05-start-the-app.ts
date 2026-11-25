@@ -17,6 +17,7 @@ import { API_BASE, ApiStore, SESSION_ENDED, untilItAnswers } from "@vote-on-prop
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { NamedStore, People, keptName, takeTheSignIn } from "@vote-on-proposals/35-name-the-voter";
 import { askYourName, asksYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
+import { askWhatBringsYou } from "@show-the-ground/83-ask-what-brings-you";
 import { showTheScale } from "@show-the-ground/72-show-the-scale";
 import { showWhereTheCameraIs } from "@show-the-ground/73-show-where-the-camera-is";
 import { askWhereYouAre, standWhereYouStand } from "@show-the-ground/39-find-where-you-stand";
@@ -159,6 +160,9 @@ async function main(app: App, debug: DebugHandle) {
   app.on("phase", (p) => { if (p === "failed") joined(); }); // a start that failed says so itself: the line about the API must not come up over it
   const named = opened.then(({ people }) => askYourName(app, people, { asks: asksYourName(AREA), key: AREA_KEY })).then((namePlate) => { debug.namePlate = namePlate; },
     (e: unknown) => app.report(e, "Asking your name"));
+  // what brings this person here: asked once, after the name (83); the answer orders the Add menu's first level
+  void named.then(() => opened).then(({ people }) => { askWhatBringsYou(app, people, { place: AREA ? AREA.shortName ?? AREA.name : null, key: AREA_KEY }); },
+    (e: unknown) => app.report(e, "Asking what brings you"));
   // the browser's question about the visitor's position goes up now, while the ground loads (39)
   const whereYouAre = askWhereYouAre();
   let locationOn: boolean | null = null; // whether the browser gave a position (for the voice log: whether, never where)

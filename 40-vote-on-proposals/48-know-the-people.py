@@ -7,10 +7,12 @@ The fake route is local-only, explicitly enabled, and absent under K_SERVICE.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import time
 import unicodedata
+from pathlib import Path
 from typing import Any, Protocol
 
 from fastapi import APIRouter, Header, HTTPException, Request
@@ -21,6 +23,8 @@ import sign_in_with_city_edit as auth
 
 NAME_MAX = 32
 DIRECTORY_MAX = 5000
+# The first visit's nine groups (what-brings-you.json, the page's file too): only these ids are kept.
+GROUP_IDS: list[str] = [g["id"] for g in json.loads((Path(__file__).parent / "what-brings-you.json").read_text())["groups"]]
 router = APIRouter(prefix="/api")
 
 
@@ -118,6 +122,72 @@ def set_my_name(body: NameIn, request: Request, x_voter_id: str | None = Header(
         raise HTTPException(422, "a name needs at least one visible character")
     row = keep_name(_store(request), device, counting, name)
     return {"name": row["name"], "signedIn": _store(request).user_state(device)["kind"] == "account"}
+
+
+# ── what brings you here (the first visit's question) ─────────────────────
+def clean_groups(raw: list[str]) -> list[str]:
+    """Known group ids, once each, in the file's order. The same rule as cleanGroups in 14-group-the-neighbours.ts."""
+    picked = set(raw)
+    return [g for g in GROUP_IDS if g in picked]
+
+
+def groups_of(store: SqlStoreLike, device: str) -> list[str] | None:
+    """The device's answer, or None when it never answered (a skip is [])."""
+    with store._tx() as cur:
+        row = store._one(cur, "SELECT groups_json FROM people_groups WHERE device_id = ?", (device,))
+    return clean_groups(json.loads(row["groups_json"])) if row else None
+
+
+def keep_groups(store: SqlStoreLike, device: str, counting: str, groups: list[str]) -> list[str]:
+    """Insert or replace the device's answer in one statement, as keep_name does."""
+    with store._tx() as cur:
+        cur.execute(store._q(
+            "INSERT INTO people_groups (device_id, counting_id, groups_json, updated_at) VALUES (?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET"
+            " counting_id = excluded.counting_id, groups_json = excluded.groups_json, updated_at = excluded.updated_at"),
+            (device, counting, json.dumps(groups), _now()))
+    return groups
+
+
+def group_directory(store: SqlStoreLike) -> dict[str, list[str]]:
+    """Every answer by device hash and by counting hash (the ids a submission's authorId and a vote's voterId carry);
+    the newest row wins a shared counting hash. Someone with no entry, or [], Didn't say."""
+    with store._tx() as cur:
+        rows = store._all(cur, f"SELECT device_id, counting_id, groups_json FROM people_groups ORDER BY updated_at LIMIT {DIRECTORY_MAX}")
+    out: dict[str, list[str]] = {}
+    for r in rows:
+        out[r["counting_id"]] = clean_groups(json.loads(r["groups_json"]))
+    for r in rows:
+        out[r["device_id"]] = clean_groups(json.loads(r["groups_json"]))
+    return out
+
+
+class GroupsIn(BaseModel):
+    groups: list[str] = Field(max_length=20)
+
+
+class MyGroupsOut(BaseModel):
+    groups: list[str] | None
+
+
+class GroupsOut(BaseModel):
+    groups: dict[str, list[str]]
+
+
+@router.get("/groups", response_model=GroupsOut)
+def list_groups(request: Request) -> dict:
+    return {"groups": group_directory(_store(request))}
+
+
+@router.get("/me/groups", response_model=MyGroupsOut)
+def my_groups(request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
+    device, _ = _identity(request, x_voter_id)
+    return {"groups": groups_of(_store(request), device)}
+
+
+@router.put("/me/groups", response_model=MyGroupsOut)
+def set_my_groups(body: GroupsIn, request: Request, x_voter_id: str | None = Header(default=None)) -> dict:
+    device, counting = _identity(request, x_voter_id)
+    return {"groups": keep_groups(_store(request), device, counting, clean_groups(body.groups))}
 
 
 # ── sign in with City Edit ─────────────────────────────────────────────────

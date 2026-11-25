@@ -1,0 +1,18 @@
+{
+  "about": "The first visit's question (Eric's workshop answer 54, 2026-11-24): nine groups, more than one may be picked, each of the fifty personas in one group. The words are Eric's, as written. A person who skips is counted under didntSay. Read by 14-group-the-neighbours.ts (the page) and 48-know-the-people.py (the API keeps only these ids).",
+  "question": "What brings you to {place}?",
+  "helper": "Pick all that fit. It shows us what different neighbors want.",
+  "skip": "Skip for now",
+  "didntSay": "Didn't say",
+  "groups": [
+    { "id": "walk", "label": "I walk here", "personas": ["walker", "dog-walker", "runner"] },
+    { "id": "easy-path", "label": "I need an easy, safe path", "personas": ["wheelchair-user", "blind-walker", "stroller-parent", "older-adult"] },
+    { "id": "bike", "label": "I bike here", "personas": ["cyclist", "bike-commuter", "learner-rider", "delivery-rider"] },
+    { "id": "drive-or-transit", "label": "I drive or ride transit", "personas": ["driver", "taxi-driver", "transit-rider", "night-shift-worker"] },
+    { "id": "kids", "label": "I'm here with kids, or I'm a kid", "personas": ["school-run-family", "school-kid", "teenager", "student"] },
+    { "id": "play", "label": "I play or work out here", "personas": ["climber", "outdoor-gym-regular", "basketball-player", "handball-player", "racquet-player", "soccer-player", "volleyball-player", "skater", "table-game-player", "group-exerciser"] },
+    { "id": "sit", "label": "I sit and stay a while", "personas": ["bench-regular", "remote-worker", "lunch-break-worker", "picnicker", "shade-seeker"] },
+    { "id": "river-and-green", "label": "I come for the river and the green", "personas": ["gardener", "composter", "tree-steward", "park-volunteer", "birdwatcher", "paddler", "angler", "river-watcher", "flood-neighbour"] },
+    { "id": "events", "label": "I come for events, art or the market", "personas": ["congregation-member", "performer", "audience", "artist", "market-shopper", "street-vendor", "tourist"] }
+  ]
+}

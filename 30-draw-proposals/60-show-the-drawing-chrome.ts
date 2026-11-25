@@ -34,6 +34,7 @@ import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
+import { WHAT_BRINGS_YOU } from "@show-the-ground/83-ask-what-brings-you";
 import { mountDropdown, type Dropdown } from "@show-the-ground/65-drop-a-menu";
 import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Kind, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
@@ -68,7 +69,16 @@ const NARROW = PHONE;
 const CARD_STYLE: CardStyle = FEATURES.panel ? "pane" : "card";
 /** A preset's name for the toolbar: without the leading "Add" ("Draw path : Bus lane"). */
 const shortLabel = (label: string) => { const s = label.replace(/^add (an? )?/i, ""); return s.charAt(0).toUpperCase() + s.slice(1); };
-const TREE = presetTree();
+let TREE = presetTree();
+/** The first visit's answer (83, "What brings you here?") puts the people of the groups picked first: the Add menu's first
+ *  level is the tree again with those people at its head (a flat menu, Riverside's, its types in that order), and on a desk
+ *  the first of them opens. The answer may come before the menu is made (kept from an earlier visit) or change later. */
+const retreed = new Set<() => void>();
+if (typeof window !== "undefined") window.addEventListener(WHAT_BRINGS_YOU, (e) => {
+  const chosen = (e as CustomEvent<string[]>).detail;
+  TREE = presetTree(undefined, undefined, undefined, chosen?.length ? chosen : null);
+  for (const f of retreed) f();
+});
 /** Where the Add menu's last open groups are kept between visits. */
 const OPEN_KEY = "exit12n.add-menu.open";
 /** What a first visit shows (Eric, 2026-11-23, "keep it short on a phone"): on a phone the sheet's first level (the people,
@@ -557,6 +567,12 @@ export class DrawingChrome {
     this.dropdown = mountDropdown(app, { name: "presets", el: this.presets, buttonId: "tool-add", onOpen: () => this.renderPresets() });
     // closed without a choice: a tap's Add hands nothing on (the next opening is the button's unless a tap opens it again)
     app.on("menu", (m) => { if (m !== "presets") this.chosenAt = null; });
+    // an answer to "What brings you here?": the people picked lead, and on a desk the first of them stands open
+    retreed.add(() => {
+      this.open = firstShown();
+      try { localStorage.setItem(OPEN_KEY, JSON.stringify(this.open)); } catch { /* a private window */ }
+      if (app.state.menu === "presets") this.renderPresets();
+    });
     const bar = ground.controls.bar;
     if (bar) {
       this.selectSlot = Object.assign(document.createElement("span"), { id: "tool-select-slot" });

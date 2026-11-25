@@ -49,6 +49,10 @@ Corrected 2026-11-20, before production ran it: the backfill gives the + that ca
 
 `100-keep-the-email-and-what-admins-remove.sql` adds `users.email` and the table `admin_removals` (one row per removed proposal: the copy of its rows, who removed it, when, and when it was restored). It also adds `sign_in_codes.device`, the browser a sign-in code was made for. It is the first change past 99: the loader reads the number before the first dash, of any length, and applies in number order.
 
+### 102 Keep what brings you
+
+`102-keep-what-brings-you.sql` adds `people_groups`: the groups each person picked on the first visit's question (a JSON list of `what-brings-you.json`'s ids, `[]` for Skip for now, counted as Didn't say), keyed by the device hash with the counting hash, as `people` is. Nothing else changes.
+
 ## Files
 
 - `10-create-submissions-and-votes.sql`: Create the submissions and votes tables.
@@ -64,3 +68,4 @@ Corrected 2026-11-20, before production ran it: the backfill gives the + that ca
 - `98-log-the-voice.sql`: Create the voice log's table and its indexes by time, device and device name.
 - `99-know-the-users-and-their-turns.sql`: Add users, hashed sessions and redeem codes, lifetime phases, placements, joints and conditional votes.
 - `100-keep-the-email-and-what-admins-remove.sql`: Add a user's email (kept only for a verified Google sign-in) and the copies of what an admin removes, for restore. The loader reads change files by their number, of any length, in number order.
+- `102-keep-what-brings-you.sql`: Create the table of what brings each person here (the first visit's groups).

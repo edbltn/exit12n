@@ -147,3 +147,31 @@ def test_signed_values_expire_and_bind_their_purpose(monkeypatch, age, ok):
     assert (auth.read_signed(value, "ticket", 600) is not None) == ok
     assert auth.read_signed(value, "tx", 600) is None
     assert auth.read_signed(value[:-2] + "xx", "ticket", 600) is None
+
+
+def test_what_brings_you_is_kept_per_person_and_listed_by_both_hashes(tmp_path, monkeypatch):
+    """The first visit's answer (Eric's answer 54): groups kept under the same ids as names and votes; a skip is filed as
+    no group (Didn't say); unknown ids are dropped; asking again replaces the answer."""
+    c, api, _ = make_client(tmp_path, monkeypatch)
+    assert c.put("/api/me/groups", json={"groups": ["walk"]}).status_code == 400  # no identity
+    assert c.get("/api/me/groups", headers=A).json() == {"groups": None}  # never answered
+    r = c.put("/api/me/groups", json={"groups": ["sit", "walk", "sit", "nope"]}, headers=A)
+    assert r.status_code == 200 and r.json() == {"groups": ["walk", "sit"]}
+    assert c.put("/api/me/groups", json={"groups": []}, headers=B).json() == {"groups": []}
+    c.put("/api/me/groups", json={"groups": ["bike"]}, headers=A)  # changed later, still one row
+    assert c.get("/api/me/groups", headers=A).json() == {"groups": ["bike"]}
+    groups = c.get("/api/groups").json()["groups"]
+    assert groups[api.hash_id("voter-aaaaaaaa")] == ["bike"] and groups[api.hash_id("voter-bbbbbbbb")] == []
+    assert "voter-aaaaaaaa" not in json.dumps(groups)
+    assert c.put("/api/me/groups", json={"groups": ["x"] * 40}, headers=A).status_code == 422  # more than there are groups
+
+
+def test_what_brings_you_counts_under_the_vote_ids(tmp_path, monkeypatch):
+    """The ids /api/groups lists are the ones a submission's authorId and a vote's voterId carry."""
+    c, api, _ = make_client(tmp_path, monkeypatch)
+    c.put("/api/me/groups", json={"groups": ["play"]}, headers=A)
+    sub = {"id": "sub-000009", "kind": "point", "typeId": "add-tree", "widthM": 1.5, "shape": "circle", "color": "#6f9b2c", "coords": [[1, 2, 3.5]]}
+    made = c.post("/api/submissions", json=sub, headers=A)
+    assert made.status_code in (200, 201), made.text
+    groups = c.get("/api/groups").json()["groups"]
+    assert groups[made.json()["authorId"]] == ["play"]
