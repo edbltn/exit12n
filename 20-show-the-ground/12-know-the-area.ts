@@ -72,6 +72,9 @@ export const areaSchema = z.object({
   fixedSizes: z.boolean().optional(),
   /** Whether a first visit is asked what to call it (80-ask-your-name.ts). Absent, nobody is asked: Exit 12N. */
   askName: z.boolean().optional(),
+  /** Whether a first visit is welcomed with the plate "Tap anywhere on the map to place a vote" (83-welcome-the-first-visit.ts). Absent, no:
+   *  the plate is Exit 12N's (the page with no area file), whose `welcomesThisSite` says yes. */
+  welcome: z.boolean().optional(),
   /** One-line help the page shows where it matters. */
   help: z.record(z.string(), z.string()).optional(),
   /** The panel+phases round's features this area turns on; absent, every one is off (Riverside). Exit 12N has them all. */
