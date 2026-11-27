@@ -1,5 +1,5 @@
 // node check-it-works/48-welcome-the-first-visit.mjs [--url http://localhost:5173/] [--api <the votes API>] [--shots dir] [--phone] [--gl swiftshader|metal]
-// Eric's words of 2026-11-25: a first visit to Exit 12N reads "Welcome! Tap anywhere on the map to place a vote." with a
+// Eric's words of 2026-11-25 (verb changed 11-27): a first visit to Exit 12N reads "Welcome! Tap anywhere on the map to add a proposal." with a
 // "Don't show this again" box, small and easy to dismiss, kept on the device; and a tap on the map opens Add right there.
 // On a desk (1280 x 800, a mouse) or, with --phone, a phone (390 x 844, touch, dpr 1), each in a clean browser context:
 //   a  a first visit shows the plate, clear of the bar, the window, the camera tip, the zoom and the scale
@@ -141,7 +141,7 @@ try {
     await p1.screenshot({ path: `${shots}/${tag}-a-first-visit.png` });
     const vw = phone ? 390 : 1280, vh = phone ? 844 : 800;
     const inside = w.rect.l >= 0 && w.rect.t >= 0 && w.rect.r <= vw && w.rect.b <= vh;
-    const said = w.text.includes("Welcome! Tap anywhere on the map to place a vote.") && w.text.includes("Don't show this again");
+    const said = w.text.includes("Welcome! Tap anywhere on the map to add a proposal.") && w.text.includes("Don't show this again");
     const hit = await neighbours(p1, w.rect);
     const small = w.rect.r - w.rect.l <= 340 && w.rect.b - w.rect.t <= 120;
     say("a: the first visit shows the plate", w.shown && said && inside, `the plate is up with Eric's words, at ${w.rect.l},${w.rect.t} to ${w.rect.r},${w.rect.b}`, `shown ${w.shown}, said ${said}, inside ${inside}: ${JSON.stringify(w)}`);

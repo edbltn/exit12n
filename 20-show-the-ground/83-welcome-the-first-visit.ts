@@ -1,5 +1,5 @@
-// A first visit to the map is told what to do, once (Eric, 2026-11-25, by voice: "Welcome! Tap anywhere on the map to
-// place a vote", with "Don't show this again", small and easy to dismiss). A small plate over the map: the words, an ×,
+// A first visit to the map is told what to do, once (Eric, 2026-11-25, by voice, verb changed 2026-11-27: "Welcome! Tap anywhere on the map to
+// add a proposal", with "Don't show this again", small and easy to dismiss). A small plate over the map: the words, an ×,
 // and the box. The plate never takes the map's presses (only its × and its box are live), so a tap on the map goes
 // straight through to what a tap does there (30-draw-proposals/47-tell-a-tap: it opens Add at that point) and also
 // hides the plate. Ticked when the plate goes (by the ×, a press elsewhere or Escape), "Don't show this again" is kept
@@ -9,7 +9,7 @@ import type { App } from "./05-keep-the-app-state";
 import { PANE_ICONS } from "./78-build-a-pane";
 
 /** What the plate says (Eric's words). */
-export const WELCOME_WORDS = "Welcome! Tap anywhere on the map to place a vote.";
+export const WELCOME_WORDS = "Welcome! Tap anywhere on the map to add a proposal.";
 
 /** Whether a site welcomes a first visit: Exit 12N (no area) does; an area only when its file says so. */
 export const welcomesThisSite = (area: { welcome?: boolean } | null): boolean => (area ? area.welcome === true : true);

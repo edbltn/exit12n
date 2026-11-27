@@ -55,7 +55,7 @@ describe("remembering 'Don't show this again'", () => {
 
 describe("the plate's words", () => {
   it("says Eric's words and offers the box, unticked", () => {
-    expect(WELCOME_WORDS).toBe("Welcome! Tap anywhere on the map to place a vote.");
+    expect(WELCOME_WORDS).toBe("Welcome! Tap anywhere on the map to add a proposal.");
     const html = welcomeHtml();
     expect(html).toContain(WELCOME_WORDS);
     expect(html).toContain("Don't show this again");
