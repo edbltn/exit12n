@@ -17,6 +17,7 @@ import { API_BASE, ApiStore, SESSION_ENDED, untilItAnswers } from "@vote-on-prop
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { NamedStore, People, keptName, takeTheSignIn } from "@vote-on-proposals/35-name-the-voter";
 import { askYourName, asksYourName, type NamePlate } from "@show-the-ground/80-ask-your-name";
+import { welcomeStorage, welcomeTheFirstVisit, welcomesThisSite, type Welcome } from "@show-the-ground/83-welcome-the-first-visit";
 import { showTheScale } from "@show-the-ground/72-show-the-scale";
 import { showWhereTheCameraIs } from "@show-the-ground/73-show-where-the-camera-is";
 import { askWhereYouAre, standWhereYouStand } from "@show-the-ground/39-find-where-you-stand";
@@ -61,6 +62,8 @@ export interface DebugHandle {
   /** Everyone's names, this browser's own (`people.myName`), and the plate that asks for it. */
   people?: People;
   namePlate?: NamePlate;
+  /** The first visit's welcome (20/83), absent where the site does not welcome or `?tip=0`. */
+  welcome?: Welcome;
   views?: ProposalView;
   /** The live channel's counters (step 30/70): connected, ghosts, sent, received. */
   live?: LiveStats;
@@ -215,6 +218,8 @@ async function main(app: App, debug: DebugHandle) {
   Object.assign(debug, { tools, views });
   debug.voice = speakToTheMapHere(app, ground, tools, debug.visits, () => locationOn) ?? undefined; // the microphone (step 65)
   joined(); // the controls are in: the line about the API goes
+  // a first visit is told what a tap does, now that a tap does it (Add opens at the point; 20/83)
+  debug.welcome = welcomeTheFirstVisit(app, { key: AREA_KEY, storage: welcomeStorage(), suppressed: new URLSearchParams(location.search).get("tip") === "0", welcomes: welcomesThisSite(AREA) }) ?? undefined;
   debug.tryARoute = async () => {
     const [x, y] = ground.rig.state().focus;
     const leg = await new SurfaceRouter(ground.grids.list.slice(0, 2)).route(ground.grid.local.toLatLon(x, y), ground.grid.local.toLatLon(x + 25, y + 25));
