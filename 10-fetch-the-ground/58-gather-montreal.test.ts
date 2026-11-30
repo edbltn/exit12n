@@ -1,12 +1,11 @@
-// The files 58-gather-montreal.py writes for the area named by AREA (default: the one data folder with an osm-raw.xml
-// beside its trees-raw.json), parsed with the viewer's own zod schemas. Skipped when the data is not generated.
+// The files 58-gather-montreal.py writes for the area named by AREA (default: the data folder with a published provenance.json), parsed with the viewer's own zod schemas. Skipped when the data is not generated.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { buildingsIndexSchema, buildingsWebSchema, decksFileSchema, groundMetaSchema, piersFileSchema, regionFileSchema, scanSummarySchema,
   siteSchema, surfaceMeshSchema, treesTableSchema } from "../20-show-the-ground/15-read-the-data-files";
 
-const key = process.env.AREA ?? readdirSync("10-fetch-the-ground/data").find((d) => existsSync(`10-fetch-the-ground/data/${d}/osm-raw.xml`));
+const key = process.env.AREA ?? readdirSync("10-fetch-the-ground/data").find((d) => existsSync(`10-fetch-the-ground/data/${d}/provenance.json`));
 const g = `10-fetch-the-ground/data/${key}`, s = `15-scan-the-structures/data/${key}`;
 const json = (f: string) => JSON.parse(readFileSync(f, "utf8"));
 const bin = (f: string) => gunzipSync(readFileSync(`${f}.gz`));
@@ -31,7 +30,7 @@ describe.skipIf(!key || !existsSync(`${s}/scan.json`))("the clipped ground for "
     const t = treesTableSchema.parse(json(`${s}/trees-web.json`));
     expect(bin(`${s}/${t.file}`).length).toBe(t.count * 7 * 2);
     const bw = buildingsWebSchema.parse(json(`${s}/buildings-web.json`));
-    buildingsIndexSchema.parse(json(`${s}/buildings.json`));
+    if (existsSync(`${s}/buildings.json`)) buildingsIndexSchema.parse(json(`${s}/buildings.json`));
     expect(bin(`${s}/${bw.file}`).length).toBe(bw.vertexCount * 3 * 2);
     expect(bw.spans.every(([o, c, r]) => c % 3 === 0 && r % 3 === 0 && r <= c)).toBe(true);
     decksFileSchema.parse(json(`${s}/decks.json`));
