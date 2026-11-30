@@ -14,6 +14,7 @@ export const MAP_FOLDERS = ["20-show-the-ground", "10-fetch-the-ground", "15-sca
  *  first views, and the pipeline's entry points that choose the data folder and the study-area builder): none of them
  *  draws or shades the ground. */
 export const MAY_READ_THE_AREA = new Set([
+  "20-show-the-ground/85-credit-the-sources.ts", // the area file supplies source attribution, not rendering behavior
   "20-show-the-ground/12-know-the-area.ts", // the area's file, its data URLs
   "20-show-the-ground/15-read-the-data-files.ts", // where the data folders are
   "20-show-the-ground/00-show-the-ground.ts", // the area's named views (a camera pose, not a shader)
@@ -21,6 +22,7 @@ export const MAY_READ_THE_AREA = new Set([
   "10-fetch-the-ground/05-pick-the-area.py", // the one Python reader of EXIT12N_AREA
   "10-fetch-the-ground/10-measure-in-local-metres.py", // the origin
   "10-fetch-the-ground/00-fetch-the-ground.py", // the data folder and which study-area builder
+  "10-fetch-the-ground/58-gather-montreal.py", // a clipped source-data entry point, using shared serializers
   "10-fetch-the-ground/47-draw-the-park-area.py", // a park area's outline (Exit 12N's is 40-draw-the-study-areas.py)
   "15-scan-the-structures/00-scan-the-structures.py", // the data folder
   "15-scan-the-structures/05-lay-the-scan-grid.py", // the scan box
@@ -81,6 +83,7 @@ export const INTERFACE_FOLDERS = ["20-show-the-ground", "30-draw-proposals", "40
  *  a control looks or what a gesture does: those are the same for every area. */
 export const INTERFACE_MAY_READ_THE_AREA = new Set([
   "05-start-the-app.ts", // the page's title and logo
+  "20-show-the-ground/85-credit-the-sources.ts", // the area file supplies source attribution, not rendering behavior
   "20-show-the-ground/12-know-the-area.ts", // the area's file
   "20-show-the-ground/15-read-the-data-files.ts", // where the data folders are
   "20-show-the-ground/00-show-the-ground.ts", // the area's named views

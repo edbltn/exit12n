@@ -5,6 +5,7 @@
 // the × or Escape closes it, and so does a press elsewhere. The facts are the data steps' own
 // (10-fetch-the-ground, 15-scan-the-structures, BORROWED.md); the licences are as the lead set them
 // down on 2026-11-02, nothing more.
+import { AREA } from "./12-know-the-area";
 import type { App, MenuName } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
 import { dressRow, sectionHtml, valueRow } from "./78-build-a-pane";
@@ -37,6 +38,10 @@ export const SOURCES: readonly Source[] = [
     { name: "Red Hat Mono", href: "https://github.com/RedHatOfficial/RedHatFont", detail: "© 2024 The Red Hat Project Authors", licence: "SIL Open Font License 1.1 (OFL)" }] },
 ];
 
+export function sourcesForThisArea(): readonly Source[] {
+  return (AREA?.mapSources as readonly Source[] | undefined) ?? SOURCES;
+}
+
 function providerHtml(p: Provider): string {
   const name = p.href ? `<a href="${escapeHtml(p.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.name)}</a>` : escapeHtml(p.name);
   return `<div class="provider">${name} <span class="detail">${escapeHtml(p.detail)}</span> <span class="licence">${escapeHtml(p.licence)}</span></div>`;
@@ -52,13 +57,13 @@ export function sourcesHtml(sources: readonly Source[]): string {
 export function aboutPlateHtml(): string {
   return `<h2 id="about-title">About this map</h2>
     <button type="button" class="close" id="about-plate-close" title="Close" aria-label="Close About this map">×</button>
-    ${sourcesHtml(SOURCES)}`;
+    ${sourcesHtml(sourcesForThisArea())}`;
 }
 
 /** About this map as a view of the window, in the panes' one system (78): no title and no close of its own (the
  *  window's header has both); one section, Sources, each source a value row whose value is its providers, each a link
  *  with its detail and its licence quiet under it. */
-export function aboutViewHtml(sources: readonly Source[] = SOURCES): string {
+export function aboutViewHtml(sources: readonly Source[] = sourcesForThisArea()): string {
   const provider = (p: Provider) => `<span class="provider">${p.href ? `<a href="${escapeHtml(p.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.name)}</a>` : escapeHtml(p.name)}`
     + `<span class="sub">${escapeHtml(p.detail)}</span><span class="sub">${escapeHtml(p.licence)}</span></span>`;
   return sectionHtml({ label: "Sources", id: "about-sources", rows: sources.map((s) => valueRow({ key: s.what, valueHtml: s.providers.map(provider).join("") })) });

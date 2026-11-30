@@ -55,6 +55,8 @@ const topMapSchema = z.object({ phaseVotes: z.enum(["upto", "exact"]).optional()
 /** areas/<key>.json: what the page takes from it (the pipelines read the rest). */
 export const areaSchema = z.object({
   key: z.string(),
+  /** A public-plan introduction and example-voting list, only when explicitly configured. */
+  publicPlan: z.object({ source: z.string().url(), title: z.string(), limitations: z.string(), provenance: z.string().optional() }).optional(),
   name: z.string(),
   /** What the toolbar's logo says (the name, when absent). */
   shortName: z.string().optional(),

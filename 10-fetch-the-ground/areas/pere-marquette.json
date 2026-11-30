@@ -1,0 +1,217 @@
+{
+  "key": "pere-marquette",
+  "name": "Père-Marquette: propose and vote on the map",
+  "shortName": "Père-Marquette",
+  "description": "Residents propose and vote directly on the Bellechasse block. Examples from Montréal’s public plan begin with zero votes.",
+  "origin": {
+    "lat": 45.54015,
+    "lon": -73.5947
+  },
+  "scanBox": {
+    "south": 45.5365,
+    "north": 45.543,
+    "west": -73.5975,
+    "east": -73.5875
+  },
+  "views": {
+    "start": {
+      "x": 0,
+      "y": 0,
+      "headingDeg": 126,
+      "distance": 440
+    },
+    "pilot": {
+      "x": 0,
+      "y": 0,
+      "headingDeg": 126,
+      "distance": 440
+    },
+    "whole": {
+      "x": 100,
+      "y": -50,
+      "headingDeg": 126,
+      "distance": 950
+    }
+  },
+  "placeable": [
+    "car-free-block",
+    "add-tree",
+    "add-seating",
+    "add-bench",
+    "add-planter-boxes",
+    "playground",
+    "lawn",
+    "community-garden",
+    "create-your-own"
+  ],
+  "types": [
+    {
+      "id": "car-free-block",
+      "label": "Car-free block",
+      "description": "Close the Bellechasse block to cars while retaining emergency access",
+      "kind": "point",
+      "widthM": 6,
+      "shape": "circle",
+      "pin": true
+    }
+  ],
+  "families": [
+    {
+      "id": "public-plan",
+      "label": "Public plan",
+      "hue": 0,
+      "keywords": [],
+      "types": {
+        "car-free-block": []
+      }
+    }
+  ],
+  "welcome": false,
+  "askName": false,
+  "contours": false,
+  "verticalExaggeration": 1,
+  "publicExamples": [
+    {
+      "id": "mtl-example-car-free",
+      "kind": "point",
+      "typeId": "car-free-block",
+      "label": "Example: Close this block to cars",
+      "widthM": 6,
+      "shape": "circle",
+      "color": "#808080",
+      "coords": [
+        [
+          -0.35,
+          -0.15,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Example from the public plan. Project plan: pedestrians and cyclists only between Marquette and De Lanaudière; emergency and utility access remains. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    },
+    {
+      "id": "mtl-example-trees",
+      "kind": "point",
+      "typeId": "add-tree",
+      "label": "Example: Nursery trees in large planters",
+      "widthM": 7,
+      "shape": "circle",
+      "color": "#808080",
+      "coords": [
+        [
+          33.08,
+          59.92,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Example from the public plan. La pépinière: nursery trees in large pots, with fruit trees and pollinator plants. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    },
+    {
+      "id": "mtl-example-seating",
+      "kind": "point",
+      "typeId": "add-seating",
+      "label": "Example: Seating and gathering space",
+      "widthM": 5,
+      "shape": "circle",
+      "color": "#808080",
+      "coords": [
+        [
+          0.74,
+          16.01,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Example from the public plan. Both concepts: varied seating, bleachers and gathering furniture. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    },
+    {
+      "id": "mtl-example-play",
+      "kind": "point",
+      "typeId": "playground",
+      "label": "Example: Modular play area",
+      "widthM": 12,
+      "shape": "square",
+      "color": "#808080",
+      "coords": [
+        [
+          -39.69,
+          -38.88,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Example from the public plan. La pépinière: modular sports and play installations. Retissage-ratissage also proposes swings and a sandbox. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    },
+    {
+      "id": "mtl-example-bike-link",
+      "kind": "line",
+      "typeId": "add-a-path",
+      "label": "Example: Keep the pedestrian and bike link",
+      "widthM": 3,
+      "shape": null,
+      "color": "#808080",
+      "coords": [
+        [
+          80.51,
+          109.63,
+          0
+        ],
+        [
+          -81.21,
+          -109.92,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Example from the public plan. Project plan: preserve the REV bike connection and safe pedestrian and bicycle access. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    }
+  ],
+  "publicPlan": {
+    "source": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
+    "title": "Père-Marquette · Bellechasse block",
+    "limitations": "Approximate example locations on a flat map; building heights are illustrative. This is not an official city consultation.",
+    "provenance": "10-fetch-the-ground/data/pere-marquette/provenance.json"
+  },
+  "mapSources": [
+    {
+      "what": "Public-plan examples",
+      "providers": [
+        {
+          "name": "Ville de Montréal",
+          "href": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
+          "detail": "Two preliminary concepts, November 18, 2026. Approximate example locations; independent prototype.",
+          "licence": "Linked public plan; no concept images reproduced"
+        }
+      ]
+    },
+    {
+      "what": "Ground",
+      "providers": [
+        {
+          "name": "Schematic flat ground",
+          "href": null,
+          "detail": "No DEM or aerial imagery. Illustrative heights where no measured building height is available.",
+          "licence": "Prototype geometry"
+        }
+      ]
+    },
+    {
+      "what": "Map layers",
+      "providers": [
+        {
+          "name": "OpenStreetMap contributors",
+          "href": "https://www.openstreetmap.org/copyright",
+          "detail": "Clipped streets, parks and building footprints",
+          "licence": "Open Database License (ODbL)"
+        },
+        {
+          "name": "Montréal open data",
+          "href": "https://donnees.montreal.ca/dataset/arbres",
+          "detail": "Clipped public-tree inventory: locations, trunk diameters and species. Tree dimensions and sidewalk strips are inferred; see Map data and assumptions.",
+          "licence": "CC BY 4.0"
+        }
+      ]
+    }
+  ]
+}

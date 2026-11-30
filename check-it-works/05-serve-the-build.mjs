@@ -18,6 +18,9 @@ const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const port = Number(opt("--port", "5180"));
 const base = opt("--base", "/exit12n/");
+const area = opt("--area", "");
+if (area && !/^[a-z0-9-]+$/.test(area)) throw new Error("--area must be an area key");
+if (area) process.env.EXIT12N_AREA = area;
 const root = resolve(new URL("..", import.meta.url).pathname);
 const dist = resolve(opt("--dist", join(root, "dist"))); // another folder leaves dist/ to a publish that is using it
 // --gl metal: every check runs on this Mac's GPU, still headless (03-use-the-gpu.mjs is loaded before each)
@@ -112,8 +115,8 @@ try {
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const errors = [];
-    page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
-    page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon")) errors.push(`console: ${m.text().slice(0, 300)}`); });
+    page.on("pageerror", (e) => { errors.push(`pageerror: ${e.message}`); console.log(`pageerror: ${e.message}`); });
+    page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon")) { errors.push(`console: ${m.text().slice(0, 300)}`); console.log(`console: ${m.text().slice(0, 300)}`); } });
     // The page notes the moment the terrain shows (the structures start right after it, faster than a
     // round trip from here), so the first paint is what was asked for up to that moment.
     await page.addInitScript(() => {
@@ -122,7 +125,9 @@ try {
     served = [];
     const t0 = Date.now();
     await page.goto(`${url}?view=default`, { waitUntil: "load" });
+    if (errors.length) throw new Error(errors.join("; "));
     await page.waitForFunction(() => !!window.__groundAt || !!window.exit12n?.state?.error, null, { timeout: 180_000 });
+    console.log('loaded state:', await page.evaluate(() => ({ phase: window.exit12n?.state?.phase, error: window.exit12n?.state?.error })));
     const groundAt = await page.evaluate(() => window.__groundAt ?? Date.now());
     const groundMs = groundAt - t0;
     await page.waitForFunction(() => (window.exit12n?.state?.structuresLoaded === true && window.exit12n.state.streetsLoaded === true) || !!window.exit12n?.state?.error, null, { timeout: 180_000 });
@@ -143,11 +148,16 @@ try {
 
   // ── the checks against the build, one at a time, each pointed at this API ──
   const before = await fetch(`${api}/submissions`).then((r) => r.json()).then((l) => l.length);
-  const checks = ["10-shoot-the-ground.mjs", "12-read-the-scale.mjs", "13-place-the-scale.mjs", "20-draw-and-vote.mjs", "22-shape-a-path.mjs", "24-pick-and-copy.mjs", "25-see-the-neighbours.mjs", "27-suggest-your-own.mjs", "28-undo-and-redo.mjs", "32-list-the-proposals.mjs", "36-pick-the-parkway.mjs", "38-open-on-a-phone.mjs", "39-steer-on-a-phone.mjs", "41-find-me-on-a-phone.mjs", "42-hold-it-in-the-hand.mjs", "43-speak-in-voice-mode.mjs", "44-keep-the-controls-still.mjs", "45-open-while-the-api-sleeps.mjs", "70-keep-the-light-constant.mjs", "72-keep-the-objects-solid.mjs", "74-speak-a-command.mjs", "76-find-a-place-by-voice.mjs", "83-speak-a-curved-path.mjs", ...(voiceLogKey ? ["77-log-what-was-said.mjs"] : [])] // 38 (11/10) on an emulated phone, 39 and 41 (11/15) with touch gestures and the visitor's location; // the 11/3 checks (12, 22, 24, 28, 32, 70) and 11/4's 34 and 36 run here too
+  const inheritedChecks = ["10-shoot-the-ground.mjs", "12-read-the-scale.mjs", "13-place-the-scale.mjs", "20-draw-and-vote.mjs", "22-shape-a-path.mjs", "24-pick-and-copy.mjs", "25-see-the-neighbours.mjs", "27-suggest-your-own.mjs", "28-undo-and-redo.mjs", "32-list-the-proposals.mjs", "36-pick-the-parkway.mjs", "38-open-on-a-phone.mjs", "39-steer-on-a-phone.mjs", "41-find-me-on-a-phone.mjs", "42-hold-it-in-the-hand.mjs", "43-speak-in-voice-mode.mjs", "44-keep-the-controls-still.mjs", "45-open-while-the-api-sleeps.mjs", "70-keep-the-light-constant.mjs", "72-keep-the-objects-solid.mjs", "74-speak-a-command.mjs", "76-find-a-place-by-voice.mjs", "83-speak-a-curved-path.mjs", ...(voiceLogKey ? ["77-log-what-was-said.mjs"] : [])] // 38 (11/10) on an emulated phone, 39 and 41 (11/15) with touch gestures and the visitor's location; // the 11/3 checks (12, 22, 24, 28, 32, 70) and 11/4's 34 and 36 run here too
+  const publicPlan = area && JSON.parse(readFileSync(join(root, '10-fetch-the-ground/areas', area + '.json'), 'utf8')).publicPlan;
+  // NYC gesture checks use NYC coordinates. A public-plan area exercises its own first view and real
+  // local votes through the same built client and throwaway API, never through the live service.
+  if (publicPlan && !own) throw new Error('public-plan suite requires its own throwaway API');
+  const checks = publicPlan ? ['95-smoke-public-examples.mjs'] : inheritedChecks;
   ok = budgetOk;
   for (const c of checks) {
     const outShot = `shots/build-${c.replace(/\.mjs$/, "")}.png`;
-    const extra = c.startsWith("77-") ? ["--key", voiceLogKey] : [];
+    const extra = c.startsWith("77-") ? ["--key", voiceLogKey] : c === "95-smoke-public-examples.mjs" ? ["--local-vote"] : [];
     const shared = args.includes("--allow-shared") ? ["--allow-shared"] : [];
     let text = "";
     const code = await withTheLock(() => {
@@ -156,13 +166,14 @@ try {
       child.stderr.on("data", (d) => { text += d; });
       return new Promise((r) => child.on("close", r));
     });
+    if (code !== 0) console.log(text.slice(-6000));
     const lines = text.split("\n").filter((l) => /PASS|FAIL|SKIPPED|page errors|pageerror|console:|took /.test(l));
     console.log(`${c} (exit ${code}):\n  ${lines.join("\n  ")}`);
     ok &&= code === 0;
   }
   const after = await fetch(`${api}/submissions`).then((r) => r.json()).then((l) => l.length);
-  const storeOk = after === before;
-  console.log(storeOk ? `Store: PASS (${after} drawings after the checks, as before)` : `Store: FAIL (${before} drawings before the checks, ${after} after)`);
+  const storeOk = publicPlan ? after === before + 1 : after === before;
+  console.log(storeOk ? `Store: PASS (${after} drawings after the checks${publicPlan ? "; one local resident proposal retained for inspection" : ", as before"})` : `Store: FAIL (${before} drawings before the checks, ${after} after)`);
   ok &&= storeOk;
 } catch (e) {
   console.log(`Built bundle: FAIL (stopped: ${String(e?.message ?? e)})`);

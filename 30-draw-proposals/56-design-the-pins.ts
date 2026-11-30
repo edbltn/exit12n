@@ -203,6 +203,7 @@ export const ICONS: Readonly<Record<string, Icon>> = {
   "extend-crossing-time": icon(`${o(12, 13.5, 7.5)}M10 3h4M12 3v3M12 10v7M8.5 13.5h7`),
   "ban-turn-on-red": icon(`${o(12, 12, 9)}M5.6 5.6l12.8 12.8M9 17v-5a2 2 0 0 1 2-2h4.5M13.5 7.5L16 10l-2.5 2.5`),
   "street-redesign": icon(ROAD),
+  "car-free-block": icon("M8 3L3 21M16 3l5 18M5 12h14"),
   "granite-blocks": icon("M3 13h9v7H3zM12 13h9v7h-9zM7.5 6h9v7h-9z"),
   // one's own
   "create-your-own": icon("M4 20l1-5L16 4l4 4L9 19zM14 6l4 4M5 15l4 4"),

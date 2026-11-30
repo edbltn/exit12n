@@ -253,6 +253,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="exit12n votes", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.state.store = open_store(COUNT_IDENTITY)
+from seed_public_examples import seed_area
+seed_area(app.state.store, os.environ.get("EXIT12N_AREA", ""))
 app.state.limits = Limits.from_env()
 # Outermost last: the origin lock (49-hold-back-a-flood.py) before anything, then CORS, then the rate limits and the
 # body bound inside it, so a 429 or a 413 carries the CORS headers a page needs to read it.

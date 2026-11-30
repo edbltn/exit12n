@@ -1,0 +1,80 @@
+{
+ "area": "pere-marquette",
+ "generated": "2026-11-30T22:53:40+00:00",
+ "board": {
+  "south": 45.5365,
+  "north": 45.543,
+  "west": -73.5975,
+  "east": -73.5875
+ },
+ "sources": {
+  "osm": {
+   "what": "streets, parks, building footprints, pitches, crossings, signals",
+   "call": "https://api.openstreetmap.org/api/0.6/map?bbox=<board>",
+   "fetched": "2026-11-30",
+   "licence": "ODbL 1.0, © OpenStreetMap contributors",
+   "file": "osm-raw.xml"
+  },
+  "trees": {
+   "what": "public-tree inventory rows inside the board",
+   "resource": "64e28fe6-ef37-437a-972d-d1d3f1f7d891",
+   "dataset": "https://donnees.montreal.ca/dataset/arbres",
+   "fetched": "2026-11-30",
+   "licence": "CC BY 4.0, Ville de Montréal",
+   "file": "trees-raw.json"
+  }
+ },
+ "counts": {
+  "trees": 1728,
+  "treesMatched": 1439,
+  "inventoryTrees": 1439,
+  "buildings": 847,
+  "buildingTriangles": 13801,
+  "buildingsHeightTagged": 0,
+  "buildingsLevelsTagged": 38,
+  "buildingsHeightAssumed": 810,
+  "footprints": 848,
+  "decks": 0,
+  "portals": 0,
+  "piers": 0,
+  "seawalls": 0,
+  "shoreLines": 0,
+  "bridgeElevationPoints": 0,
+  "streetWays": 732,
+  "crossings": 202,
+  "signals": 29,
+  "features": 22,
+  "playAreas": 18,
+  "facilities": 13,
+  "parkBuildings": 3,
+  "easementM2": 157390.0
+ },
+ "inferred": [
+  "ground height (flat 0 m, no DEM)",
+  "building heights without a height or levels tag",
+  "tree heights and crown radii (from DHP)",
+  "road widths and sidewalks",
+  "no aerial photo: a neutral colour tile"
+ ],
+ "notLoaded": "the City's sidewalk, roadway and building layers are whole-city downloads; none is used here",
+ "grids": {
+  "inner": {
+   "cells": [
+    780,
+    724
+   ],
+   "cellM": 1.0
+  },
+  "middle": {
+   "cells": [
+    195,
+    181
+   ],
+   "cellM": 4.0
+  }
+ },
+ "streets": {
+  "ground": 1576386,
+  "lines": 39732
+ }
+}

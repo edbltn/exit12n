@@ -25,6 +25,7 @@ function listWebDataFiles(exists: (f: string) => boolean = (f) => existsSync(her
   const ground = `10-fetch-the-ground/data${under}`, scan = `15-scan-the-structures/data${under}`;
   // streets.json carries the walk paths people can propose to move or remove (30-draw-proposals/65-pick-what-is-there.ts)
   const files: string[] = [`${ground}/region.json`, `${ground}/${area ? "site.json" : "site-view.json"}`, `${ground}/site-features.geojson`, `${ground}/${area ? "streets.json" : "streets-view.json"}`];
+  if (area && exists(`${ground}/provenance.json`)) files.push(`${ground}/provenance.json`);
   if (area) files.push(`${ground}/in-the-park.json`); // the park area's facilities and buildings (10-fetch-the-ground/57-find-what-is-in-the-park.py)
   // Ship the inner grid and only the coarser grids it names.  Pipeline-only
   // grids stay on disk; copying one cannot improve the first view.

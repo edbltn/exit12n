@@ -350,10 +350,20 @@ export class DrawingTool {
   }
   /** How strongly each drawing shows, from step 55's view and width fade: 0 hidden, under 1 fainter. */
   opacityOf: (s: Submission) => number = () => 1;
+  /** Explicit illustrative previews may stand before anyone supports them. This is display state only:
+   *  it never supplies votes to hasSupport or to the top-map ranking. Empty on ordinary maps. */
+  private publicExampleIds = new Set<string>();
+  showPublicExamples(ids: readonly string[]): void {
+    if (ids.length === this.publicExampleIds.size && ids.every(id => this.publicExampleIds.has(id))) return;
+    this.publicExampleIds = new Set(ids);
+    this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
+  }
+
   /** How strongly a drawing shows: the selection, a drawing being placed and a suggestion's target in full; one fading
    *  after an undo or a redo by its fade; otherwise step 55's view and width fade, and the top map's (this
    *  phase's losers faint, the rest hidden). */
   strength(s: Submission): number {
+    if (this.publicExampleIds.has(s.id)) return 1;
     const l = this.lingering.get(s.id);
     if (l) return lingerStrength(l);
     if (this.topFilter && s.authorId !== this.deps.authorId && !this.ownPlacedIds.has(s.id) && (s.phase ?? 0) >= this.topFilter.phase) return 0;
@@ -363,6 +373,7 @@ export class DrawingTool {
   /** How strongly an object stands (a translucent copy while it fades in or out, or is a faint loser on the top map):
    *  1 unless it is fading, and not the width fade (their objects stay whole). */
   objectStrength(s: Submission): number {
+    if (this.publicExampleIds.has(s.id)) return 1;
     const l = this.lingering.get(s.id);
     if (l) return lingerStrength(l);
     if (this.topFilter && s.authorId !== this.deps.authorId && !this.ownPlacedIds.has(s.id) && (s.phase ?? 0) >= this.topFilter.phase) return 0;
@@ -387,7 +398,7 @@ export class DrawingTool {
   eligibleRows(): Submission[] {
     const f = this.topFilter;
     if (!f) return this.submissions();
-    return this.submissions().filter((s) => s.authorId === this.deps.authorId || this.ownPlacedIds.has(s.id) || (s.phase ?? 0) < f.phase);
+    return this.submissions().filter((s) => this.publicExampleIds.has(s.id) || s.authorId === this.deps.authorId || this.ownPlacedIds.has(s.id) || (s.phase ?? 0) < f.phase);
   }
   private get protectedIds(): ReadonlySet<string> { return new Set(this.suggestion ? [this.suggestion.targetId] : []); }
   style: Style = styleOf(defaultTypeFor("point"));
@@ -628,7 +639,7 @@ export class DrawingTool {
   visibleChanges(): Submission[] { return this.shown().filter((s) => isChange(s) && (changeOf(s.typeId)!.action !== "remove" || removalLeadsOn(s) || s.id === this.selectedId)); }
   private shown(): Submission[] {
     const sel = (id: string) => this.ids.includes(id);
-    const out = [...this.subs.values()].filter((s) => (hasSupport(s) || this.pending.has(s.id) || sel(s.id) || this.lingering.has(s.id)) && (this.showOthers || this.mine(s) || sel(s.id))
+    const out = [...this.subs.values()].filter((s) => (hasSupport(s) || this.publicExampleIds.has(s.id) || this.pending.has(s.id) || sel(s.id) || this.lingering.has(s.id)) && (this.showOthers || this.mine(s) || sel(s.id))
       && (!this.hiddenIds.has(s.id) || sel(s.id) || this.lingering.has(s.id)) && this.strength(s) > 0);
     // a proposal dropped from the tool while it fades (an unsaved one withdrawn) still stands from its snapshot
     for (const [id, l] of this.lingering) if (!this.subs.has(id) && lingerStrength(l) > 0) out.push(l.sub);

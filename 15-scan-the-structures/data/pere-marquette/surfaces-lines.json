@@ -1,0 +1,305 @@
+{
+ "origin": {
+  "lat": 45.54015,
+  "lon": -73.5947
+ },
+ "encoding": "delta",
+ "classes": [
+  "white",
+  "yellow",
+  "wear",
+  "ballast",
+  "steel",
+  "tie",
+  "tunnel"
+ ],
+ "fields": [
+  "x",
+  "y",
+  "z",
+  "class"
+ ],
+ "vertexFile": "surfaces-lines.i16",
+ "indexFile": "surfaces-lines.u16",
+ "vertexCount": 55864,
+ "triangleCount": 39732,
+ "trianglesByClass": {
+  "white": 4476,
+  "yellow": 8494,
+  "wear": 24112,
+  "ballast": 338,
+  "steel": 672,
+  "tie": 1640,
+  "tunnel": 0
+ },
+ "tiles": [
+  {
+   "origin": [
+    -208.91,
+    -299.06,
+    0.08
+   ],
+   "vertexOffset": 0,
+   "vertexCount": 216,
+   "indexOffset": 0,
+   "indexCount": 498
+  },
+  {
+   "origin": [
+    -208.54,
+    -78.48,
+    0.08
+   ],
+   "vertexOffset": 216,
+   "vertexCount": 115,
+   "indexOffset": 498,
+   "indexCount": 261
+  },
+  {
+   "origin": [
+    -208.58,
+    134.41,
+    0.08
+   ],
+   "vertexOffset": 331,
+   "vertexCount": 128,
+   "indexOffset": 759,
+   "indexCount": 294
+  },
+  {
+   "origin": [
+    -208.93,
+    257.52,
+    0.08
+   ],
+   "vertexOffset": 459,
+   "vertexCount": 348,
+   "indexOffset": 1053,
+   "indexCount": 714
+  },
+  {
+   "origin": [
+    -121.07,
+    -402.66,
+    0.08
+   ],
+   "vertexOffset": 807,
+   "vertexCount": 29,
+   "indexOffset": 1767,
+   "indexCount": 63
+  },
+  {
+   "origin": [
+    -100.01,
+    -299.95,
+    0.08
+   ],
+   "vertexOffset": 836,
+   "vertexCount": 1712,
+   "indexOffset": 1830,
+   "indexCount": 3948
+  },
+  {
+   "origin": [
+    -100.37,
+    -99.81,
+    0.08
+   ],
+   "vertexOffset": 2548,
+   "vertexCount": 2709,
+   "indexOffset": 5778,
+   "indexCount": 5943
+  },
+  {
+   "origin": [
+    -100.19,
+    99.97,
+    0.08
+   ],
+   "vertexOffset": 5257,
+   "vertexCount": 2261,
+   "indexOffset": 11721,
+   "indexCount": 4833
+  },
+  {
+   "origin": [
+    -99.85,
+    258.08,
+    0.08
+   ],
+   "vertexOffset": 7518,
+   "vertexCount": 2717,
+   "indexOffset": 16554,
+   "indexCount": 5811
+  },
+  {
+   "origin": [
+    109.41,
+    -402.6,
+    0.08
+   ],
+   "vertexOffset": 10235,
+   "vertexCount": 154,
+   "indexOffset": 22365,
+   "indexCount": 294
+  },
+  {
+   "origin": [
+    99.89,
+    -299.81,
+    0.08
+   ],
+   "vertexOffset": 10389,
+   "vertexCount": 4817,
+   "indexOffset": 22659,
+   "indexCount": 10251
+  },
+  {
+   "origin": [
+    100.22,
+    -100.29,
+    0.08
+   ],
+   "vertexOffset": 15206,
+   "vertexCount": 2383,
+   "indexOffset": 32910,
+   "indexCount": 4923
+  },
+  {
+   "origin": [
+    100.08,
+    100.07,
+    0.08
+   ],
+   "vertexOffset": 17589,
+   "vertexCount": 3570,
+   "indexOffset": 37833,
+   "indexCount": 7878
+  },
+  {
+   "origin": [
+    99.84,
+    257.93,
+    0.08
+   ],
+   "vertexOffset": 21159,
+   "vertexCount": 2419,
+   "indexOffset": 45711,
+   "indexCount": 5385
+  },
+  {
+   "origin": [
+    247.94,
+    -402.74,
+    0.08
+   ],
+   "vertexOffset": 23578,
+   "vertexCount": 122,
+   "indexOffset": 51096,
+   "indexCount": 240
+  },
+  {
+   "origin": [
+    300.02,
+    -299.92,
+    0.08
+   ],
+   "vertexOffset": 23700,
+   "vertexCount": 5040,
+   "indexOffset": 51336,
+   "indexCount": 10692
+  },
+  {
+   "origin": [
+    299.86,
+    -99.98,
+    0.08
+   ],
+   "vertexOffset": 28740,
+   "vertexCount": 3927,
+   "indexOffset": 62028,
+   "indexCount": 8247
+  },
+  {
+   "origin": [
+    300.08,
+    99.9,
+    0.08
+   ],
+   "vertexOffset": 32667,
+   "vertexCount": 4808,
+   "indexOffset": 70275,
+   "indexCount": 10314
+  },
+  {
+   "origin": [
+    299.99,
+    257.3,
+    0.08
+   ],
+   "vertexOffset": 37475,
+   "vertexCount": 1590,
+   "indexOffset": 80589,
+   "indexCount": 3450
+  },
+  {
+   "origin": [
+    507.16,
+    -402.73,
+    0.08
+   ],
+   "vertexOffset": 39065,
+   "vertexCount": 317,
+   "indexOffset": 84039,
+   "indexCount": 582
+  },
+  {
+   "origin": [
+    480.48,
+    -300.15,
+    0.08
+   ],
+   "vertexOffset": 39382,
+   "vertexCount": 5793,
+   "indexOffset": 84621,
+   "indexCount": 11328
+  },
+  {
+   "origin": [
+    479.85,
+    -100.15,
+    0.08
+   ],
+   "vertexOffset": 45175,
+   "vertexCount": 6170,
+   "indexOffset": 95949,
+   "indexCount": 13584
+  },
+  {
+   "origin": [
+    480.21,
+    99.91,
+    0.08
+   ],
+   "vertexOffset": 51345,
+   "vertexCount": 2237,
+   "indexOffset": 109533,
+   "indexCount": 4869
+  },
+  {
+   "origin": [
+    480.23,
+    258.73,
+    0.08
+   ],
+   "vertexOffset": 53582,
+   "vertexCount": 2282,
+   "indexOffset": 114402,
+   "indexCount": 4794
+  }
+ ],
+ "sources": {
+  "markings": "OpenStreetMap in 10-fetch-the-ground/data/streets.json",
+  "railways": "OpenStreetMap's railway=rail in 10-fetch-the-ground/data/site.json; rail decks from decks.json"
+ }
+}

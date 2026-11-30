@@ -1,0 +1,24 @@
+/* This prototype uses plain reading surfaces; the underlying map tools are inherited. */
+body[data-public-examples] { --paper: #fff; --ink: #202020; --ink-strong: #111; --accent: #245b89; --plate-bg: #fff; --plate-tint: #fff; --plate-blur: none; --plate-line: #aaa; --font-main: Arial, sans-serif; }
+body[data-public-examples] .plate, body[data-public-examples] .popover { box-shadow: none; backdrop-filter: none; border: 0; }
+#public-plan-intro { position: absolute; inset: 0 0 auto; z-index: 800; background: #fff; padding: 12px 16px; font: 14px/1.5 Arial, sans-serif; color: #202020; }
+#public-plan-intro p { margin: 0; max-width: 74ch; }
+#public-plan-intro p + p { margin-top: 6px; }
+#public-plan-intro .ground-limits { color: #555; font-size: 12px; }
+#public-plan-intro a, #public-plan-examples a { color: #245b89; }
+body[data-public-examples] #scene { top: var(--public-intro-height, 150px); }
+body[data-public-examples] #chrome { top: calc(var(--public-intro-height, 150px) + 10px) !important; }
+#public-plan-examples { position: absolute; left: 0; bottom: 0; width: 450px; max-width: 100%; box-sizing: border-box; z-index: 650; padding: 12px 16px; background: #fff; color: #202020; font: 14px/1.5 Arial, sans-serif; max-height: 40vh; overflow: auto; }
+#public-plan-examples[hidden] { display: none; }
+#public-plan-examples p { margin: 0 0 12px; }
+.public-example { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px 8px; align-items: center; margin: 0 0 12px; }
+.public-example .example-name { grid-column: 1 / -1; border: 0; text-align: left; padding: 0; text-decoration: underline; background: #fff; font-weight: 600; min-height: 28px; }
+.public-example button { border: 1px solid #888; padding: 4px 9px; min-height: 36px; background: #fff; cursor: pointer; }
+.public-example button[aria-pressed="true"] { border-color: #245b89; color: #245b89; }
+.public-example span, .public-example a { font-size: 12px; }
+@media (max-width: 600px) {
+  .public-example button { min-height: 44px; }
+  #public-plan-intro { padding: 10px 12px; font-size: 13px; }
+  #public-plan-examples { width: 100%; max-height: 31vh; padding: 10px 12px; }
+  body[data-public-examples] .camera-tip { display: none; }
+}

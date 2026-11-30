@@ -31,3 +31,5 @@ Until 2026-10-28 the proposals' models were ten files from Kenney's Furniture, C
 `35-model-the-furniture` (Exit 12N's own, nothing borrowed; Poly Haven was searched and had nothing in a flat-colour
 low-poly style), and their files, rows and `License-Kenney.txt` removed. The textures above remain: 268 KB (under
 2 MB), none in the first paint.
+
+Père-Marquette adds a clipped Montréal base map from OpenStreetMap contributors (ODbL) and Montréal open data (CC BY 4.0), documented in its ground pipeline and provenance. Example proposals paraphrase the city's [public project plan](https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239); no concept images are copied. Ground is schematic and flat, with illustrative heights where no measured building height exists.

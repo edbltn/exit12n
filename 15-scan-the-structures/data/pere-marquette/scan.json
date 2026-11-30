@@ -1,0 +1,30 @@
+{
+ "origin": {
+  "lat": 45.54015,
+  "lon": -73.5947
+ },
+ "box": {
+  "south": 45.5365,
+  "north": 45.543,
+  "west": -73.5975,
+  "east": -73.5875
+ },
+ "counts": {
+  "trees": 1728,
+  "treesMatched": 1439,
+  "inventoryTrees": 1439,
+  "buildings": 847,
+  "buildingTriangles": 13801,
+  "buildingsHeightTagged": 0,
+  "buildingsLevelsTagged": 38,
+  "buildingsHeightAssumed": 810,
+  "footprints": 848,
+  "decks": 0,
+  "portals": 0,
+  "piers": 0,
+  "seawalls": 0,
+  "shoreLines": 0,
+  "bridgeElevationPoints": 0
+ },
+ "source": "clipped OpenStreetMap and Montr\u00e9al open data; flat ground (see provenance.json)"
+}

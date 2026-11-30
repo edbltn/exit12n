@@ -842,3 +842,7 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
   `20-show-the-ground/city-edit-2line.svg`, a byte-for-byte copy, inlined so it takes the bar's ink, on both apps. Its letters
   are outlines centred in their tiles (within half a pixel on screen). It is a little wider than the mark drawn before, so the
   bar's squares are 34 px on a desk (35 before) and 32 at 390, and the touch bar is 487 px wide to keep 44 px squares. Check 64.
+
+## Père-Marquette prototype (2026-11-30)
+
+- Separate Montréal area and deployment environment, using Riverside's existing software and a clipped local base map. Five sourced public-plan examples start with no votes; proposal and for/against controls are visible on first open. Local verification and live URL are recorded in the Montréal task report outside the repository.

@@ -1,0 +1,44 @@
+{
+ "bbox": [
+  -73.5975,
+  45.5365,
+  -73.5875,
+  45.543
+ ],
+ "width": 780,
+ "height": 724,
+ "cellLatDeg": 8.977900552489799e-06,
+ "cellLonDeg": 1.282051282050116e-05,
+ "cellNorthM": 1.0,
+ "cellEastM": 0.9996168716115627,
+ "origin": {
+  "lat": 45.54015,
+  "lon": -73.5947
+ },
+ "rowOrder": "north-first",
+ "minHeight": 0.0,
+ "maxHeight": 0.0,
+ "heightsFile": "heights.f32",
+ "int16": {
+  "file": "heights.i16",
+  "scale": 0.01,
+  "offset": 0.0,
+  "noData": -32768
+ },
+ "orthoFile": "ortho.jpg",
+ "orthoPx": [
+  16,
+  16
+ ],
+ "orthoWebFile": "ortho-web.jpg",
+ "despiked": false,
+ "sources": {
+  "dem": "none: flat schematic ground at 0 m; no terrain downloaded, no height here is surveyed",
+  "ortho": "none: a flat neutral colour tile, no aerial photo"
+ },
+ "role": "inner",
+ "regionFile": "region.json",
+ "coarserFiles": [
+  "heights-middle.json"
+ ]
+}

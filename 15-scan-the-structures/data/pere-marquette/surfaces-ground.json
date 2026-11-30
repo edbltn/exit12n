@@ -1,0 +1,484 @@
+{
+ "origin": {
+  "lat": 45.54015,
+  "lon": -73.5947
+ },
+ "encoding": "delta",
+ "classes": [
+  "roadbed",
+  "median",
+  "sidewalk",
+  "footway",
+  "lawn",
+  "water",
+  "curb",
+  "tennis",
+  "basketball",
+  "pitch",
+  "playground",
+  "plaza"
+ ],
+ "fields": [
+  "x",
+  "y",
+  "z",
+  "class"
+ ],
+ "vertexFile": "surfaces-ground.i16",
+ "indexFile": "surfaces-ground.u16",
+ "vertexCount": 953861,
+ "triangleCount": 1576386,
+ "trianglesByClass": {
+  "roadbed": 206394,
+  "median": 0,
+  "sidewalk": 101844,
+  "footway": 6928,
+  "lawn": 975856,
+  "water": 0,
+  "curb": 68878,
+  "tennis": 0,
+  "basketball": 3394,
+  "pitch": 197320,
+  "playground": 15772,
+  "plaza": 0
+ },
+ "tiles": [
+  {
+   "origin": [
+    -208.82,
+    -279.73,
+    -0.02
+   ],
+   "vertexOffset": 0,
+   "vertexCount": 1532,
+   "indexOffset": 0,
+   "indexCount": 3888
+  },
+  {
+   "origin": [
+    -209.15,
+    -104.81,
+    -0.02
+   ],
+   "vertexOffset": 1532,
+   "vertexCount": 995,
+   "indexOffset": 3888,
+   "indexCount": 2520
+  },
+  {
+   "origin": [
+    -209.15,
+    107.93,
+    -0.02
+   ],
+   "vertexOffset": 2527,
+   "vertexCount": 952,
+   "indexOffset": 6408,
+   "indexCount": 2412
+  },
+  {
+   "origin": [
+    -209.15,
+    268.72,
+    -0.02
+   ],
+   "vertexOffset": 3479,
+   "vertexCount": 1063,
+   "indexOffset": 8820,
+   "indexCount": 2646
+  },
+  {
+   "origin": [
+    -82.97,
+    -403.15,
+    -0.02
+   ],
+   "vertexOffset": 4542,
+   "vertexCount": 296,
+   "indexOffset": 11466,
+   "indexCount": 750
+  },
+  {
+   "origin": [
+    -99.53,
+    -299.65,
+    -0.02
+   ],
+   "vertexOffset": 4838,
+   "vertexCount": 34564,
+   "indexOffset": 12216,
+   "indexCount": 148014
+  },
+  {
+   "origin": [
+    -149.85,
+    -150.0,
+    -0.02
+   ],
+   "vertexOffset": 39402,
+   "vertexCount": 10795,
+   "indexOffset": 160230,
+   "indexCount": 43281
+  },
+  {
+   "origin": [
+    -149.97,
+    -49.69,
+    -0.02
+   ],
+   "vertexOffset": 50197,
+   "vertexCount": 26823,
+   "indexOffset": 203511,
+   "indexCount": 128406
+  },
+  {
+   "origin": [
+    -50.06,
+    -149.9,
+    -0.02
+   ],
+   "vertexOffset": 77020,
+   "vertexCount": 43914,
+   "indexOffset": 331917,
+   "indexCount": 243159
+  },
+  {
+   "origin": [
+    -49.52,
+    -50.08,
+    -0.02
+   ],
+   "vertexOffset": 120934,
+   "vertexCount": 49752,
+   "indexOffset": 575076,
+   "indexCount": 258072
+  },
+  {
+   "origin": [
+    -149.34,
+    50.0,
+    -0.02
+   ],
+   "vertexOffset": 170686,
+   "vertexCount": 23010,
+   "indexOffset": 833148,
+   "indexCount": 111045
+  },
+  {
+   "origin": [
+    -150.0,
+    150.0,
+    -0.02
+   ],
+   "vertexOffset": 193696,
+   "vertexCount": 3706,
+   "indexOffset": 944193,
+   "indexCount": 10986
+  },
+  {
+   "origin": [
+    -50.67,
+    49.26,
+    -0.02
+   ],
+   "vertexOffset": 197402,
+   "vertexCount": 42468,
+   "indexOffset": 955179,
+   "indexCount": 244785
+  },
+  {
+   "origin": [
+    -50.36,
+    149.75,
+    -0.02
+   ],
+   "vertexOffset": 239870,
+   "vertexCount": 33011,
+   "indexOffset": 1199964,
+   "indexCount": 173391
+  },
+  {
+   "origin": [
+    -100.13,
+    258.65,
+    -0.02
+   ],
+   "vertexOffset": 272881,
+   "vertexCount": 7577,
+   "indexOffset": 1373355,
+   "indexCount": 20043
+  },
+  {
+   "origin": [
+    104.7,
+    -403.15,
+    -0.02
+   ],
+   "vertexOffset": 280458,
+   "vertexCount": 569,
+   "indexOffset": 1393398,
+   "indexCount": 1413
+  },
+  {
+   "origin": [
+    50.0,
+    -349.74,
+    -0.02
+   ],
+   "vertexOffset": 281027,
+   "vertexCount": 10560,
+   "indexOffset": 1394811,
+   "indexCount": 44769
+  },
+  {
+   "origin": [
+    49.92,
+    -250.27,
+    -0.02
+   ],
+   "vertexOffset": 291587,
+   "vertexCount": 41880,
+   "indexOffset": 1439580,
+   "indexCount": 236172
+  },
+  {
+   "origin": [
+    150.0,
+    -350.0,
+    -0.02
+   ],
+   "vertexOffset": 333467,
+   "vertexCount": 13566,
+   "indexOffset": 1675752,
+   "indexCount": 59658
+  },
+  {
+   "origin": [
+    150.0,
+    -250.0,
+    -0.02
+   ],
+   "vertexOffset": 347033,
+   "vertexCount": 42270,
+   "indexOffset": 1735410,
+   "indexCount": 220953
+  },
+  {
+   "origin": [
+    49.9,
+    -149.74,
+    0.04
+   ],
+   "vertexOffset": 389303,
+   "vertexCount": 42487,
+   "indexOffset": 1956363,
+   "indexCount": 245100
+  },
+  {
+   "origin": [
+    50.01,
+    -50.51,
+    -0.02
+   ],
+   "vertexOffset": 431790,
+   "vertexCount": 37377,
+   "indexOffset": 2201463,
+   "indexCount": 212730
+  },
+  {
+   "origin": [
+    149.63,
+    -149.29,
+    -0.02
+   ],
+   "vertexOffset": 469167,
+   "vertexCount": 47623,
+   "indexOffset": 2414193,
+   "indexCount": 255135
+  },
+  {
+   "origin": [
+    149.47,
+    -50.58,
+    -0.02
+   ],
+   "vertexOffset": 516790,
+   "vertexCount": 40852,
+   "indexOffset": 2669328,
+   "indexCount": 225984
+  },
+  {
+   "origin": [
+    99.91,
+    99.59,
+    -0.02
+   ],
+   "vertexOffset": 557642,
+   "vertexCount": 63083,
+   "indexOffset": 2895312,
+   "indexCount": 282513
+  },
+  {
+   "origin": [
+    100.0,
+    258.65,
+    -0.02
+   ],
+   "vertexOffset": 620725,
+   "vertexCount": 7809,
+   "indexOffset": 3177825,
+   "indexCount": 19857
+  },
+  {
+   "origin": [
+    281.53,
+    -403.15,
+    -0.02
+   ],
+   "vertexOffset": 628534,
+   "vertexCount": 411,
+   "indexOffset": 3197682,
+   "indexCount": 1077
+  },
+  {
+   "origin": [
+    300.59,
+    -299.45,
+    -0.02
+   ],
+   "vertexOffset": 628945,
+   "vertexCount": 60578,
+   "indexOffset": 3198759,
+   "indexCount": 291603
+  },
+  {
+   "origin": [
+    249.83,
+    -149.57,
+    -0.02
+   ],
+   "vertexOffset": 689523,
+   "vertexCount": 42966,
+   "indexOffset": 3490362,
+   "indexCount": 244395
+  },
+  {
+   "origin": [
+    250.0,
+    -50.27,
+    -0.02
+   ],
+   "vertexOffset": 732489,
+   "vertexCount": 44224,
+   "indexOffset": 3734757,
+   "indexCount": 230577
+  },
+  {
+   "origin": [
+    350.58,
+    -149.98,
+    -0.02
+   ],
+   "vertexOffset": 776713,
+   "vertexCount": 41650,
+   "indexOffset": 3965334,
+   "indexCount": 241671
+  },
+  {
+   "origin": [
+    350.1,
+    -50.53,
+    -0.02
+   ],
+   "vertexOffset": 818363,
+   "vertexCount": 19505,
+   "indexOffset": 4207005,
+   "indexCount": 89739
+  },
+  {
+   "origin": [
+    299.65,
+    100.0,
+    -0.02
+   ],
+   "vertexOffset": 837868,
+   "vertexCount": 19719,
+   "indexOffset": 4296744,
+   "indexCount": 59667
+  },
+  {
+   "origin": [
+    299.76,
+    258.65,
+    -0.02
+   ],
+   "vertexOffset": 857587,
+   "vertexCount": 7254,
+   "indexOffset": 4356411,
+   "indexCount": 18474
+  },
+  {
+   "origin": [
+    480.73,
+    -402.67,
+    -0.02
+   ],
+   "vertexOffset": 864841,
+   "vertexCount": 240,
+   "indexOffset": 4374885,
+   "indexCount": 678
+  },
+  {
+   "origin": [
+    480.25,
+    -299.73,
+    -0.02
+   ],
+   "vertexOffset": 865081,
+   "vertexCount": 23682,
+   "indexOffset": 4375563,
+   "indexCount": 108453
+  },
+  {
+   "origin": [
+    480.02,
+    -100.75,
+    -0.02
+   ],
+   "vertexOffset": 888763,
+   "vertexCount": 48079,
+   "indexOffset": 4484016,
+   "indexCount": 199824
+  },
+  {
+   "origin": [
+    480.7,
+    100.0,
+    -0.02
+   ],
+   "vertexOffset": 936842,
+   "vertexCount": 10022,
+   "indexOffset": 4683840,
+   "indexCount": 26874
+  },
+  {
+   "origin": [
+    480.7,
+    258.65,
+    -0.02
+   ],
+   "vertexOffset": 946864,
+   "vertexCount": 6997,
+   "indexOffset": 4710714,
+   "indexCount": 18444
+  }
+ ],
+ "sources": {
+  "roadbed, median, sidewalk": "NYC Planimetrics in 10-fetch-the-ground/data/planimetrics.json",
+  "footway, markings": "OpenStreetMap in 10-fetch-the-ground/data/streets.json",
+  "lawn, water": "step 65's surfaces-middle.png (OSM lawns off the LiDAR canopy; the river)",
+  "tennis, basketball, pitch, playground, plaza": "OpenStreetMap via Overpass in play-areas.json",
+  "heights": "10-fetch-the-ground's heights.json and heights-middle.json (bilinear)",
+  "board": "region.json's neighbourhood outline"
+ }
+}

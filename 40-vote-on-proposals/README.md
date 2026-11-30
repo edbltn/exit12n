@@ -141,6 +141,7 @@ Run the API alone: `PYTHONPATH=10-fetch-the-ground:40-vote-on-proposals .venv/bi
 - `42-keep-the-photos.py`: Keep one photo a drawing on disk beside the votes (local only): the upload decoded as a picture by its content (JPEG, PNG or WebP, 1.5 MB at most), stood upright, and written again as a plain JPEG of at most 1280 px with no EXIF, so what is kept is never what was sent (test beside it).
 - `43-join-the-proposals.py`: Canonical joints, conditional vote transactions and their HTTP routes.
 - `44-remove-as-admin.py`: Admin mode on the server: remove any proposal keeping a copy, restore it with its votes, and the two routes that ask who is an admin on every call.
+- `44-seed-public-examples.py`: Insert an area's explicit public-plan examples at startup without creating votes or placements. Stable IDs and conflict-aware inserts preserve resident votes on later starts; other areas have no examples.
 - `45-keep-the-votes.py`: Keep the submissions and votes in SQLite or Postgres behind one interface, applying the schema changes (test beside it).
 - `46-count-the-turns.py`: User phases and atomic instead/undo transactions.
 - `47-backfill-the-turns.py`: Backfill zero-based turns and print read-only local rehearsal counts.

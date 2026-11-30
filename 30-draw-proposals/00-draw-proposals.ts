@@ -103,6 +103,8 @@ export interface DrawTools {
   setRotation(deg: number): Promise<void>;
   setLabel(text: string): Promise<void>;
   select(id: string | null): void;
+  /** Display configured public-plan previews without giving them support or votes. */
+  showPublicExamples(ids: readonly string[]): void;
   selected(): Submission | null;
   /** The selection set: select these (in this order), toggle one (as a modified click does), the ids now. */
   selectIds(ids: readonly string[]): void;
@@ -1276,6 +1278,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       }
       keepWay();
     },
+    showPublicExamples: (ids) => tool.showPublicExamples(ids),
     setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), dragging: () => !!gesture, placeDot: (p) => tool.placeDot(p), armCustom: (named) => { tool.setMode("place"); tool.style = suggestedStyle("point", named); }, select: (id) => tool.select(id), selected: () => tool.selected(),
     selectIds: (ids) => tool.selectIds(ids), toggleSelected: (id) => tool.toggleSelected(id), selectedIds: () => tool.selectedIds(),
     voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), linkVote: (mine, target) => tool.linkVote(mine, target), downvoteNearby: (id) => tool.downvoteNearby(id), joints: () => tool.joints(),
