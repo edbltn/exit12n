@@ -92,10 +92,10 @@ def main() -> None:
     os.environ["EXIT12N_RUNNING_BUNDLE"] = sha
     os.environ["PYTHONPATH"] = f"{root}/40-vote-on-proposals"
     os.chdir(root)
-    # Behind Cloud Run's front end: trust its X-Forwarded-For so the ip hash sees the participant, not the proxy. The live
+    # Address selection is explicit in hold_back_a_flood; never let arbitrary forwarded headers replace the socket. The live
     # socket (/api/live) runs on the websockets library, named so a missing one fails at start rather than refusing upgrades.
     os.execvp("uvicorn", ["uvicorn", "serve_the_votes:app", "--host", "0.0.0.0", "--port", os.environ.get("PORT", "8080"),
-                          "--proxy-headers", "--forwarded-allow-ips=*", "--ws", "websockets"])
+                          "--no-proxy-headers", "--ws", "websockets"])
 
 
 if __name__ == "__main__":

@@ -274,7 +274,7 @@ app.state.limits = Limits.from_env()
 app.add_middleware(BoundBody)
 app.add_middleware(HoldBack)
 app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_origin_regex=None if ALLOWED_ORIGINS else LOCALHOST,
-                   allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "X-Voter-Id", "X-Voter-Name", "Authorization"],
+                   allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "X-Voter-Id", "X-Device-Token", "X-Voter-Name", "Authorization"],
                    expose_headers=["Retry-After"])
 app.add_middleware(OriginLock)
 
@@ -346,7 +346,9 @@ async def unprocessable(_request: Request, exc: RequestValidationError) -> JSONR
 
 
 from know_the_people import router as people_router, row_of  # noqa: E402
+from issue_device_ids import router as device_router
 
+app.include_router(device_router)
 app.include_router(people_router)
 from join_the_proposals import router as joint_router
 app.include_router(joint_router)
@@ -381,8 +383,12 @@ def identity(request: Request, voter: str | None) -> tuple[str, str]:
         if user is None:
             raise HTTPException(401, "session ended")
         device = user["id"]
-    elif store.user_state(device, now_ms())["kind"] == "account":
-        raise HTTPException(401, "signed in elsewhere: sign in again")
+    else:
+        import issue_device_ids as ids
+        if ids.required() and not ids.valid(request.headers.get("x-device-token"), device):
+            raise HTTPException(401, "device credential required")
+        if store.user_state(device, now_ms())["kind"] == "account":
+            raise HTTPException(401, "signed in elsewhere: sign in again")
     return device, hash_id("ip:" + ip)
 
 

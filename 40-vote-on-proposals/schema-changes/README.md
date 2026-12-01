@@ -69,3 +69,5 @@ Corrected 2026-11-20, before production ran it: the backfill gives the + that ca
 - `99-know-the-users-and-their-turns.sql`: Add users, hashed sessions and redeem codes, lifetime phases, placements, joints and conditional votes.
 - `100-keep-the-email-and-what-admins-remove.sql`: Add a user's email (kept only for a verified Google sign-in) and the copies of what an admin removes, for restore. The loader reads change files by their number, of any length, in number order.
 - `102-seed-the-city-proposals.sql`: Create the table of the city's one system + per city proposal, apart from people's votes.
+
+- `103-issue-device-ids.sql`: Keep each device credential nonce and durable address issuance budgets; preserve all existing identity ids and votes.

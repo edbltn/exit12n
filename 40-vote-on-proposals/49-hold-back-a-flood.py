@@ -17,7 +17,7 @@ its rule is refused before it opens, and a refused request is not counted. Count
 up to 3), held in memory, and forgotten on restart. The defaults let a workshop of 100 pages behind one venue
 address through (the load check's shape, see the test), and hold one address to about 10 writes a second and a new
 drawing every 2 s. Without the proxy the address counted is the last X-Forwarded-For entry, the one Cloud Run's front
-end appends, not uvicorn's pick (it trusts every hop, so it takes the first entry, which the caller writes). A socket
+end appends, never a caller-supplied first entry; uvicorn proxy-header rewriting is disabled. A socket
 on this machine (127.0.0.1, ::1, nothing forwarded) is never limited, so local checks are not;
 EXIT12N_RATE_LIMITS=off turns every rule off and =everyone limits this machine too (for measuring). When the table
 of addresses fills, the per-address counts counted longest ago go; the counts across everyone are never pruned. Each
@@ -63,11 +63,14 @@ def header(scope: Scope, name: bytes) -> str | None:
 
 def client_ip(scope: Scope) -> str:
     """The address that counts: the proxy's word for it when the request came through the proxy, else the socket's
-    (uvicorn has already read Cloud Run's X-Forwarded-For into it)."""
+    or the final forwarded hop appended by Cloud Run."""
     if scope.get(PROXIED):
         forwarded = header(scope, CLIENT_IP_HEADER) or header(scope, CF_IP_HEADER)
         if forwarded and len(forwarded) <= 64:
             return forwarded.strip()
+    forwarded = [h.strip() for h in (header(scope, FORWARDED_FOR) or "").split(",") if h.strip()]
+    if forwarded:
+        return forwarded[-1][:64]
     client = scope.get("client")
     return client[0] if client else "0.0.0.0"
 

@@ -47,12 +47,42 @@ export function fetchWithin(url: string, init: RequestInit, what: string, ms = F
  *  (05-start-the-app), so it never goes on running as someone it no longer is (contract section 4). */
 export const SESSION_ENDED = "exit12n:session-ended";
 
-/** A call to the API: the timeout, an HttpError on an error status, the reply parsed against its schema. */
+// Credentials are scoped to API + voter: staging and production have different signing keys.
+const deviceTokens = new Map<string, string>();
+const enrolling = new Map<string, Promise<string>>();
+const deviceKey = (base: string, voter: string) => `exit12n.device-token.${base}.${voter}`;
+function deviceToken(base: string, voter: string): string | null {
+  const key = deviceKey(base, voter);
+  try { return localStorage.getItem(key) ?? deviceTokens.get(key) ?? null; }
+  catch { return deviceTokens.get(key) ?? null; }
+}
+async function enrolDevice(base: string, voter: string): Promise<string> {
+  const key = deviceKey(base, voter);
+  let pending = enrolling.get(key);
+  if (!pending) {
+    pending = (async () => {
+      const r = await fetchWithin(base + "/device", { method: "POST", headers: { "X-Voter-Id": voter } }, "Register this browser");
+      if (!r.ok) throw new HttpError("Register this browser", r.status, await r.text());
+      const { token } = z.object({ token: z.string().min(1).max(256) }).parse(await r.json());
+      deviceTokens.set(key, token);
+      try { localStorage.setItem(key, token); } catch { /* usable for this page when storage is unavailable */ }
+      return token;
+    })();
+    enrolling.set(key, pending);
+  }
+  try { return await pending; } finally { enrolling.delete(key); }
+}
+
+/** A call to the API: migrate an anonymous browser on first contact, then use its signed credential. */
 export async function callTheApi<T>(base: string, voterId: string, method: string, path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown> | null, body?: unknown): Promise<T> {
   const what = `${method} ${path}`, token = keptSession();
-  const r = await fetchWithin(base + path, {
-    method, headers: { "Content-Type": "application/json", "X-Voter-Id": voterId, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body),
+  const send = (proof: string | null) => fetchWithin(base + path, {
+    method, headers: { "Content-Type": "application/json", "X-Voter-Id": voterId, ...(proof ? { "X-Device-Token": proof } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body),
   }, what);
+  let r = await send(deviceToken(base, voterId));
+  if (r.status === 401 && !token && (await r.clone().json().catch(() => null))?.detail === "device credential required") {
+    r = await send(await enrolDevice(base, voterId));
+  }
   if (!r.ok) {
     if (r.status === 401 && token) { keepSession(null); globalThis.dispatchEvent?.(new Event(SESSION_ENDED)); }
     throw new HttpError(what, r.status, await r.text());

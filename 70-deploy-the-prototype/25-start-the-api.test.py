@@ -99,3 +99,13 @@ def test_the_image_key_changes_with_any_file_the_image_is_built_from(tmp_path):
     assert pk.image_key([a, b]) == key
     b.write_text("fastapi==2\n")
     assert pk.image_key([a, b]) != key
+
+
+def test_start_never_trusts_arbitrary_forwarded_headers(tmp_path, monkeypatch):
+    args = []
+    monkeypatch.setattr(st, "root_to_run", lambda env: (tmp_path, ""))
+    monkeypatch.setattr(st.os, "execvp", lambda name, argv: args.extend(argv))
+    monkeypatch.chdir(tmp_path)
+    st.main()
+    assert "--no-proxy-headers" in args
+    assert not any("forwarded-allow-ips" in arg for arg in args)
