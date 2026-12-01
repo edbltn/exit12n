@@ -128,7 +128,7 @@ def test_the_table_of_addresses_stays_bounded():
     limits = hb.Limits((hb.Rule("everything", 5, 10.0, "ip", hb.ANY),), clock=lambda: clock[0], max_keys=100)
     for i in range(1000):
         clock[0] = i * 0.05
-        limits.check("GET", "/api/x", "http", f"addr-{i}")
+        limits.check("GET", "/api/x", "http", f"192.0.{i // 256}.{i % 256}")
     assert limits.size() <= 100
 
 
@@ -218,10 +218,10 @@ def test_pruning_keeps_the_global_counts():
                        clock=lambda: clock[0], max_keys=50)
     clock[0] = 100_000.0  # late enough that a 60 s window's index is far above a 3,600 s one's
     for i in range(3):
-        assert limits.check("POST", "/api/resolve-type", "http", f"name-{i}") is None
+        assert limits.check("POST", "/api/resolve-type", "http", f"198.51.100.{i}") is None
     for i in range(500):  # reads from many addresses fill the table and force prunes; none of them is a name
         clock[0] = 100_000 + i * 0.01
-        limits.check("GET", "/api/x", "http", f"addr-{i}")
+        limits.check("GET", "/api/x", "http", f"192.0.{i // 256}.{i % 256}")
     assert limits.size() <= 50
     assert limits.check("POST", "/api/resolve-type", "http", "name-9") is not None  # the hour's 3 names still counted
 
@@ -304,3 +304,32 @@ def test_names_and_photos_are_not_limited_by_address():
     clock[0] = 10_000.0
     over = [limits.check("POST", "/api/resolve-type", "http", f"203.0.113.{i % 250}") for i in range(601)]
     assert over[599] is None and over[600] is not None and over[600].rule == "names from everyone"
+
+
+def test_ipv6_64_addresses_and_mapped_ipv4_share_a_limiter_budget():
+    import hold_back_a_flood as hb
+    limits = hb.Limits((hb.Rule('one network', 1, 60, 'ip', hb.WRITES),), exempt=())
+    assert limits.check('POST', '/api/submissions', 'http', '2001:db8:5::1') is None
+    assert limits.check('POST', '/api/submissions', 'http', '2001:db8:5::9999') is not None
+    assert limits.check('POST', '/api/submissions', 'http', '2001:db8:6::1') is None
+    assert limits.check('POST', '/api/submissions', 'http', '::ffff:203.0.113.7') is None
+    assert limits.check('POST', '/api/submissions', 'http', '203.0.113.7') is not None
+
+
+def test_unknown_routes_and_wrong_methods_do_not_consume_global_write_budget(tmp_path, monkeypatch):
+    api = make_api(tmp_path, monkeypatch)
+    import hold_back_a_flood as hb
+    api.app.state.limits = hb.Limits((hb.Rule('shared writes', 1, 60, 'all', hb.WRITES),), exempt=())
+    c = TestClient(api.app)
+    for n in range(8):
+        assert c.post('/api/no-such-route', json={}, headers={'X-Forwarded-For':f'203.0.113.{n+1}'}).status_code == 404
+    assert c.patch('/api/submissions', json={}).status_code == 405
+    assert c.post('/api/submissions', json=SUB, headers=A).status_code == 201
+    assert c.post('/api/submissions/sub-000001/vote', json={'dir':1}, headers=A).status_code == 429
+
+
+def test_global_write_capacity_is_well_above_one_network():
+    import hold_back_a_flood as hb
+    by_name = {r.name:r for r in hb.DEFAULT_RULES}
+    assert by_name['writes from everyone'].limit >= 50 * by_name['writes from one address'].limit
+    assert by_name['new drawings from everyone'].limit >= 50 * by_name['new drawings from one address'].limit
