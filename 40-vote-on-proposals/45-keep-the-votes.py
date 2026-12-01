@@ -199,7 +199,7 @@ class SqlStore(Turns, Joints, Removals):
             devices.setdefault(v["submission_id"], set()).add(v["device_id"])
         # The city's own + on its proposals (schema change 102): kept apart from people's votes, so it is merged in
         # here, ahead of them, and never reaches `devices` (it is nobody who could have voted, so othersVoted ignores it).
-        seeds = self._all(cur, f"SELECT submission_id, voter_id, source FROM system_seeds WHERE submission_id IN ({','.join('?' * len(ids))})", tuple(ids))
+        seeds = self._all(cur, "SELECT v.submission_id, v.voter_id, v.source FROM system_seeds v JOIN submissions s ON s.id=v.submission_id" + (" WHERE s.id=?" if sid is not None else ""), (sid,) if sid is not None else ())
         merged = {sid: list(per.values()) for sid, per in out.items()}
         for seed in seeds:
             merged[seed["submission_id"]] = [{"voterId": seed["voter_id"], "dir": 1, "phase": 0, "systemSeed": {"source": seed["source"]}}] + merged.get(seed["submission_id"], [])
