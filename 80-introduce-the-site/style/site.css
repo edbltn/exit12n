@@ -127,6 +127,9 @@ h1 { font-family: var(--display); letter-spacing: -0.01em; }
 .lead-post a { color: var(--lane-green); text-decoration: underline; text-decoration-thickness: 0.5px; text-underline-offset: 0.18em; }
 .masthead h1 { font-size: clamp(2.2rem, 6.2vw, 3.8rem); font-weight: 500; line-height: 1.02; text-wrap: balance; }
 .masthead h1 a { text-decoration: none; }
+/* "Redesign Exit 12N", the name of the original Nov 4 event, beside the campaign logo (Eric, Nov 25 and Dec 1). */
+.masthead h1 a { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.35rem 1rem; }
+.masthead-title { font-family: var(--display); font-size: clamp(1.45rem, 4.2vw, 2.3rem); font-weight: 500; line-height: 1.05; letter-spacing: -0.01em; color: var(--sienna-deep); white-space: nowrap; }
 .masthead-meta {
     display: flex; justify-content: center; text-align: center; flex-wrap: wrap; gap: 0.25rem 1.5rem;
     max-width: var(--page); margin: 0.55rem auto 0;
