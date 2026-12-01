@@ -16,6 +16,17 @@ def make_client(tmp_path, monkeypatch):
 SUB = {"id": "sub-000001", "kind": "point", "typeId": "add-tree", "widthM": 1.5, "shape": "circle", "color": "#6f9b2c", "coords": [[1, 2, 3.5]]}
 
 
+def test_new_submission_uses_server_time_not_the_client_clock(tmp_path, monkeypatch):
+    c, api = make_client(tmp_path, monkeypatch)
+    monkeypatch.setattr(api, "now_ms", lambda: 1_700_000_000_000)
+    headers = {"X-Voter-Id": "voter-aaaaaaaa"}
+    first = c.post("/api/submissions", json={**SUB, "createdAt": 9_000_000_000_000_000}, headers=headers)
+    assert first.status_code == 201 and first.json()["createdAt"] == 1_700_000_000_000
+    # A lost response may be retried with a different browser clock without losing ownership or becoming a conflict.
+    retry = c.post("/api/submissions", json={**SUB, "createdAt": -9_000_000_000_000_000}, headers=headers)
+    assert retry.status_code == 201 and retry.json()["createdAt"] == 1_700_000_000_000
+
+
 def test_submit_vote_and_ownership(tmp_path, monkeypatch):
     c, api = make_client(tmp_path, monkeypatch)
     a = {"X-Voter-Id": "voter-aaaaaaaa"}

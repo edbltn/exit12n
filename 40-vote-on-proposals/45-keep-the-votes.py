@@ -275,7 +275,7 @@ class SqlStore(Turns, Joints, Removals):
                 "INSERT INTO submissions (id, kind, type_id, width_m, shape, color, coords, waypoints, author_id, created_at, updated_at, note,"
                 " rotation_deg, label, forked_from, existing, moved_from, length_m, phase) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING"),
                 (sub["id"], sub["kind"], sub["typeId"], sub["widthM"], sub.get("shape"), sub["color"], json.dumps(sub["coords"]),
-                 self._json_or_none(sub.get("waypoints")), author, sub.get("createdAt") or now, now, sub.get("note"),
+                 self._json_or_none(sub.get("waypoints")), author, now, now, sub.get("note"),
                  sub.get("rotationDeg"), sub.get("label"), sub.get("forkedFrom"), self._json_or_none(sub.get("existing")), self._json_or_none(sub.get("from")), sub.get("lengthM"), phase))
             if cur.rowcount != 1:
                 raise Exists(sub["id"])

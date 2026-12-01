@@ -32,8 +32,9 @@ def contract(store) -> None:
     assert got.get("existing") is None and got.get("from") is None
     with pytest.raises(Exists):
         store.add_submission(SUB, "author-a", "ip-1", 1001)
-    store.add_submission(LINE, "author-b", "ip-2", 2000)
-    assert [s["id"] for s in store.list_submissions()] == ["line-000001", "sub-000001"]  # by created_at: the line says 5
+    line = store.add_submission(LINE, "author-b", "ip-2", 2000)
+    assert line["createdAt"] == 2000  # a client timestamp never changes a new row's server time
+    assert [s["id"] for s in store.list_submissions()] == ["sub-000001", "line-000001"]  # by server-created_at
     assert store.author_of("sub-000001") == "author-a" and store.author_of("nope") is None
     # votes: one per device, replaced on change, removed on 0
     assert store.cast_vote("sub-000001", "author-a", "ip-1", 1, 3000)["votes"] == [{"voterId": "author-a", "dir": 1, "phase": 1}]
