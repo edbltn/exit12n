@@ -7,6 +7,8 @@ from __future__ import annotations
 import io
 import os
 import re
+import threading
+import time
 import uuid
 from pathlib import Path
 
@@ -88,24 +90,30 @@ class PhotoShelf:
 
 
 _TABLE_MADE: set[str] = set()
+MAX_CACHED_IDS = 5_000
 
 
 class PostgresPhotoShelf:
     """The same shelf in the votes database, where Cloud Run's restarts cannot lose it: a `photos` table (made when first
-    used; one row a drawing, the cleaned JPEG as bytea, never more than a megabyte or so). Short connections, as the
-    photos are few and a request is one statement."""
+    used; one row a drawing, the cleaned JPEG as bytea, never more than a megabyte or so). It borrows the votes
+    store's pool: photo traffic therefore cannot make a new database connection per request."""
 
-    def __init__(self, url: str) -> None:
-        self.url = url
+    def __init__(self, pool) -> None:
+        if isinstance(pool, str):  # standalone callers/tests; the API always supplies its vote store pool
+            from psycopg_pool import ConnectionPool  # noqa: PLC0415
+            pool = ConnectionPool(pool, min_size=1, max_size=1, open=True)
+        self.pool = pool
+        self._made = False
+        self._lock = threading.Lock()
+        self._ids: list[str] | None = None
+        self._ids_at = 0.0
 
-    def _connect(self):
-        import psycopg  # noqa: PLC0415 (only a database-backed API has it)
-        con = psycopg.connect(self.url, connect_timeout=10)
-        if self.url not in _TABLE_MADE:
-            con.execute("CREATE TABLE IF NOT EXISTS photos (id text PRIMARY KEY, jpeg bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())")
-            con.commit()
-            _TABLE_MADE.add(self.url)
-        return con
+    def _run(self, work):
+        with self.pool.connection() as con, con.transaction():
+            if not self._made:
+                con.execute("CREATE TABLE IF NOT EXISTS photos (id text PRIMARY KEY, jpeg bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())")
+                self._made = True
+            return work(con)
 
     @staticmethod
     def _checked(sid: str) -> str:
@@ -116,24 +124,29 @@ class PostgresPhotoShelf:
     def save(self, sid: str, raw: bytes) -> None:
         sid = self._checked(sid)
         data = clean(raw)
-        with self._connect() as con:
-            con.execute("INSERT INTO photos (id, jpeg) VALUES (%s, %s) ON CONFLICT (id) DO UPDATE SET jpeg = EXCLUDED.jpeg, created_at = now()", (sid, data))
+        with self._lock:
+            self._run(lambda con: con.execute("INSERT INTO photos (id, jpeg) VALUES (%s, %s) ON CONFLICT (id) DO UPDATE SET jpeg = EXCLUDED.jpeg, created_at = now()", (sid, data)))
+            self._ids = None
 
     def read(self, sid: str) -> bytes | None:
         if not ID.fullmatch(sid):
             return None
-        with self._connect() as con:
-            row = con.execute("SELECT jpeg FROM photos WHERE id = %s", (sid,)).fetchone()
-        return bytes(row[0]) if row else None
+        row = self._run(lambda con: con.execute("SELECT jpeg FROM photos WHERE id = %s", (sid,)).fetchone())
+        return bytes(row["jpeg"] if isinstance(row, dict) else row[0]) if row else None
 
     def ids(self) -> list[str]:
-        with self._connect() as con:
-            return [r[0] for r in con.execute("SELECT id FROM photos ORDER BY id").fetchall()]
+        with self._lock:
+            if self._ids is None or time.monotonic() - self._ids_at >= 30:
+                rows = self._run(lambda con: con.execute("SELECT id FROM photos ORDER BY id LIMIT %s", (MAX_CACHED_IDS,)).fetchall())
+                self._ids = [r["id"] if isinstance(r, dict) else r[0] for r in rows]
+                self._ids_at = time.monotonic()
+            return list(self._ids)
 
     def delete(self, sid: str) -> None:
         if ID.fullmatch(sid):
-            with self._connect() as con:
-                con.execute("DELETE FROM photos WHERE id = %s", (sid,))
+            with self._lock:
+                self._run(lambda con: con.execute("DELETE FROM photos WHERE id = %s", (sid,)))
+                self._ids = None
 
 
 def shelf_from_environment(env: dict[str, str] | None = None, here: Path | None = None):
@@ -143,7 +156,16 @@ def shelf_from_environment(env: dict[str, str] | None = None, here: Path | None 
     if env.get("EXIT12N_PHOTO_DIR"):
         return PhotoShelf(Path(env["EXIT12N_PHOTO_DIR"]))
     if env.get("EXIT12N_DATABASE_URL"):
-        return PostgresPhotoShelf(env["EXIT12N_DATABASE_URL"])
+        from psycopg_pool import ConnectionPool  # noqa: PLC0415
+        return PostgresPhotoShelf(ConnectionPool(env["EXIT12N_DATABASE_URL"], min_size=1, max_size=1, open=True))
     if env.get("EXIT12N_DB_PATH"):
         return PhotoShelf(Path(env["EXIT12N_DB_PATH"]).parent / "photos")
     return PhotoShelf((here or Path(__file__).resolve().parent) / "photos")
+
+
+def shelf_from_store(store, env: dict[str, str] | None = None, here: Path | None = None):
+    """Use the vote store's Postgres pool when there is one; local files and an explicit photo directory stay local."""
+    env = os.environ if env is None else env
+    if not env.get("EXIT12N_PHOTO_DIR") and getattr(store, "kind", None) == "postgres" and hasattr(store, "pool"):
+        return PostgresPhotoShelf(store.pool)
+    return shelf_from_environment(env, here)

@@ -36,6 +36,7 @@ import logging
 import math
 import re
 import secrets
+import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -53,6 +54,37 @@ OUTBOX = 256
 # A send to a page that takes longer than this, or a close frame that does: the page is gone, stop waiting for it.
 SEND_S = 3.0
 CLOSE_S = 2.0
+IDLE_S = 90.0
+MAX_LIFETIME_S = 300.0
+
+
+class SocketSlots:
+    """Admission includes pending handshakes; leave at least 32 of Cloud Run's 80 slots for HTTP."""
+    def __init__(self, per_address: int = 16, total: int = 48) -> None:
+        self.per_address, self.total = per_address, total
+        self._addresses: dict[str, int] = {}
+        self.count = 0
+        self._lock = threading.Lock()
+
+    def acquire(self, address: str) -> bool:
+        with self._lock:
+            n = self._addresses.get(address, 0)
+            if self.count >= self.total or n >= self.per_address:
+                return False
+            self._addresses[address] = n + 1
+            self.count += 1
+            return True
+
+    def release(self, address: str) -> None:
+        with self._lock:
+            n = self._addresses.get(address, 0)
+            if not n:
+                return
+            if n == 1:
+                del self._addresses[address]
+            else:
+                self._addresses[address] = n - 1
+            self.count -= 1
 # Announcements waiting for the other instances; beyond this the newest are dropped (the pages' poll catches up).
 BUS_QUEUE = 512
 # One notify to Postgres, connecting included.
@@ -331,6 +363,7 @@ class Hub:
         self.ping_s = ping_s
         self.sweep_s = sweep_s
         self.conns: dict[str, Conn] = {}
+        self.slots = SocketSlots()
         self.ghosts: dict[str, Ghost] = {}
         self.stats = {"in": 0, "out": 0, "dropped": 0, "bus_dropped": 0, "bus_failed": 0}
         # True while this instance cannot hear the other instances (its listener is down): the pages are told.
@@ -593,24 +626,31 @@ async def live(ws: WebSocket, name: str | None = None) -> None:
     if not hub.origin_ok(ws.headers.get("origin")):
         await ws.close(code=1008)
         return
-    await ws.accept()
-    conn = Conn(who=secrets.token_hex(5), name=clean_name(name if name is not None else ws.headers.get("x-voter-name")))
-    await hub.join(conn)
-
-    async def write() -> None:
-        while (text := await conn.outbox.get()) is not None:
-            await asyncio.wait_for(ws.send_text(text), SEND_S)
-
-    async def read() -> None:
-        while await hub.receive(conn, await ws.receive_text()):
-            pass
-
-    # The reader, the writer and the hub closing the page are supervised together: the first to end ends the others,
-    # and every step of the cleanup has a deadline, so a stalled socket holds no task and no slot for long.
-    writer, reader = asyncio.create_task(write()), asyncio.create_task(read())
-    closing = asyncio.create_task(conn.gone.wait())
-    tasks = (writer, reader, closing)
+    from hold_back_a_flood import limit_address
+    from issue_device_ids import address_key
+    address = address_key(limit_address(ws.scope)[0])
+    if not hub.slots.acquire(address):
+        await ws.close(code=1008, reason="live presence is busy; drawings remain available")
+        return
+    conn = None
+    tasks = ()
     try:
+        await ws.accept()
+        conn = Conn(who=secrets.token_hex(5), name=clean_name(name if name is not None else ws.headers.get("x-voter-name")))
+        await hub.join(conn)
+
+        async def write() -> None:
+            while (text := await conn.outbox.get()) is not None:
+                await asyncio.wait_for(ws.send_text(text), SEND_S)
+
+        async def read() -> None:
+            while await hub.receive(conn, await asyncio.wait_for(ws.receive_text(), IDLE_S)):
+                pass
+
+        writer, reader = asyncio.create_task(write()), asyncio.create_task(read())
+        closing = asyncio.create_task(conn.gone.wait())
+        lease = asyncio.create_task(asyncio.sleep(MAX_LIFETIME_S))
+        tasks = (writer, reader, closing, lease)
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for t in done:
             if t is not closing and not t.cancelled() and t.exception() is not None and not isinstance(t.exception(), WebSocketDisconnect):
@@ -618,7 +658,11 @@ async def live(ws: WebSocket, name: str | None = None) -> None:
     finally:
         for t in tasks:
             t.cancel()
-        await hub.leave(conn)
+        try:
+            if conn is not None:
+                await hub.leave(conn)
+        finally:
+            hub.slots.release(address)
         try:
             await asyncio.wait_for(ws.close(code=1008), CLOSE_S)
         except Exception:  # noqa: BLE001 - the socket is already gone, or will not even take a close frame

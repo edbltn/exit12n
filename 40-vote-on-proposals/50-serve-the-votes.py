@@ -51,7 +51,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_serializer, model_validator
 
 from hold_back_a_flood import PROXIED, HoldBack, Limits, OriginLock, client_ip
-from keep_the_votes import Exists, Missing, NotYours, Conflict, DifferentType, Store, open_store
+from keep_the_votes import Exists, Missing, NotYours, Conflict, DifferentType, StorageQuota, Store, open_store
 from share_the_presence import Hub, announce, bus_for, placed, router as live_router
 
 HERE = Path(__file__).resolve().parent
@@ -86,9 +86,33 @@ BOARD_HALF_M = 10_000.0
 Metre = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-BOARD_HALF_M, le=BOARD_HALF_M)]  # a number, not a string that reads as one
 XYZ = tuple[Metre, Metre, Metre]
 XY = tuple[Metre, Metre]
-MAX_COORDS = 20_000  # a line's densified surface path (a 3 km walk at 0.5 m is 6,000)
-MAX_WAYPOINTS = 2_000  # a line's clicked dots and bends: a handful in practice
-BODY_LIMIT = 2 * 1024 * 1024  # bytes: a line of MAX_COORDS coordinates is about 0.6 MB
+MAX_COORDS = 2048  # live export on 2026-12-01: maximum 1120; p95 162 (134 drawings)
+MAX_WAYPOINTS = 256
+BODY_LIMIT = 256 * 1024
+
+
+def simplify(coords: list) -> list:
+    """Iterative Ramer-Douglas-Peucker in 3D metres, preserving endpoints and grade within 10 cm.
+    Input is already bounded by pydantic, so even a worst-case zigzag has bounded work."""
+    if len(coords) <= 64:
+        return coords
+    kept = {0, len(coords) - 1}
+    pending = [(0, len(coords) - 1)]
+    while pending:
+        a, b = pending.pop()
+        p, q = coords[a], coords[b]
+        delta = [q[k] - p[k] for k in range(3)]
+        length2 = sum(v * v for v in delta)
+        far, index = 0.01, None
+        for i in range(a + 1, b):
+            t = max(0., min(1., sum((coords[i][k] - p[k]) * delta[k] for k in range(3)) / length2)) if length2 else 0.
+            distance2 = sum((coords[i][k] - p[k] - t * delta[k]) ** 2 for k in range(3))
+            if distance2 > far:
+                far, index = distance2, i
+        if index is not None:
+            kept.add(index)
+            pending.extend(((a, index), (index, b)))
+    return [coords[i] for i in sorted(kept)]
 
 EXISTING_KINDS = ("tree", "court", "playground", "plaza", "path", "road", "building")
 # derived ids until the pipeline carries census and OSM ids: a tree by its table coordinates (0.1 m), an area by a hash of its ring, a walk path or a road by its OSM way
@@ -104,8 +128,8 @@ class Footprint(BaseModel):
     x: Metre
     y: Metre
     radiusM: float = Field(gt=0, le=200, allow_inf_nan=False)
-    ring: list[XY] | None = Field(default=None, min_length=3, max_length=2000)
-    path: list[XY] | None = Field(default=None, min_length=2, max_length=2000)
+    ring: list[XY] | None = Field(default=None, min_length=3, max_length=512)
+    path: list[XY] | None = Field(default=None, min_length=2, max_length=512)
 
     @model_serializer(mode="wrap")
     def _without_an_absent_path(self, handler: Callable[[Any], dict]) -> dict:
@@ -156,6 +180,7 @@ class SubmissionIn(BaseModel):
                 raise ValueError("a line is at least two coordinates")
             if self.waypoints is not None and len(self.waypoints) < 2:
                 raise ValueError("a line's waypoints are at least two")
+            self.coords = simplify(self.coords)
         return self
 
 
@@ -268,6 +293,7 @@ app = FastAPI(title="exit12n votes", docs_url=None, redoc_url=None, lifespan=lif
 app.state.store = open_store(COUNT_IDENTITY)
 from seed_city_proposals import seed_area
 seed_area(app.state.store, os.environ.get("EXIT12N_AREA", ""))
+app.state.photos = None
 app.state.limits = Limits.from_env()
 # Outermost last: the origin lock (49-hold-back-a-flood.py) before anything, then CORS, then the rate limits and the
 # body bound inside it, so a 429 or a 413 carries the CORS headers a page needs to read it.
@@ -343,6 +369,11 @@ def store_of(request: Request) -> Store:
 async def unprocessable(_request: Request, exc: RequestValidationError) -> JSONResponse:
     """422 with where and why, without echoing the input: a NaN or an Infinity in it cannot be written back as JSON."""
     return JSONResponse({"detail": [{"loc": e.get("loc"), "msg": e.get("msg"), "type": e.get("type")} for e in exc.errors()]}, status_code=422)
+
+
+@app.exception_handler(StorageQuota)
+async def storage_full(_request: Request, exc: StorageQuota) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=429)
 
 
 from know_the_people import router as people_router, row_of  # noqa: E402
@@ -603,7 +634,7 @@ def delete_submission(sid: str, request: Request, x_voter_id: str | None = Heade
     except NotYours:
         raise HTTPException(403, "not yours") from None
     if os.environ.get("EXIT12N_AREA"):  # a park area keeps photos with its drawings; Exit 12N has none, and needs no Pillow
-        photos().delete(sid)
+        photos(request).delete(sid)
     changed_here(request)
     announce(request, {"t": "changed", "kind": "deleted", "id": sid})
 
@@ -659,10 +690,12 @@ def undo_instead(mine: str, target: str, request: Request, x_voter_id: str | Non
 PHOTO_DECODES = asyncio.Semaphore(2)
 
 
-def photos():
+def photos(request: Request):
     """The shelf, opened when a photo route is called: the rest of the API needs neither the module nor Pillow."""
-    from keep_the_photos import shelf_from_environment  # noqa: PLC0415
-    return shelf_from_environment()
+    if request.app.state.photos is None:
+        from keep_the_photos import shelf_from_store  # noqa: PLC0415
+        request.app.state.photos = shelf_from_store(store_of(request))
+    return request.app.state.photos
 
 
 def photos_here() -> None:
@@ -672,10 +705,10 @@ def photos_here() -> None:
 
 
 @app.get("/api/photos")
-def which_have_photos() -> dict:
+def which_have_photos(request: Request) -> dict:
     """The ids of the drawings that have a photo, so the page asks for no photo that is not there."""
     photos_here()
-    return {"ids": photos().ids()}
+    return {"ids": photos(request).ids()}
 
 
 @app.put("/api/submissions/{sid}/photo", status_code=204)
@@ -699,7 +732,7 @@ async def put_photo(sid: str, request: Request, x_voter_id: str | None = Header(
             raise HTTPException(413, "photo too big")
     try:
         async with PHOTO_DECODES:  # two decodes at a time at most; each runs on a worker thread, so the event loop (every socket) is never held
-            await run_in_threadpool(photos().save, sid, bytes(body))
+            await run_in_threadpool(photos(request).save, sid, bytes(body))
     except NotAPicture as e:
         raise HTTPException(415, f"a JPEG, PNG or WebP photo, please ({e})") from None
     changed_here(request)
@@ -709,7 +742,7 @@ async def put_photo(sid: str, request: Request, x_voter_id: str | None = Header(
 @app.get("/api/submissions/{sid}/photo")
 def get_photo(sid: str, request: Request) -> Response:
     photos_here()
-    data = photos().read(sid)
+    data = photos(request).read(sid)
     if data is None:
         raise HTTPException(404, "no photo")
     etag = '"' + hashlib.sha1(data).hexdigest()[:20] + '"'

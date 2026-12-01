@@ -26,6 +26,7 @@ refusal is logged with the address counted and the X-Forwarded-For chain as it a
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import json
 import logging
 import math
@@ -34,6 +35,7 @@ import threading
 import time
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Literal
+from starlette.routing import Match
 
 Scope = dict[str, Any]
 Receive = Callable[[], Awaitable[dict[str, Any]]]
@@ -73,6 +75,17 @@ def client_ip(scope: Scope) -> str:
         return forwarded[-1][:64]
     client = scope.get("client")
     return client[0] if client else "0.0.0.0"
+
+
+def network_address(address: str) -> str:
+    """One IPv4 address or IPv6 /64, including canonical spellings and mapped IPv4."""
+    try:
+        ip = ipaddress.ip_address(address)
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False)) if ip.version == 6 else str(ip)
+    except ValueError:
+        return "unknown"
 
 
 def limit_address(scope: Scope) -> tuple[str, bool]:
@@ -175,8 +188,8 @@ DEFAULT_RULES: tuple[Rule, ...] = (
     Rule("writes from one address", 600, 60.0, "ip", WRITES),
     Rule("new drawings from one address", 300, 600.0, "ip", NEW_DRAWINGS),
     Rule("live sockets from one address", 300, 60.0, "ip", SOCKETS),
-    Rule("writes from everyone", 3000, 60.0, "all", WRITES),
-    Rule("new drawings from everyone", 3000, 600.0, "all", NEW_DRAWINGS),
+    Rule("writes from everyone", 30_000, 60.0, "all", WRITES),
+    Rule("new drawings from everyone", 30_000, 600.0, "all", NEW_DRAWINGS),
     Rule("names from everyone", 600, 3600.0, "all", NAMES),
     Rule("photo uploads from everyone", 300, 3600.0, "all", PHOTO_UPLOADS),
     Rule("photo reads from everyone", 6000, 60.0, "all", PHOTO_READS),
@@ -248,11 +261,12 @@ class Limits:
             wait = (1.0 - f + max(0.0, need)) * rule.window_s
         return max(1, math.ceil(wait))
 
-    def check(self, method: str, path: str, kind: Kind, ip: str, local: bool | None = None) -> Over | None:
+    def check(self, method: str, path: str, kind: Kind, ip: str, local: bool | None = None, valid_route: bool = True) -> Over | None:
         """`local`: whether `ip` is a socket on this machine (limit_address says); by default, whether it is a loopback address."""
         if (ip in self.exempt) if local is None else (local and ip in self.exempt):
             return None
-        rules = [r for r in self.rules if r.applies(method, path, kind)]
+        ip = network_address(ip)
+        rules = [r for r in self.rules if r.applies(method, path, kind) and (r.per == "ip" or valid_route)]
         if not rules:
             return None
         with self._lock:
@@ -283,7 +297,11 @@ class HoldBack:
             return await self.app(scope, receive, send)
         limits: Limits | None = getattr(scope["app"].state, "limits", None) if "app" in scope else None
         address, local = limit_address(scope)
-        over = limits.check(scope.get("method", "GET"), scope.get("path", ""), kind, address, local) if limits else None
+        # Use the actual router's method + path matching, including nested Auth0/people routers.
+        # Unknown paths and wrong methods still pay the address's request/write budget, never everyone's.
+        routes = getattr(scope.get("app"), "routes", ())
+        valid_route = any(route.matches(scope)[0] is Match.FULL for route in routes)
+        over = limits.check(scope.get("method", "GET"), scope.get("path", ""), kind, address, local, valid_route) if limits else None
         if over is None:
             return await self.app(scope, receive, send)
         # one line per refusal, at WARNING (the level that reaches Cloud Run's logs): who was counted and the chain as it came

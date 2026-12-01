@@ -63,6 +63,21 @@ def test_ip_counting_names_the_counting_hash(tmp_path, monkeypatch):
     assert names[me["countingId"]] == "Maya" and names[me["authorId"]] == "Maya"
 
 
+def test_identity_gets_do_not_create_anonymous_users_and_directory_keeps_recent_authors(tmp_path, monkeypatch):
+    c, api, people = make_client(tmp_path, monkeypatch)
+    assert c.get("/api/me", headers=A).status_code == 200
+    assert c.get("/api/auth/session", headers=A).status_code == 200
+    with api.app.state.store._tx() as cur:
+        assert api.app.state.store._one(cur, "SELECT COUNT(*) AS n FROM users")["n"] == 0
+    devices = [api.hash_id(f"recent-voter-{i:02d}") for i in range(3)]
+    for i, device in enumerate(devices):
+        people.keep_name(api.app.state.store, device, device, f"Person {i}")
+        api.app.state.store.add_submission({"id": f"recent-proposal-{i:02d}", "kind": "point", "typeId": "add-bench", "widthM": 2, "shape": "circle", "color": "#777777", "coords": [[0, 0, 0]]}, device, "ip", 100 + i)
+    monkeypatch.setattr(people, "DIRECTORY_MAX", 2)
+    names = people.directory(api.app.state.store)
+    assert devices[2] in names and devices[1] in names and devices[0] not in names
+
+
 def test_sign_in_is_off_until_configured(tmp_path, monkeypatch):
     c, _, _ = make_client(tmp_path, monkeypatch)
     assert c.get("/api/auth/session", headers=A).json() == {"enabled": False, "signedIn": False, "name": None, "fake": False, "admin": False}

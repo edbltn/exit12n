@@ -54,3 +54,18 @@ def pytest_unconfigure(config) -> None:
         server.cleanup()
     finally:
         shutil.rmtree(folder, ignore_errors=True)
+
+
+def signed_model_client(app):
+    """A real account/session for model-route fixtures; anonymous-admission tests override Authorization explicitly."""
+    import secrets
+    import time
+    import sign_in_with_city_edit as auth
+    from fastapi.testclient import TestClient
+    store, now, user = app.state.store, int(time.time() * 1000), "model-fixture-account"
+    token = secrets.token_urlsafe(32)
+    with store._tx(write=True) as cur:
+        store._user(cur, user, now)
+        cur.execute(store._q("UPDATE users SET kind='account',subject=? WHERE id=?"), ("google-oauth2|model-fixture", user))
+        cur.execute(store._q("INSERT INTO sessions(token_hash,user_id,created_at,last_seen) VALUES (?,?,?,?)"), (auth.secret_hash(token), user, now, now))
+    return TestClient(app, headers={"Authorization": "Bearer " + token})

@@ -78,9 +78,8 @@ fi
 if [ -n "${AUTH0_CLIENT_SECRET:-}" ]; then
   echo "AUTH0_CLIENT_SECRET is never passed as a value: keep it in Secret Manager and name that secret in AUTH0_CLIENT_SECRET_NAME" >&2; exit 2
 fi
-# The admin domains (EXIT12N_ADMIN_DOMAINS, Eric 11/22: every verified Google address at one is an admin; production's is
-# sphericalharmonics.org) go the same way: plain domains only, no wildcard, written with semicolons.
-ACCOUNTS=off ADMIN_EMAILS="" ADMIN_COUNT=0 ADMIN_DOMAINS="" DOMAIN_COUNT=0
+# Only explicit admin addresses are deployed; legacy domain-wide grants have no authority.
+ACCOUNTS=off ADMIN_EMAILS="" ADMIN_COUNT=0
 if [ -n "$SESSION_SECRET_NAME" ] && [ -n "${AUTH0_DOMAIN:-}" ] && [ -n "${AUTH0_CLIENT_ID:-}" ]; then
   ACCOUNTS=on
   if [ -z "${AUTH0_CLIENT_SECRET_NAME:-}" ]; then
@@ -98,16 +97,7 @@ if not found or any(not re.fullmatch(r"[^@\s,;=]+@[^@\s,;=]+\.[^@\s,;=]+", e) fo
 print(";".join(dict.fromkeys(found)), end="")' "$EXIT12N_ADMIN_EMAILS")" || { echo "EXIT12N_ADMIN_EMAILS holds something that is not an email address (it is not printed here)" >&2; exit 2; }
     ADMIN_COUNT="$(printf '%s' "$ADMIN_EMAILS" | tr ';' '\n' | grep -c .)"
   fi
-  if [ -n "${EXIT12N_ADMIN_DOMAINS:-}" ]; then
-    ADMIN_DOMAINS="$(python3 -c '
-import re, sys
-found = [d.lower().removeprefix("@") for d in re.split(r"[,;\s]+", sys.argv[1]) if d]
-plain = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+"
-if not found or any(not re.fullmatch(plain, d) for d in found):
-    sys.exit(1)
-print(";".join(dict.fromkeys(found)), end="")' "$EXIT12N_ADMIN_DOMAINS")" || { echo "EXIT12N_ADMIN_DOMAINS holds something that is not a plain domain (no wildcard, no address)" >&2; exit 2; }
-    DOMAIN_COUNT="$(printf '%s' "$ADMIN_DOMAINS" | tr ';' '\n' | grep -c .)"
-  fi
+
 fi
 LOCK="${EXIT12N_ORIGIN_LOCK:-off}"
 SHIELD_URL="${EXIT12N_SHIELD_URL:-}"
@@ -141,9 +131,11 @@ provision() {
       | python3 -c 'import json,sys; print(next(a["ipAddress"] for a in json.load(sys.stdin)["ipAddresses"] if a["type"] == "PRIVATE"))')"
     pw="$(openssl rand -hex 24)"
     if has_user; then
-      gcloud sql users set-password "$DB_USER" --instance "$INSTANCE" --password "$pw" "${G[@]}" >/dev/null
+      printf '%s\n' "$pw" | gcloud sql users set-password "$DB_USER" --instance "$INSTANCE" --prompt-for-password "${G[@]}" >/dev/null
     else
-      gcloud sql users create "$DB_USER" --instance "$INSTANCE" --password "$pw" "${G[@]}" >/dev/null
+      # `create` has no stdin password flag; make the user, then immediately set its password through the prompt.
+      gcloud sql users create "$DB_USER" --instance "$INSTANCE" "${G[@]}" >/dev/null
+      printf '%s\n' "$pw" | gcloud sql users set-password "$DB_USER" --instance "$INSTANCE" --prompt-for-password "${G[@]}" >/dev/null
     fi
     printf 'postgresql://%s:%s@%s:5432/%s' "$DB_USER" "$pw" "$host" "$DB" \
       | gcloud secrets create "$SECRET" --data-file=- --replication-policy=automatic "${G[@]}" >/dev/null
@@ -275,8 +267,7 @@ deploy() {
     env="$env|AUTH0_DOMAIN=$AUTH0_DOMAIN|AUTH0_CLIENT_ID=$AUTH0_CLIENT_ID|AUTH0_REDIRECT_URI=$callback"
     secrets="$secrets,AUTH0_CLIENT_SECRET=$AUTH0_CLIENT_SECRET_NAME:latest"
     [ -z "$ADMIN_EMAILS" ] || env="$env|EXIT12N_ADMIN_EMAILS=$ADMIN_EMAILS"
-    [ -z "$ADMIN_DOMAINS" ] || env="$env|EXIT12N_ADMIN_DOMAINS=$ADMIN_DOMAINS"
-    echo "== accounts are on for $ENVIRONMENT: tenant $AUTH0_DOMAIN, a login comes back to $callback, $ADMIN_COUNT admins and $DOMAIN_COUNT admin domain(s) (allow that callback in the tenant's application)"
+    echo "== accounts are on for $ENVIRONMENT: tenant $AUTH0_DOMAIN, a login comes back to $callback, $ADMIN_COUNT explicitly listed admins (allow that callback in the tenant's application)"
   elif [ -n "$SESSION_SECRET_NAME" ]; then
     echo "== accounts stay off on $ENVIRONMENT: a session secret is named but not the tenant (AUTH0_DOMAIN and AUTH0_CLIENT_ID), or the secret is missing"
   fi

@@ -464,3 +464,49 @@ def test_a_relayed_message_is_serialised_once_for_every_page_with_the_same_wire_
         await hub.stop()
 
     asyncio.run(run())
+
+
+def test_open_sockets_are_capped_by_address_and_instance_and_slots_are_released(tmp_path, monkeypatch):
+    c, api = make_client(tmp_path, monkeypatch)
+    import share_the_presence as live
+    api.app.state.live.slots = live.SocketSlots(per_address=1, total=2)
+    a = {'X-Forwarded-For': '2001:db8:1::1'}
+    same = {'X-Forwarded-For': '2001:db8:1::2'}
+    b = {'X-Forwarded-For': '2001:db8:2::1'}
+    third = {'X-Forwarded-For': '2001:db8:3::1'}
+    with c.websocket_connect('/api/live', headers=a) as one:
+        hello(one)
+        with pytest.raises(WebSocketDisconnect):
+            with c.websocket_connect('/api/live', headers=same):
+                pass
+        with c.websocket_connect('/api/live', headers=b) as two:
+            hello(two)
+            with pytest.raises(WebSocketDisconnect):
+                with c.websocket_connect('/api/live', headers=third):
+                    pass
+        with c.websocket_connect('/api/live', headers=third) as reopened:
+            hello(reopened)
+    assert api.app.state.live.slots.count == 0
+
+
+def test_idle_socket_expires_without_holding_a_slot(tmp_path, monkeypatch):
+    c, api = make_client(tmp_path, monkeypatch)
+    import share_the_presence as live
+    monkeypatch.setattr(live, 'IDLE_S', 0.05)
+    with c.websocket_connect('/api/live') as ws:
+        hello(ws)
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_json()
+    assert api.app.state.live.slots.count == 0
+
+
+def test_socket_lease_expires_even_with_protocol_activity(tmp_path, monkeypatch):
+    c, api = make_client(tmp_path, monkeypatch)
+    import share_the_presence as live
+    monkeypatch.setattr(live, 'MAX_LIFETIME_S', 0.05)
+    with c.websocket_connect('/api/live') as ws:
+        hello(ws)
+        ws.send_json(VIEW)
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_json()
+    assert api.app.state.live.slots.count == 0

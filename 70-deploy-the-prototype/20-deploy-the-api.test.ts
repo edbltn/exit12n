@@ -132,21 +132,22 @@ describe("the sign-in settings the API deploy passes", () => {
     expect(a.status, a.stderr).toBe(0);
     expect(a.env.EXIT12N_ADMIN_EMAILS).toBe("boss@example.org;second@example.org");
     expect((a.stdout + a.stderr).toLowerCase()).not.toContain("boss@example.org");
-    expect(a.stdout).toMatch(/2 admins/);
+    expect(a.stdout).toMatch(/2 explicitly listed admins/);
     const bad = deploy("staging", { ...ON, EXIT12N_ADMIN_EMAILS: "not-an-address" });
     expect(bad.status).not.toBe(0);
     expect(bad.deployed).toBe(false);
   });
 
-  it("passes the admin domains once accounts are on (Eric, 11/22: every verified sphericalharmonics.org address): lower-cased, joined by semicolons", () => {
+  it("never deploys legacy domain-wide grants, even when an old setting is present", () => {
     const a = deploy("production", { ...ON, EXIT12N_ACCOUNTS_SESSION_SECRET: "exit12n-session-secret", EXIT12N_ADMIN_DOMAINS: " SphericalHarmonics.org " });
     expect(a.status, a.stderr).toBe(0);
-    expect(a.env.EXIT12N_ADMIN_DOMAINS).toBe("sphericalharmonics.org");
-    expect(a.stdout).toMatch(/1 admin domain/);
+    expect(a.env).not.toHaveProperty("EXIT12N_ADMIN_DOMAINS");
+    expect(a.stdout).not.toMatch(/admin domain/);
     for (const bad of ["*.sphericalharmonics.org", "sphericalharmonics.org.", "eric@sphericalharmonics.org", "spherical harmonics=org"]) {
       const b = deploy("production", { ...ON, EXIT12N_ACCOUNTS_SESSION_SECRET: "exit12n-session-secret", EXIT12N_ADMIN_DOMAINS: bad });
-      expect(b.status, bad).not.toBe(0);
-      expect(b.deployed).toBe(false);
+      expect(b.status, b.stderr).toBe(0);
+      expect(b.deployed).toBe(true);
+      expect(b.env).not.toHaveProperty("EXIT12N_ADMIN_DOMAINS");
     }
     expect(deploy("staging", ON).env).not.toHaveProperty("EXIT12N_ADMIN_DOMAINS");   // unset, no domain makes an admin
   });

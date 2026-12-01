@@ -1,3 +1,4 @@
+from conftest import signed_model_client
 import json
 import logging
 import threading
@@ -52,7 +53,7 @@ def client_with(store, model, **limits):
     app.state.store = store
     app.state.decider = dc.Decider(store, model, **limits)
     app.include_router(dc.router)
-    return TestClient(app)
+    return signed_model_client(app)
 
 
 def ask(c, question, kind="action", choices=ACTIONS, headers=ORIGIN, **extra):
@@ -141,7 +142,8 @@ def test_choice_kind_and_the_question_reaches_the_model(store):
     assert set(body["questions"]["choice"]["criteria"]) == {"a", "b", "none"}
 
 
-def test_the_daily_ceiling_stops_the_model_and_survives_a_restart(store):
+def test_the_daily_ceiling_stops_the_model_and_survives_a_restart(store, monkeypatch):
+    monkeypatch.setattr(dc, "CALLER_DAILY_USD", 1.0)  # isolate the existing global-ceiling contract from the new per-account cap
     model = FakeModel("vote-up", tokens=1_000_000)  # $0.038 a call at clef-flash's price
     c = client_with(store, model, daily_usd=0.05)
     assert ask(c, "this one gets my support").json()["by"] == "model"
@@ -311,7 +313,7 @@ def test_the_type_resolver_spends_from_its_own_bucket(store):
     app = FastAPI()
     app.state.store, app.state.clef = store, TypeClef(token="t", account="acct")
     app.include_router(rt.router)
-    assert TestClient(app).post("/api/resolve-type", json={"label": "Shade please"}).json()["by"] == "clef"
+    assert signed_model_client(app).post("/api/resolve-type", json={"label": "Shade please"}).json()["by"] == "clef"
     assert dc.spent_today(store) == 0 and dc.spent_today(store, "types") == pytest.approx(1000 * 0.24 / 1e6)
 
 
@@ -423,3 +425,55 @@ def test_the_model_is_shown_the_kinds_the_words_may_name(store):
     c = client_with(store, model)
     ask(c, "something for people on two wheels", choices=EXIT12N_CHOICES)
     assert model.calls == 1 and "KINDS" in json.dumps(model.bodies[-1])
+
+
+def test_client_instructions_never_share_a_cached_model_answer(store):
+    model=FakeModel('vote-up')
+    c=client_with(store,model)
+    first=ask(c,'perhaps this one',kind='choice',instructions='Choose the first one.')
+    assert first.status_code==200 and model.calls==1
+    model.choice='vote-down'
+    second=ask(c,'perhaps this one',kind='choice',instructions='Choose the other one.')
+    assert second.status_code==200
+    assert model.calls==2 and second.json()['choice']=='vote-down'
+    assert ask(c,'perhaps this one',kind='choice',instructions='Choose the first one.').json()['choice']=='vote-up'
+
+
+def test_decision_cache_expires_in_memory_and_after_restart(store,monkeypatch):
+    clock=[time.time()]
+    monkeypatch.setattr(dc.time,'time',lambda:clock[0])
+    model=FakeModel('vote-up');c=client_with(store,model)
+    assert ask(c,'perhaps this one',kind='choice').json()['choice']=='vote-up'
+    assert ask(c,'perhaps this one',kind='choice').json()['cached'] is True
+    clock[0]+=3601
+    model.choice='vote-down'
+    assert ask(c,'perhaps this one',kind='choice').json()['choice']=='vote-down'
+    assert model.calls==2
+    clock[0]+=3601
+    restarted_model=FakeModel('vote-up');restarted=client_with(store,restarted_model)
+    assert ask(restarted,'perhaps this one',kind='choice').json()['choice']=='vote-up'
+    assert restarted_model.calls==1
+
+
+def test_forged_origin_cannot_spend_model_budget_without_a_session(store):
+    model=FakeModel('vote-up');c=client_with(store,model)
+    r=ask(c,'perhaps this one',kind='choice',headers={**ORIGIN,'Authorization':''})
+    assert r.status_code==200 and r.json()['by']=='fallback'
+    assert model.calls==0 and dc.spent_today(store)==0
+
+
+def test_aggregate_prompt_is_bounded_before_any_model_call(store):
+    model=FakeModel('vote-up');c=client_with(store,model)
+    choices=[{'id':str(i),'label':'x'*120,'description':'y'*300,'keywords':['z'*60]*24} for i in range(254)]
+    r=ask(c,'perhaps this one',kind='choice',choices=choices)
+    assert r.status_code==413
+    assert model.calls==0
+
+
+def test_model_call_budget_is_per_account_and_shared_between_instances(store,monkeypatch):
+    monkeypatch.setattr(dc,'CALLER_CALLS_PER_DAY',1)
+    model=FakeModel('vote-up');c=client_with(store,model)
+    assert ask(c,'perhaps this one',kind='choice').json()['by']=='model'
+    second_model=FakeModel('vote-down');second=client_with(store,second_model)
+    assert ask(second,'some other unclear request',kind='choice').json()['by']=='fallback'
+    assert second_model.calls==0

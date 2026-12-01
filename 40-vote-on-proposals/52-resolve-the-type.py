@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
@@ -51,6 +51,8 @@ CLEF_DEADLINE_S = 2.0
 CLEF_BREAKER_FAILURES = 3
 CLEF_COOLDOWN_S = 30.0
 clock = time.monotonic  # the breaker's clock (tests move it)
+
+from decide_cheaply import model_admission
 
 router = APIRouter(prefix="/api")
 
@@ -306,7 +308,7 @@ async def resolve(store: Any, clef: Clef, label: str, note: str, kind: str, gate
     return r, Answer(r.typeId, r.confidence, "fallback")
 
 
-@router.post("/resolve-type", response_model=ResolveOut)
+@router.post("/resolve-type", response_model=ResolveOut, dependencies=[Depends(model_admission)])
 async def resolve_type(body: ResolveIn, request: Request) -> dict:
     """Async, so a resolution waiting on Clef holds no request thread: /api/health and the votes never queue behind it."""
     state = request.app.state

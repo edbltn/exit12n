@@ -32,8 +32,9 @@ def contract(store) -> None:
     assert got.get("existing") is None and got.get("from") is None
     with pytest.raises(Exists):
         store.add_submission(SUB, "author-a", "ip-1", 1001)
-    store.add_submission(LINE, "author-b", "ip-2", 2000)
-    assert [s["id"] for s in store.list_submissions()] == ["line-000001", "sub-000001"]  # by created_at: the line says 5
+    line = store.add_submission(LINE, "author-b", "ip-2", 2000)
+    assert line["createdAt"] == 2000  # a client timestamp never changes a new row's server time
+    assert [s["id"] for s in store.list_submissions()] == ["sub-000001", "line-000001"]  # by server-created_at
     assert store.author_of("sub-000001") == "author-a" and store.author_of("nope") is None
     # votes: one per device, replaced on change, removed on 0
     assert store.cast_vote("sub-000001", "author-a", "ip-1", 1, 3000)["votes"] == [{"voterId": "author-a", "dir": 1, "phase": 1}]
@@ -168,18 +169,18 @@ def whole_snapshot(store) -> None:
 
 
 def duplicate_at_once(store, barrier: bool) -> None:
-    """Two creates of one id reaching the insert together (A-05): one is saved, the other raises Exists, never the
-    database's own violation. On Postgres a barrier holds both at the insert; SQLite serialises them at BEGIN IMMEDIATE."""
+    """Two concurrent creates of one id: one is saved, the other raises Exists. Postgres
+    meets before the shared quota lock; SQLite serializes at BEGIN IMMEDIATE."""
     sub = {**SUB, "id": "dup-000001"}
     meet = threading.Barrier(2, timeout=5)
-    real = store._q
+    real = store._lock_schema
 
-    def at_insert(sql):
-        if barrier and sql.startswith("INSERT INTO users"):
+    def at_lock(cur):
+        if barrier:
             meet.wait()
-        return real(sql)
+        return real(cur)
 
-    store._q = at_insert
+    store._lock_schema = at_lock
     out: list[str] = []
 
     def create():
@@ -196,7 +197,7 @@ def duplicate_at_once(store, barrier: bool) -> None:
         t.start()
     for t in threads:
         t.join(20)
-    store._q = real
+    store._lock_schema = real
     assert sorted(out) == ["created", "exists"], out
     assert [s["id"] for s in store.list_submissions() if s["id"] == "dup-000001"] == ["dup-000001"]
     store.delete_submission("dup-000001", "author-a")

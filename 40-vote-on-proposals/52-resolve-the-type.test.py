@@ -1,3 +1,4 @@
+from conftest import signed_model_client
 import json
 import threading
 import time
@@ -105,7 +106,7 @@ def client_with(store, clef):
     app.state.store = store
     app.state.clef = clef
     app.include_router(rt.router)
-    return TestClient(app)
+    return signed_model_client(app)
 
 
 def test_clef_answers_and_is_cached_by_the_normalised_name(store):
@@ -201,7 +202,7 @@ def test_a_stalled_provider_returns_the_fallback_fast_and_never_starves_health(s
         return r.status_code, r.json()["by"], time.monotonic() - t
 
     try:
-        with TestClient(app) as c, ThreadPoolExecutor(40) as pool:
+        with signed_model_client(app) as c, ThreadPoolExecutor(40) as pool:
             jobs = [pool.submit(timed, c, i) for i in range(40)]
             time.sleep(0.5)
             t = time.monotonic()

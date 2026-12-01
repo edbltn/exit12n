@@ -52,6 +52,7 @@ jobs:
 
   deploy:
     needs: guard
+    environment: ${{ needs.guard.outputs.environment }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -60,9 +61,9 @@ jobs:
     env:
       ENVIRONMENT: ${{ needs.guard.outputs.environment }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           cache: npm
@@ -70,12 +71,12 @@ jobs:
       - name: Install
         run: npm ci
 
-      - uses: google-github-actions/auth@v3
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
-      - uses: google-github-actions/setup-gcloud@v3
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
       # The database, its user and both secrets are an owner's one-time step (20-deploy-the-api.sh without
       # --deploy-only); here the service is only built and deployed, reading the salt from its secret.
@@ -98,9 +99,8 @@ jobs:
       # Sign-in (accounts), per environment and off while unset. Staging turns on once EXIT12N_AUTH0_DOMAIN_STAGING and
       # EXIT12N_AUTH0_CLIENT_ID_STAGING are set (with EXIT12N_AUTH0_CLIENT_SECRET_NAME_STAGING naming the Secret Manager
       # secret that holds the client secret); production needs EXIT12N_ACCOUNTS_SESSION_SECRET_PRODUCTION too, its own
-      # opt-in. The admins are a repository SECRET (EXIT12N_ADMIN_EMAILS_<ENV>), so no log shows an address; production's admin
-      # domain (every verified Google address there, Eric 11/22) is sphericalharmonics.org unless EXIT12N_ADMIN_DOMAINS_PRODUCTION
-      # says otherwise; both take effect only with accounts on. The tenant's
+      # opt-in. Admins are explicit addresses in the repository SECRET EXIT12N_ADMIN_EMAILS_<ENV>;
+      # no domain-wide grant is deployed and no log shows an address. The tenant's
       # application must allow the callback the deploy prints. 20-deploy-the-api.sh says how each is used.
       - name: Deploy the API
         id: api
@@ -117,13 +117,11 @@ jobs:
           SESSION_SECRET_PRODUCTION: ${{ vars.EXIT12N_ACCOUNTS_SESSION_SECRET_PRODUCTION }}
           ADMINS_STAGING: ${{ secrets.EXIT12N_ADMIN_EMAILS_STAGING }}
           ADMINS_PRODUCTION: ${{ secrets.EXIT12N_ADMIN_EMAILS_PRODUCTION }}
-          # every verified Google address at this domain is an admin on production (Eric, 11/22); a variable overrides it
-          ADMIN_DOMAINS_PRODUCTION: ${{ vars.EXIT12N_ADMIN_DOMAINS_PRODUCTION || 'sphericalharmonics.org' }}
         run: |
           # each environment takes only its own settings: an unset production never borrows staging's
           if [ "$ENVIRONMENT" = production ]; then
             export AUTH0_DOMAIN="$DOMAIN_PRODUCTION" AUTH0_CLIENT_ID="$CLIENT_PRODUCTION" AUTH0_CLIENT_SECRET_NAME="$CLIENT_SECRET_NAME_PRODUCTION"
-            export EXIT12N_ACCOUNTS_SESSION_SECRET="$SESSION_SECRET_PRODUCTION" EXIT12N_ADMIN_EMAILS="$ADMINS_PRODUCTION" EXIT12N_ADMIN_DOMAINS="$ADMIN_DOMAINS_PRODUCTION"
+            export EXIT12N_ACCOUNTS_SESSION_SECRET="$SESSION_SECRET_PRODUCTION" EXIT12N_ADMIN_EMAILS="$ADMINS_PRODUCTION"
           else
             export AUTH0_DOMAIN="$DOMAIN_STAGING" AUTH0_CLIENT_ID="$CLIENT_STAGING" AUTH0_CLIENT_SECRET_NAME="$CLIENT_SECRET_NAME_STAGING"
             export EXIT12N_ADMIN_EMAILS="$ADMINS_STAGING"
@@ -161,7 +159,7 @@ jobs:
           folder=exit12n; [ "$ENVIRONMENT" = production ] || folder=exit12n-staging
           node 70-deploy-the-prototype/40-smoke-the-live-site.mjs --url "https://sphericalharmonics.org/$folder/" --out shots/smoke.png
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: smoke-${{ env.ENVIRONMENT }}

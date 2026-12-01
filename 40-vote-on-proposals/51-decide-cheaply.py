@@ -41,12 +41,13 @@ import urllib.error
 import urllib.request
 from collections import OrderedDict, deque
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
@@ -72,6 +73,13 @@ TYPES_DAILY_USD = float(os.environ.get("DECIDE_TYPES_DAILY_USD", "0.03"))
 PER_CLIENT_PER_MIN = int(os.environ.get("DECIDE_PER_CLIENT_PER_MIN", "30"))
 MODEL_PER_MIN = int(os.environ.get("DECIDE_MODEL_PER_MIN", "60"))
 SHARED_SECRET = os.environ.get("DECIDE_SHARED_SECRET", "")
+CACHE_TTL_S = 3600
+HTTP_PROMPT_BYTES = 128 * 1024
+MODEL_PROMPT_BYTES = 64 * 1024
+CALLER_DAILY_USD = 0.008
+CALLER_CALLS_PER_DAY = 100
+# Trusted Python callers may use the gate directly. Every HTTP model route sets this dependency explicitly.
+MODEL_CALLER: ContextVar[str | None] = ContextVar("exit12n.model_caller", default="internal")
 ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("EXIT12N_ALLOWED_ORIGINS", "").split(",") if o.strip()]
 LOCALHOST = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
 # Below this the model's pick is not trusted: the answer is null.
@@ -411,9 +419,19 @@ def charge(store: Any, usd: float, calls: int = 1, bucket: str = "") -> float:
     return float(dict(r)["usd"])
 
 
+def reserve_caller(store: Any, bucket: str, usd: float) -> bool:
+    """One account's model budget across endpoints, days, instances and restarts; atomically reserve before billing."""
+    with store._tx(write=True) as cur:
+        cur.execute(store._q("INSERT INTO decision_spend(day,usd,calls) VALUES (?,0,0) ON CONFLICT(day) DO NOTHING"), (day_key(bucket),))
+        cur.execute(store._q("UPDATE decision_spend SET usd=usd+?,calls=calls+1 WHERE day=? AND usd+?<=? AND calls<?"),
+                    (usd, day_key(bucket), usd, CALLER_DAILY_USD, CALLER_CALLS_PER_DAY))
+        return cur.rowcount == 1
+
+
 def cached(store: Any, key: str) -> tuple[Any, float] | None:
     with store._tx() as cur:
-        cur.execute(store._q("SELECT answer, confidence FROM decisions WHERE decision_key = ?"), (key,))
+        cur.execute(store._q("SELECT answer, confidence FROM decisions WHERE decision_key = ? AND decided_at > ?"),
+                    (key, int((time.time() - CACHE_TTL_S) * 1000)))
         r = cur.fetchone()
     if r is None:
         return None
@@ -423,6 +441,7 @@ def cached(store: Any, key: str) -> tuple[Any, float] | None:
 
 def remember(store: Any, key: str, app: str, answer: Any, confidence: float) -> None:
     with store._tx(write=True) as cur:
+        cur.execute(store._q("DELETE FROM decisions WHERE decided_at <= ?"), (int((time.time() - CACHE_TTL_S) * 1000),))
         cur.execute(store._q(
             "INSERT INTO decisions (decision_key, app, answer, confidence, decided_at) VALUES (?,?,?,?,?)"
             " ON CONFLICT(decision_key) DO UPDATE SET answer=excluded.answer, confidence=excluded.confidence, decided_at=excluded.decided_at"),
@@ -448,12 +467,12 @@ def choices_version(choices: list[Choice]) -> str:
     return hashlib.sha256(json.dumps([[c.id, c.label, c.description, c.keywords] for c in choices], ensure_ascii=False).encode()).hexdigest()[:16]
 
 
-def decision_key(app: str, kind: str, question: str, context: str, choices: list[Choice], model: str) -> str | None:
+def decision_key(app: str, kind: str, question: str, context: str, choices: list[Choice], model: str, hint: str = "") -> str | None:
     q = key_text(question)
     if not q:
         return None
-    digest = hashlib.sha256(json.dumps([app, kind, q, key_text(context), choices_version(choices), model, MIN_MODEL_CONFIDENCE], ensure_ascii=False).encode()).hexdigest()
-    return f"d1:{app}:{digest}"
+    digest = hashlib.sha256(json.dumps([app, kind, q, key_text(context), choices_version(choices), model, MIN_MODEL_CONFIDENCE, hint], ensure_ascii=False).encode()).hexdigest()
+    return f"d2:{app}:{digest}"  # old keys may contain answers influenced by unkeyed instructions
 
 
 INSTRUCTIONS = {
@@ -532,6 +551,7 @@ class Decider:
         self.clients = Window(PER_CLIENT_PER_MIN if per_client_per_min is None else per_client_per_min)
         self.model_calls = Window(MODEL_PER_MIN if model_per_min is None else model_per_min)
         self.memo: OrderedDict[str, tuple[Any, float]] = OrderedDict()  # the store's cache, nearest first
+        self._memo_at: dict[str, float] = {}
         self.models: dict[str, DecisionModel] = {self.model.model: self.model}
 
     def model_for(self, model_id: str) -> DecisionModel:
@@ -545,6 +565,9 @@ class Decider:
         return self.clients.allow(client)
 
     def _memo_get(self, key: str) -> tuple[Any, float] | None:
+        if key in self.memo and time.time() - self._memo_at[key] >= CACHE_TTL_S:
+            del self.memo[key]
+            del self._memo_at[key]
         hit = self.memo.get(key)
         if hit is not None:
             self.memo.move_to_end(key)
@@ -552,13 +575,21 @@ class Decider:
 
     def _memo_put(self, key: str, hit: tuple[Any, float]) -> None:
         self.memo[key] = hit
+        self._memo_at[key] = time.time()
         self.memo.move_to_end(key)
         while len(self.memo) > 2048:
-            self.memo.popitem(last=False)
+            old, _ = self.memo.popitem(last=False)
+            self._memo_at.pop(old, None)
 
     async def ask_model(self, state: Any, questions: dict, model: DecisionModel | None = None) -> Decision:
         """The model within its budget, the day's ceiling and the instance's rate; a refused call is ok=False."""
         model = model or self.model
+        caller = MODEL_CALLER.get()
+        if caller is None:
+            return Decision(ok=False, error="sign in for model assistance")
+        prompt_bytes = len((json.dumps(state, ensure_ascii=False) + json.dumps(questions, ensure_ascii=False)).encode())
+        if prompt_bytes > MODEL_PROMPT_BYTES:
+            return Decision(ok=False, error="model prompt too large")
         if not model.configured:
             return Decision(ok=False, error="decision model not configured")
         if not self.model_calls.allow("all"):
@@ -566,16 +597,26 @@ class Decider:
         # The estimate is reserved before the call in one statement, so instances calling at once cannot all slip
         # under the ceiling; a call that may have been billed (a deadline, a malformed answer) keeps it, one that was
         # never sent gives it back, and an answer replaces it with what the model counted.
-        estimate = model.usd_for(len(json.dumps(state) + json.dumps(questions)) // 3)
+        # UTF-8 bytes conservatively bound input tokens; a caller cannot under-reserve with unusual text.
+        estimate = model.usd_for(prompt_bytes)
+        caller_bucket = None if caller == "internal" else "caller:" + hashlib.sha256(caller.encode()).hexdigest()[:32]
+        if caller_bucket and not await run_in_threadpool(reserve_caller, self.store, caller_bucket, estimate):
+            return Decision(ok=False, error="caller ceiling")
         if await run_in_threadpool(charge, self.store, estimate, 1, self.bucket) > self.daily_usd:
             await run_in_threadpool(charge, self.store, -estimate, -1, self.bucket)
+            if caller_bucket:
+                await run_in_threadpool(charge, self.store, -estimate, -1, caller_bucket)
             logger.warning(f"[DECIDE] the day's ceiling ({self.bucket or 'decide'}) is reached: the fallback answers until 00:00 UTC")
             return Decision(ok=False, error="ceiling")
         d = await model.decide_within_budget(state, questions)
         if d.ok:
             await run_in_threadpool(charge, self.store, d.usd - estimate, 0, self.bucket)
+            if caller_bucket:
+                await run_in_threadpool(charge, self.store, d.usd - estimate, 0, caller_bucket)
         elif d.error in ("model busy or cooling", "decision model not configured"):
             await run_in_threadpool(charge, self.store, -estimate, -1, self.bucket)
+            if caller_bucket:
+                await run_in_threadpool(charge, self.store, -estimate, -1, caller_bucket)
         return d
 
     async def decide(self, app: str, kind: Kind, question: str, choices: list[Choice], context: str = "", hint: str = "") -> Answer:
@@ -583,11 +624,11 @@ class Decider:
             said = await run_in_threadpool(kind_said, question, choices)
             if said is not None:
                 return said
-        key = decision_key(app, kind, question, context, choices, self.model.model)
+        key = decision_key(app, kind, question, context, choices, self.model.model, hint)
         if key:
             hit = self._memo_get(key) or await run_in_threadpool(cached, self.store, key)
             if hit is not None:
-                self._memo_put(key, hit)
+                # A persisted hit retains its original TTL; do not start a fresh memory TTL on reads.
                 return Answer(hit[0], hit[1], "model", cached=True)
         if kind == "yesno":
             yn = yes_or_no_locally(question)
@@ -659,6 +700,28 @@ def caller_allowed(origin: str | None, key: str | None) -> bool:
     return origin in ALLOWED_ORIGINS if ALLOWED_ORIGINS else re.fullmatch(LOCALHOST, origin) is not None
 
 
+async def model_admission(request: Request):
+    """Origin is only a CORS hint. Spending needs a real account session or the server's shared credential.
+    Anonymous callers retain local/cache/fallback decisions without triggering a provider call."""
+    if len(await request.body()) > HTTP_PROMPT_BYTES:
+        raise HTTPException(413, "decision request too large")
+    caller = None
+    if holds_the_secret(request.headers.get("x-decide-key")):
+        caller = "service"
+    else:
+        header = request.headers.get("authorization", "")
+        if header.startswith("Bearer "):
+            import sign_in_with_city_edit as auth
+            user = await run_in_threadpool(auth.session_user, request.app.state.store, header[7:], int(time.time() * 1000))
+            if user:
+                caller = "account:" + user["id"]
+    token = MODEL_CALLER.set(caller)
+    try:
+        yield caller
+    finally:
+        MODEL_CALLER.reset(token)
+
+
 def decider_of(request: Request) -> Decider:
     d = getattr(request.app.state, "decider", None)
     if d is None:
@@ -671,7 +734,7 @@ def log_line(app: str, kind: str, a: Answer, ms: float, n_choices: int) -> None:
                                    "tokens": a.tokens, "usd": round(a.usd, 8), "choices": n_choices, "confidence": a.confidence}))
 
 
-@router.post("/decide")
+@router.post("/decide", dependencies=[Depends(model_admission)])
 async def decide_route(body: DecideIn, request: Request) -> dict:
     if not caller_allowed(request.headers.get("origin"), request.headers.get("x-decide-key")):
         raise HTTPException(403, "this caller is not allowed to ask for decisions")
@@ -717,7 +780,7 @@ class QuestionsIn(BaseModel):
         return self
 
 
-@router.post("/decide/questions")
+@router.post("/decide/questions", dependencies=[Depends(model_admission)])
 async def decide_questions_route(body: QuestionsIn, request: Request) -> dict:
     """The model's answers to a whole request, through the same cache, ceiling, limits, breaker and log line; a
     refused or failed call is ok=False with empty answers, which the caller treats as no decision. Servers only."""
@@ -731,7 +794,7 @@ async def decide_questions_route(body: QuestionsIn, request: Request) -> dict:
     key = "q1:" + hashlib.sha256(json.dumps([body.app, model.model, body.state, body.questions], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     hit = d._memo_get(key) or await run_in_threadpool(cached, d.store, key)
     if hit is not None:
-        d._memo_put(key, hit)
+        # Persisted hits are not re-memoized, so reads cannot extend their original TTL.
         a = Answer(None, 1.0, "model", cached=True)
         out = {"answers": hit[0]["answers"], "ok": True, "error": "", "by": "model", "cached": True, "input_tokens": 0}
     else:
