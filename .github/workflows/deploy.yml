@@ -1,7 +1,7 @@
 # Deploy the prototype: the votes API to Cloud Run, the client to the site's GitHub Pages repo, then a smoke of
 # the live page. A push to main (merging the staged PR) deploys production; a manual run picks the environment:
 #   production → exit12n-api (its API only; the page, exit12n.org, is published by 34-publish-the-root-site.sh)  (only from main)
-#   staging    → exit12n-api-staging,  https://sphericalharmonics.org/exit12n-staging/  (any ref)
+#   staging    → exit12n-api-staging,  https://sphericalharmonics.org/exit12n-staging/  (main only)
 # The same scripts run by hand from a laptop (70-deploy-the-prototype/README.md).
 name: deploy
 
@@ -45,13 +45,14 @@ jobs:
           echo "environment '$ENVIRONMENT' from $EVENT of $REF"
           case "$ENVIRONMENT" in
             production) [ "$REF" = refs/heads/main ] || { echo "::error::Production deploys only from main, not $REF"; exit 1; } ;;
-            staging) ;;
+            staging) [ "$REF" = refs/heads/main ] || { echo "::error::Staging deploys only from main, not $REF"; exit 1; } ;;
             *) echo "::error::Unknown environment '$ENVIRONMENT'"; exit 1 ;;
           esac
           echo "environment=$ENVIRONMENT" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: guard
+    environment: ${{ needs.guard.outputs.environment }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -60,9 +61,9 @@ jobs:
     env:
       ENVIRONMENT: ${{ needs.guard.outputs.environment }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           cache: npm
@@ -70,12 +71,12 @@ jobs:
       - name: Install
         run: npm ci
 
-      - uses: google-github-actions/auth@v3
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
-      - uses: google-github-actions/setup-gcloud@v3
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
       # The database, its user and both secrets are an owner's one-time step (20-deploy-the-api.sh without
       # --deploy-only); here the service is only built and deployed, reading the salt from its secret.
@@ -158,7 +159,7 @@ jobs:
           folder=exit12n; [ "$ENVIRONMENT" = production ] || folder=exit12n-staging
           node 70-deploy-the-prototype/40-smoke-the-live-site.mjs --url "https://sphericalharmonics.org/$folder/" --out shots/smoke.png
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: smoke-${{ env.ENVIRONMENT }}

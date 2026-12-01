@@ -30,12 +30,12 @@ for b in run-sources-elgoog-mpf-ywspom2sxeey-us-central1 elgoog-mpf-ywspom2sxeey
 done
 gcloud iam roles create bucketLister --project $P --title "List buckets (gcloud source deploys)" --permissions storage.buckets.list --stage GA
 gcloud projects add-iam-policy-binding $P --member serviceAccount:$SA --role projects/$P/roles/bucketLister --condition None
-# GitHub's OIDC tokens, accepted only from this repository
+# GitHub's OIDC tokens: the main deploy workflow only (production and staging environments allow main)
 gcloud iam workload-identity-pools create github --project $P --location global --display-name "GitHub Actions"
 gcloud iam workload-identity-pools providers create-oidc exit12n --project $P --location global --workload-identity-pool github \
   --display-name "edbltn/exit12n" --issuer-uri https://token.actions.githubusercontent.com \
   --attribute-mapping 'google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref' \
-  --attribute-condition "assertion.repository == 'edbltn/exit12n'"
+  --attribute-condition "assertion.repository == 'edbltn/exit12n' && assertion.ref == 'refs/heads/main' && assertion.workflow_ref == 'edbltn/exit12n/.github/workflows/deploy.yml@refs/heads/main'"
 gcloud iam service-accounts add-iam-policy-binding $SA --project $P --role roles/iam.workloadIdentityUser \
   --member "principalSet://iam.googleapis.com/projects/$PN/locations/global/workloadIdentityPools/github/attribute.repository/edbltn/exit12n"
 gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER -R edbltn/exit12n --body projects/$PN/locations/global/workloadIdentityPools/github/providers/exit12n
