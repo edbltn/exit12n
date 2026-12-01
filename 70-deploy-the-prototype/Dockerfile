@@ -1,7 +1,7 @@
 # The votes API (40-vote-on-proposals, with step 60's routes) for Cloud Run. Built from the context
 # 20-deploy-the-api.sh stages: this file at its root, the API's Python files in their numbered folders.
-FROM python:3.12-slim
-COPY --from=ghcr.io/astral-sh/uv:0.8.14 /uv /bin/uv
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+COPY --from=ghcr.io/astral-sh/uv:0.8.14@sha256:f3660c56d5b08d6c516360981bedc439f499b9bf37f46a216018da3777a74011 /uv /bin/uv
 WORKDIR /app
 COPY requirements.txt .
 RUN uv pip install --system --no-cache -r requirements.txt
