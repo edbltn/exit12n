@@ -954,3 +954,14 @@ def test_postgres_quota_rolls_back_across_instances(tmp_path, monkeypatch):
             for store in stores:
                 store.close()
             con.execute(f'DROP SCHEMA {schema} CASCADE')
+
+
+def test_trace_context_is_never_extracted_even_with_a_future_provider(tmp_path, monkeypatch):
+    from opentelemetry import propagate
+    c, api = make_client(tmp_path, monkeypatch)
+    # A non-NoOp provider would activate native tracing if this app left the default enabled.
+    api.app._telemetry['tracer_provider'] = object()
+    def forbidden(*args, **kwargs):
+        raise AssertionError('untrusted trace context reached the extractor')
+    monkeypatch.setattr(propagate, 'extract', forbidden)
+    assert c.get('/api/health', headers={'traceparent': 'untrusted-context'}).status_code == 200

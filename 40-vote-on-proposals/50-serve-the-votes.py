@@ -276,7 +276,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await app.state.live.close()
 
 
-app = FastAPI(title="exit12n votes", docs_url=None, redoc_url=None, lifespan=lifespan)
+app = FastAPI(title="exit12n votes", docs_url=None, redoc_url=None, lifespan=lifespan, telemetry={"tracing": False})
 app.state.store = open_store(COUNT_IDENTITY)
 app.state.photos = None
 app.state.limits = Limits.from_env()
