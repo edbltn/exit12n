@@ -35,7 +35,7 @@ def store(request, tmp_path):
 def old_dump(store):
     """Rebuild exactly the pre-99 schema, seed dump-shaped data, then run the real loader."""
     with store._tx(write=True) as cur:
-        for table in ["device_issue_budgets", "device_ids", "admin_removals", "joint_votes", "joints", "placements", "sign_in_codes", "sessions", "users", "votes", "submissions", "schema_changes", "people", "voice_log", "decision_cache", "resolved_types", "hotspot_descriptions"]:
+        for table in ["device_issue_budgets", "device_ids", "admin_removals", "joint_votes", "joints", "placements", "sign_in_claims", "sign_in_codes", "sessions", "users", "votes", "submissions", "schema_changes", "people", "voice_log", "decision_cache", "resolved_types", "hotspot_descriptions"]:
             cur.execute(f"DROP TABLE IF EXISTS {table}")
         cur.execute("CREATE TABLE schema_changes (number INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at BIGINT NOT NULL)")
         for number, name, sql in kv.schema_changes():

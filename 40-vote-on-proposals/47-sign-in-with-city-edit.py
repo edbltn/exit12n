@@ -292,32 +292,17 @@ def session_user(store, token: str, now: int) -> dict | None:
 
 
 def complete_sign_in(store, anonymous: str, counting: str, subject: str, name: str, now: int, email: str | None = None) -> str:
-    """One subject lock decides whether this is promotion or an existing account; never merge row ids. `email` is what
-    `verified_google_email` made of this sign-in's claims; it replaces the kept one every time, None included, so an
-    address the provider no longer vouches for stops counting at the next sign-in."""
+    """Keep pending provider claims in a device-bound code; redemption alone changes an account."""
     code = secrets.token_urlsafe(32)
     with store._tx(write=True) as cur:
-        if store.kind == "postgres":
-            key = int.from_bytes(hashlib.sha256(("account:" + subject).encode()).digest()[:8], "big") & ((1 << 63) - 1)
-            cur.execute("SELECT pg_advisory_xact_lock(%s)", (key,))
-        user = store._one(cur, "SELECT * FROM users WHERE subject=?", (subject,))
-        rotate = user is None
-        if rotate:
-            user = store._user(cur, anonymous, now, lock=True)
-            if user["kind"] != "anon":
-                raise ValueError("anonymous identity was already promoted")
-            cur.execute(store._q("UPDATE users SET kind='account',subject=? WHERE id=?"), (subject, anonymous))
-            user_id = anonymous
-        else:
-            user_id = user["id"]
-        cur.execute(store._q("UPDATE users SET email=? WHERE id=?"), (email, user_id))
-        person = store._one(cur, "SELECT name FROM people WHERE device_id=?", (user_id,))
-        # New accounts adopt the provider's name; an existing account's chosen name wins.
-        display = name if rotate or not person else person["name"]
-        conflict = "DO UPDATE SET name=excluded.name,updated_at=excluded.updated_at" if rotate else "DO NOTHING"
-        cur.execute(store._q("INSERT INTO people (device_id,counting_id,name,subject,updated_at) VALUES (?,?,?,NULL,?) ON CONFLICT(device_id) " + conflict), (user_id, counting if rotate else user_id, display, now))
-        # the code is for the browser that started this sign-in (`anonymous`, its device hash) and no other
-        cur.execute(store._q("INSERT INTO sign_in_codes (code_hash,user_id,rotate,expires_at,device) VALUES (?,?,?,?,?)"), (secret_hash(code), user_id, int(rotate), now + CODE_MAX_AGE_MS, anonymous))
+        # The callback may create this anonymous shell only because a pending code needs its existing FK.
+        # It never writes provider identity, email or name until the matching browser redeems it.
+        user = store._user(cur, anonymous, now, lock=True)
+        if user["kind"] != "anon":
+            raise ValueError("anonymous identity was already promoted")
+        code_hash = secret_hash(code)
+        cur.execute(store._q("INSERT INTO sign_in_codes (code_hash,user_id,rotate,expires_at,device) VALUES (?,?,?,?,?)"), (code_hash, anonymous, 0, now + CODE_MAX_AGE_MS, anonymous))
+        cur.execute(store._q("INSERT INTO sign_in_claims (code_hash,subject,counting_id,name,email) VALUES (?,?,?,?,?)"), (code_hash, subject, counting, name, email))
     return code
 
 
@@ -331,10 +316,31 @@ def redeem_code(store, code: str, now: int, device: str | None) -> dict | None:
             return None
         if not device or not row.get("device") or not hmac.compare_digest(str(row["device"]), device):
             return None
+        claims = store._one(cur, "SELECT * FROM sign_in_claims WHERE code_hash=?", (row["code_hash"],))
+        if not claims:
+            return None
+        subject = claims["subject"]
+        if store.kind == "postgres":
+            key = int.from_bytes(hashlib.sha256(("account:" + subject).encode()).digest()[:8], "big") & ((1 << 63) - 1)
+            cur.execute("SELECT pg_advisory_xact_lock(%s)", (key,))
+        user = store._one(cur, "SELECT * FROM users WHERE subject=?", (subject,))
+        rotate = user is None
+        if rotate:
+            user = store._user(cur, row["user_id"], now, lock=True)
+            if user["kind"] != "anon":
+                return None
+            cur.execute(store._q("UPDATE users SET kind='account',subject=?,email=? WHERE id=?"), (subject, claims["email"], row["user_id"]))
+            user_id = row["user_id"]
+        else:
+            user_id = user["id"]
+            cur.execute(store._q("UPDATE users SET email=? WHERE id=?"), (claims["email"], user_id))
+        person = store._one(cur, "SELECT name FROM people WHERE device_id=?", (user_id,))
+        display = claims["name"] if rotate or not person else person["name"]
+        conflict = "DO UPDATE SET name=excluded.name,updated_at=excluded.updated_at" if rotate else "DO NOTHING"
+        cur.execute(store._q("INSERT INTO people (device_id,counting_id,name,subject,updated_at) VALUES (?,?,?,NULL,?) ON CONFLICT(device_id) " + conflict), (user_id, claims["counting_id"] if rotate else user_id, display, now))
         cur.execute(store._q("UPDATE sign_in_codes SET used_at=? WHERE code_hash=?"), (now, row["code_hash"]))
-        cur.execute(store._q("INSERT INTO sessions (token_hash,user_id,created_at,last_seen) VALUES (?,?,?,?)"), (secret_hash(token), row["user_id"], now, now))
-        person = store._one(cur, "SELECT name FROM people WHERE device_id=?", (row["user_id"],))
-        return {"token": token, "userId": row["user_id"], "name": person["name"] if person else None, "rotateDevice": bool(row["rotate"])}
+        cur.execute(store._q("INSERT INTO sessions (token_hash,user_id,created_at,last_seen) VALUES (?,?,?,?)"), (secret_hash(token), user_id, now, now))
+        return {"token": token, "userId": user_id, "name": display, "rotateDevice": rotate}
 
 
 def revoke_session(store, token: str, now: int) -> None:

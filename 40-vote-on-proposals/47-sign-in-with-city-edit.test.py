@@ -76,6 +76,24 @@ def test_existing_account_preserves_anonymous_rows_and_account_name(client):
     assert c.get("/api/me", headers=B).json() == anon_me
 
 
+def test_callback_only_issues_a_pending_code_until_the_right_browser_redeems(client):
+    """A transplanted ticket must not attach its sign-in identity to another browser's row."""
+    c, api = client
+    ticket = c.post("/api/auth/start", headers=A).json()["ticket"]
+    callback = c.get("/api/auth/fake", params={"ticket": ticket, "sub": "attacker-subject", "name": "Attacker name", "email": "attacker@example.org"}, follow_redirects=False)
+    code = parse_qs(urlsplit(callback.headers["location"]).fragment)["signed-in"][0]
+    device = api.hash_id(A["X-Voter-Id"])
+    with api.app.state.store._tx() as cur:
+        user = api.app.state.store._one(cur, "SELECT * FROM users WHERE id=?", (device,))
+        assert user["kind"] == "anon" and user["subject"] is None and user["email"] is None
+        assert api.app.state.store._one(cur, "SELECT * FROM people WHERE device_id=?", (device,)) is None
+    assert c.post("/api/auth/redeem", json={"code": code}, headers=B).status_code == 401
+    with api.app.state.store._tx() as cur:
+        user = api.app.state.store._one(cur, "SELECT * FROM users WHERE id=?", (device,))
+        assert user["kind"] == "anon" and user["subject"] is None and user["email"] is None
+    assert c.post("/api/auth/redeem", json={"code": code}, headers=A).status_code == 200
+
+
 def test_codes_expire_and_sessions_end_after_90_days(client):
     c, api = client
     signed, _ = sign_in(c, A)

@@ -66,3 +66,4 @@ Corrected 2026-11-20, before production ran it: the backfill gives the + that ca
 - `100-keep-the-email-and-what-admins-remove.sql`: Add a user's email (kept only for a verified Google sign-in) and the copies of what an admin removes, for restore. The loader reads change files by their number, of any length, in number order.
 
 - `103-issue-device-ids.sql`: Keep each device credential nonce and durable address issuance budgets; preserve all existing identity ids and votes.
+- `104-pend-the-sign-in.sql`: Keep provider claims with a device-bound code until that browser redeems it; callbacks do not change identity, email or names.
