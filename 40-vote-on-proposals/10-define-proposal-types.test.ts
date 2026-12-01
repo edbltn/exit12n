@@ -175,7 +175,8 @@ describe("proposal types", () => {
     expect(nameOf({ typeId: "no-such-type" })).toBe("no such type");
   });
   it("finds a bundled City Edit icon for every type", () => {
-    for (const t of PROPOSAL_TYPES) expect(iconFor(t.id)).toMatch(/icons\/[a-z-]+\.svg/);
+    // Vite 8 inlines these small tracked SVGs as data URLs; older Vite served their source paths.
+    for (const t of PROPOSAL_TYPES) expect(iconFor(t.id)).toMatch(/^(?:data:image\/svg\+xml,|.*icons\/[a-z-]+\.svg)/);
   });
 });
 

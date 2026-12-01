@@ -80,7 +80,7 @@ export function isChange(s: { typeId: string }): boolean { return changeOf(s.typ
 const xyz = z.tuple([z.number(), z.number(), z.number()]);
 const xy = z.tuple([z.number(), z.number()]);
 const absent = <T>(v: T | null | undefined): T | undefined => v ?? undefined;
-export const existingSchema: z.ZodType<Existing, z.ZodTypeDef, unknown> = z.object({
+export const existingSchema: z.ZodType<Existing> = z.object({
   kind: z.enum(EXISTING_KINDS),
   id: z.string().min(1),
   footprint: z.object({ x: z.number(), y: z.number(), radiusM: z.number().positive(), ring: z.array(xy).nullish().transform(absent), path: z.array(xy).nullish().transform(absent) })
@@ -88,7 +88,7 @@ export const existingSchema: z.ZodType<Existing, z.ZodTypeDef, unknown> = z.obje
 });
 /** A Submission as the votes API sends it (50-serve-the-votes.py's SubmissionOut): nulls for the
  *  absent shape, waypoints, note, rotation, name, existing thing and from, and the author's and voters' names when it carries them. Parsing turns the nulls into the optional fields above. */
-export const submissionSchema: z.ZodType<Submission, z.ZodTypeDef, unknown> = z.object({
+export const submissionSchema: z.ZodType<Submission> = z.object({
   id: z.string(),
   kind: z.enum(["point", "line"]),
   typeId: z.string(),
@@ -119,12 +119,12 @@ export interface Joint { id: string; members: string[]; votes: JointVote[] }
  *  on its list); `email`: my own kept address, if any; `votes`: the proposals I have a live + or − on, direct or joint. */
 export interface Me { placementIds?: string[]; authorId: string; countingId: string; userId: string; phase: number; placements: number; signedIn: boolean; name: string | null; admin: boolean; email: string | null; votes: number }
 export interface InsteadPair { mine: Submission; target: Submission }
-export const jointSchema: z.ZodType<Joint, z.ZodTypeDef, unknown> = z.object({
+export const jointSchema: z.ZodType<Joint> = z.object({
   id: z.string(), members: z.array(z.string()), votes: z.array(z.object({
     voterId: z.string(), submissionId: z.string(), phase: z.number().int().nullish().transform(absent),
   })),
 });
-export const meSchema: z.ZodType<Me, z.ZodTypeDef, unknown> = z.object({
+export const meSchema: z.ZodType<Me> = z.object({
   placementIds: z.array(z.string()).optional(),
   authorId: z.string(), countingId: z.string(), userId: z.string(), phase: z.number().int(),
   placements: z.number().int(), signedIn: z.boolean(), name: z.string().nullable(),

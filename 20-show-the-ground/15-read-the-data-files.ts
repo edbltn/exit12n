@@ -214,7 +214,7 @@ async function fetchPresent(url: string): Promise<Response> {
 }
 
 /** Parse with a schema, failing with the file name and the first fields that do not match. */
-export function parseAs<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, data: unknown, file: string): T {
+export function parseAs<T>(schema: z.ZodType<T>, data: unknown, file: string): T {
   const got = schema.safeParse(data);
   if (got.success) return got.data;
   const where = got.error.issues.slice(0, 3).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
@@ -222,7 +222,7 @@ export function parseAs<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, data: un
 }
 
 /** A JSON data file, parsed and checked. Throws MissingFile when it is not there. */
-export async function fetchJson<T>(url: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>): Promise<T> {
+export async function fetchJson<T>(url: string, schema: z.ZodType<T>): Promise<T> {
   const r = await fetchPresent(url);
   let data: unknown;
   try { data = await r.json(); } catch (e) { throw new Error(`${url} is not JSON: ${(e as Error).message}`); }
@@ -230,7 +230,7 @@ export async function fetchJson<T>(url: string, schema: z.ZodType<T, z.ZodTypeDe
 }
 
 /** The same, or null when the file is not there (an optional input); a malformed file still throws. */
-export async function fetchOptionalJson<T>(url: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>): Promise<T | null> {
+export async function fetchOptionalJson<T>(url: string, schema: z.ZodType<T>): Promise<T | null> {
   try { return await fetchJson(url, schema); } catch (e) { if (e instanceof MissingFile) return null; throw e; }
 }
 
