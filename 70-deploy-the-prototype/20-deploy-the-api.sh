@@ -130,9 +130,11 @@ provision() {
       | python3 -c 'import json,sys; print(next(a["ipAddress"] for a in json.load(sys.stdin)["ipAddresses"] if a["type"] == "PRIVATE"))')"
     pw="$(openssl rand -hex 24)"
     if has_user; then
-      gcloud sql users set-password "$DB_USER" --instance "$INSTANCE" --password "$pw" "${G[@]}" >/dev/null
+      printf '%s\n' "$pw" | gcloud sql users set-password "$DB_USER" --instance "$INSTANCE" --prompt-for-password "${G[@]}" >/dev/null
     else
-      gcloud sql users create "$DB_USER" --instance "$INSTANCE" --password "$pw" "${G[@]}" >/dev/null
+      # `create` has no stdin password flag; make the user, then immediately set its password through the prompt.
+      gcloud sql users create "$DB_USER" --instance "$INSTANCE" "${G[@]}" >/dev/null
+      printf '%s\n' "$pw" | gcloud sql users set-password "$DB_USER" --instance "$INSTANCE" --prompt-for-password "${G[@]}" >/dev/null
     fi
     printf 'postgresql://%s:%s@%s:5432/%s' "$DB_USER" "$pw" "$host" "$DB" \
       | gcloud secrets create "$SECRET" --data-file=- --replication-policy=automatic "${G[@]}" >/dev/null
