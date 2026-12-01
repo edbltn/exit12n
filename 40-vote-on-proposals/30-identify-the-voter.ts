@@ -47,7 +47,7 @@ export function forgetThisBrowser(): void {
   ephemeralId = null;
   try {
     const found: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith(IDENTITY_PREFIX)) found.push(k); }
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if ((k?.startsWith(IDENTITY_PREFIX) || k?.startsWith("exit12n.device-token."))) found.push(k); }
     for (const k of [...IDENTITY_KEYS, ...found]) localStorage.removeItem(k);
   } catch { /* storage off: the identity lasted only as long as the page */ }
 }

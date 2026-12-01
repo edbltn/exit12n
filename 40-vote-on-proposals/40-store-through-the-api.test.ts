@@ -267,3 +267,22 @@ describe("a vote is sent again when its first try fails for the moment (the API 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });
+
+
+describe("server-issued anonymous device credentials", () => {
+  it("enrols the current voter once and retries without changing its identity", async () => {
+    const token = "d1.signed-device-token";
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response('{"detail":"device credential required"}', { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ token })))
+      .mockResolvedValueOnce(new Response('[]'))
+      .mockResolvedValueOnce(new Response('[]'));
+    vi.stubGlobal("fetch", fetch);
+    const store = new ApiStore("old-voter-migrated", "/device-migration-test");
+    await store.list();
+    await store.list();
+    expect(fetch.mock.calls.map((c) => c[0])).toEqual(["/device-migration-test/submissions", "/device-migration-test/device", "/device-migration-test/submissions", "/device-migration-test/submissions"]);
+    expect(fetch.mock.calls[2]?.[1].headers).toMatchObject({ "X-Voter-Id": "old-voter-migrated", "X-Device-Token": token });
+    expect(fetch.mock.calls[3]?.[1].headers).toMatchObject({ "X-Device-Token": token });
+  });
+});

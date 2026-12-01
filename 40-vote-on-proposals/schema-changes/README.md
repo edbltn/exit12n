@@ -64,3 +64,5 @@ Corrected 2026-11-20, before production ran it: the backfill gives the + that ca
 - `98-log-the-voice.sql`: Create the voice log's table and its indexes by time, device and device name.
 - `99-know-the-users-and-their-turns.sql`: Add users, hashed sessions and redeem codes, lifetime phases, placements, joints and conditional votes.
 - `100-keep-the-email-and-what-admins-remove.sql`: Add a user's email (kept only for a verified Google sign-in) and the copies of what an admin removes, for restore. The loader reads change files by their number, of any length, in number order.
+
+- `103-issue-device-ids.sql`: Keep each device credential nonce and durable address issuance budgets; preserve all existing identity ids and votes.
