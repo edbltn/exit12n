@@ -102,6 +102,8 @@ fi
 LOCK="${EXIT12N_ORIGIN_LOCK:-off}"
 SHIELD_URL="${EXIT12N_SHIELD_URL:-}"
 case "$LOCK" in on|off) ;; *) echo "EXIT12N_ORIGIN_LOCK is on or off, not '$LOCK'" >&2; exit 2 ;; esac
+HOLD_TRAFFIC="${EXIT12N_HOLD_TRAFFIC:-0}"
+case "$HOLD_TRAFFIC" in 0|1) ;; *) echo "EXIT12N_HOLD_TRAFFIC is 0 or 1, not '$HOLD_TRAFFIC'" >&2; exit 2 ;; esac
 if [ "$LOCK" = on ] && [ -z "$SHIELD_URL" ]; then
   echo "EXIT12N_ORIGIN_LOCK=on needs EXIT12N_SHIELD_URL: the pages must call the Worker before the API refuses direct calls" >&2; exit 2
 fi
@@ -314,23 +316,36 @@ deploy() {
   echo "== deploying $SERVICE (Cloud Build, then Cloud Run)"
   # --set-env-vars and
   # --set-secrets replace the service's whole lists, so a laptop and the Actions leave the same service.
+  local hold=()
+  local canary_tag=""
+  if [ "$HOLD_TRAFFIC" = 1 ]; then
+    canary_tag="canary-$(date +%s)-$RANDOM"
+    hold=(--no-traffic --tag "$canary_tag")
+    echo "== holding traffic; tagged canary $canary_tag"
+  fi
   gcloud run deploy "$SERVICE" --source "$STAGE" --region "$REGION" "${G[@]}" \
     --allow-unauthenticated --min-instances 0 --max-instances "$MAX" --memory 512Mi --cpu 1 --concurrency 80 --timeout 3600 \
     --vpc-connector "$CONNECTOR" --vpc-egress private-ranges-only \
     --set-secrets "$secrets" --set-env-vars "$env" \
-    --labels "app=exit12n,environment=$ENVIRONMENT"
+    --labels "app=exit12n,environment=$ENVIRONMENT" "${hold[@]}"
 
   # The fast lane (80-ship-a-fix.sh) and a rollback pin traffic to a revision by name, after which a deploy no longer
   # takes traffic by itself: send it to the revision just made.
-  gcloud run services update-traffic "$SERVICE" --region "$REGION" "${G[@]}" --to-latest >/dev/null
+  if [ "$HOLD_TRAFFIC" = 0 ]; then
+    gcloud run services update-traffic "$SERVICE" --region "$REGION" "${G[@]}" --to-latest >/dev/null
+  fi
   URL="$(gcloud run services describe "$SERVICE" --region "$REGION" "${G[@]}" --format='value(status.url)')"
-  echo "== $URL"
-  [ -z "${GITHUB_OUTPUT:-}" ] || echo "api_url=$URL" >> "$GITHUB_OUTPUT"
+  local health_url="$URL"
+  if [ -n "$canary_tag" ]; then health_url="${URL%%://*}://${canary_tag}---${URL#*://}"; fi
+  echo "== $health_url"
+  [ -z "${GITHUB_OUTPUT:-}" ] || echo "api_url=$health_url" >> "$GITHUB_OUTPUT"
   local out
   local health_path=/api/health
   [ "$ENVIRONMENT" != pere-marquette ] || health_path=/health
-  out="$(ask "$URL$health_path")" || { echo "health: no answer from $URL$health_path" >&2; exit 1; }
+  out="$(ask "$health_url$health_path")" || { echo "health: no answer from $health_url$health_path" >&2; exit 1; }
+
   echo "health: $out"
+  [ "$HOLD_TRAFFIC" = 0 ] || return 0
   [ -n "$SHIELD_URL" ] || return 0
   # Through the Worker: it reaches this revision with a secret the API accepts.
   if ask "$SHIELD_URL/api/health" | proxied; then echo "through the shield: proxied"; return 0; fi

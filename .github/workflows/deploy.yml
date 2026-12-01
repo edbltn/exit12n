@@ -1,7 +1,7 @@
 # Deploy the prototype: the votes API to Cloud Run, the client to the site's GitHub Pages repo, then a smoke of
 # the live page. A push to main (merging the staged PR) deploys production; a manual run picks the environment:
 #   production → exit12n-api (its API only; the page, exit12n.org, is published by 34-publish-the-root-site.sh)  (only from main)
-#   staging    → exit12n-api-staging,  https://sphericalharmonics.org/exit12n-staging/  (any ref)
+#   staging    → exit12n-api-staging,  https://sphericalharmonics.org/exit12n-staging/  (main only)
 # The same scripts run by hand from a laptop (70-deploy-the-prototype/README.md).
 name: deploy
 
@@ -45,7 +45,7 @@ jobs:
           echo "environment '$ENVIRONMENT' from $EVENT of $REF"
           case "$ENVIRONMENT" in
             production) [ "$REF" = refs/heads/main ] || { echo "::error::Production deploys only from main, not $REF"; exit 1; } ;;
-            staging) ;;
+            staging) [ "$REF" = refs/heads/main ] || { echo "::error::Staging deploys only from main, not $REF"; exit 1; } ;;
             *) echo "::error::Unknown environment '$ENVIRONMENT'"; exit 1 ;;
           esac
           echo "environment=$ENVIRONMENT" >> "$GITHUB_OUTPUT"
