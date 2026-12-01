@@ -62,13 +62,12 @@ export default defineConfig(({ command }) => ({
     include: ["**/*.test.ts"],
     exclude: ["node_modules/**", "dist/**", ".venv/**"],
     environment: "node",
-    // At most two test workers, each a fork capped at 2 GB of heap, so a runaway worker fails its own test instead of
+    // At most three test workers, each a fork capped at 2 GB of heap, so a runaway worker fails its own test instead of
     // the Mac (2026-11-21: eleven workers reached 26.8 GB and the Mac ran out of memory). --maxWorkers on the command
     // line can lower it. A full run goes through 00-set-up/50-wait-for-room.sh (npm test), one at a time on the Mac.
     pool: "forks",
-    maxWorkers: 2,
+    maxWorkers: 3,
     minWorkers: 1,
-    // Vitest 4 moved fork arguments to the top-level config; this keeps the per-worker heap guard effective.
-    execArgv: ["--max-old-space-size=2048"],
+    poolOptions: { forks: { execArgv: ["--max-old-space-size=2048"] } },
   },
 }));
