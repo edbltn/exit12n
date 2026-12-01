@@ -278,6 +278,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="exit12n votes", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.state.store = open_store(COUNT_IDENTITY)
+app.state.photos = None
 app.state.limits = Limits.from_env()
 # Outermost last: the origin lock (49-hold-back-a-flood.py) before anything, then CORS, then the rate limits and the
 # body bound inside it, so a 429 or a 413 carries the CORS headers a page needs to read it.
@@ -617,7 +618,7 @@ def delete_submission(sid: str, request: Request, x_voter_id: str | None = Heade
     except NotYours:
         raise HTTPException(403, "not yours") from None
     if os.environ.get("EXIT12N_AREA"):  # a park area keeps photos with its drawings; Exit 12N has none, and needs no Pillow
-        photos().delete(sid)
+        photos(request).delete(sid)
     changed_here(request)
     announce(request, {"t": "changed", "kind": "deleted", "id": sid})
 
@@ -673,10 +674,12 @@ def undo_instead(mine: str, target: str, request: Request, x_voter_id: str | Non
 PHOTO_DECODES = asyncio.Semaphore(2)
 
 
-def photos():
+def photos(request: Request):
     """The shelf, opened when a photo route is called: the rest of the API needs neither the module nor Pillow."""
-    from keep_the_photos import shelf_from_environment  # noqa: PLC0415
-    return shelf_from_environment()
+    if request.app.state.photos is None:
+        from keep_the_photos import shelf_from_store  # noqa: PLC0415
+        request.app.state.photos = shelf_from_store(store_of(request))
+    return request.app.state.photos
 
 
 def photos_here() -> None:
@@ -686,10 +689,10 @@ def photos_here() -> None:
 
 
 @app.get("/api/photos")
-def which_have_photos() -> dict:
+def which_have_photos(request: Request) -> dict:
     """The ids of the drawings that have a photo, so the page asks for no photo that is not there."""
     photos_here()
-    return {"ids": photos().ids()}
+    return {"ids": photos(request).ids()}
 
 
 @app.put("/api/submissions/{sid}/photo", status_code=204)
@@ -713,7 +716,7 @@ async def put_photo(sid: str, request: Request, x_voter_id: str | None = Header(
             raise HTTPException(413, "photo too big")
     try:
         async with PHOTO_DECODES:  # two decodes at a time at most; each runs on a worker thread, so the event loop (every socket) is never held
-            await run_in_threadpool(photos().save, sid, bytes(body))
+            await run_in_threadpool(photos(request).save, sid, bytes(body))
     except NotAPicture as e:
         raise HTTPException(415, f"a JPEG, PNG or WebP photo, please ({e})") from None
     changed_here(request)
@@ -723,7 +726,7 @@ async def put_photo(sid: str, request: Request, x_voter_id: str | None = Header(
 @app.get("/api/submissions/{sid}/photo")
 def get_photo(sid: str, request: Request) -> Response:
     photos_here()
-    data = photos().read(sid)
+    data = photos(request).read(sid)
     if data is None:
         raise HTTPException(404, "no photo")
     etag = '"' + hashlib.sha1(data).hexdigest()[:20] + '"'
