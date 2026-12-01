@@ -772,9 +772,9 @@ Turn rules (2026-11-21): newcomers start at turn 0. Placements advance a turn, p
   a name's stay on the map under that name, though this browser no longer acts as it. Sign in with Google is first in
   the view wherever the API can sign in (absent where `/api/auth/session` says it cannot: production until its Auth0
   settings are deployed), and it is the full width of the view: the view's square-button rule had made it read "wit".
-- Who is an admin on production (Eric, 11/22 10:13: every sphericalharmonics.org address): an account signed in with
-  Google whose address Google marks verified and whose domain is exactly one of EXIT12N_ADMIN_DOMAINS (production:
-  sphericalharmonics.org), or whose verified address is on EXIT12N_ADMIN_EMAILS. Never a name, a typed address, a
+- Who is an admin on production (security fix X-06): an account signed in with Google whose verified address is
+  explicitly on EXIT12N_ADMIN_EMAILS. Domain membership grants no rights; admin sessions expire after eight hours.
+  Never a name, a typed address, a
   header, the local stand-in's ?fakeEmail= on a deployed API, an unverified or padded address, a subdomain or a
   look-alike. `is_admin` decides, on the server, on every admin request; the page never grants it. It takes effect the
   moment sign-in is on.

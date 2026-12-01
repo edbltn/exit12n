@@ -234,18 +234,6 @@ def admin_emails() -> frozenset[str]:
     return frozenset(e.lower() for e in __import__("re").split(r"[,;\s]+", _env(ENV_ADMIN_EMAILS)) if e)
 
 
-ENV_ADMIN_DOMAINS = "EXIT12N_ADMIN_DOMAINS"
-DOMAIN = __import__("re").compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$")
-
-
-def admin_domains() -> frozenset[str]:
-    """The domains whose every verified Google address is an admin (Eric, 11/22: production's is sphericalharmonics.org):
-    EXIT12N_ADMIN_DOMAINS, separated like the list, lower-cased, a leading @ allowed. An entry that is not a plain domain
-    (a wildcard, a stray character) counts for nothing. Unset, no domain makes an admin."""
-    found = (d.lower().removeprefix("@") for d in __import__("re").split(r"[,;\s]+", _env(ENV_ADMIN_DOMAINS)) if d)
-    return frozenset(d for d in found if DOMAIN.match(d))
-
-
 def _kept_email(user: dict) -> str | None:
     """The account's kept address, read again as strictly as `verified_google_email` wrote it (one @, plain ASCII, lower
     case, no space), or None. Its domain is everything after that one @, compared whole, never by suffix."""
@@ -258,8 +246,8 @@ def _kept_email(user: dict) -> str | None:
 def is_admin(user: dict | None) -> bool:
     """The one place that decides, on the server, on every admin request (Eric, 11/22 10:13): a signed-in account that
     signed in with Google (its subject; the local stand-in, never on Cloud Run, has its own subjects) and whose kept address
-    (written only from a sign-in Google marked verified: `verified_google_email`) is on EXIT12N_ADMIN_EMAILS or at one of
-    EXIT12N_ADMIN_DOMAINS exactly. A name, a typed address, a header or a password sign-up never is."""
+    (written only from a sign-in Google marked verified: `verified_google_email`) is on EXIT12N_ADMIN_EMAILS.
+    Legacy domain-wide grants are ignored. A name, a typed address, a header or a password sign-up never is."""
     if not user or user.get("kind") != "account":
         return False
     if not str(user.get("subject") or "").startswith(GOOGLE_SUBJECT) and not fake_enabled():
@@ -267,11 +255,12 @@ def is_admin(user: dict | None) -> bool:
     email = _kept_email(user)
     if email is None:
         return False
-    return email in admin_emails() or email.rpartition("@")[2] in admin_domains()
+    return email in admin_emails()
 
 
 # Durable sessions: only random secrets travel to the browser; only their hashes are kept.
 SESSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000
+ADMIN_SESSION_MAX_AGE_MS = 8 * 60 * 60 * 1000
 CODE_MAX_AGE_MS = 2 * 60 * 1000
 _LOCAL_FAKE_SECRET = secrets.token_urlsafe(32)
 
@@ -295,6 +284,8 @@ def session_user(store, token: str, now: int) -> dict | None:
             return None
         user = store._one(cur, "SELECT * FROM users WHERE id=?", (session["user_id"],))
         if not user or user["kind"] != "account":
+            return None
+        if is_admin(user) and now - session["created_at"] >= ADMIN_SESSION_MAX_AGE_MS:
             return None
         cur.execute(store._q("UPDATE sessions SET last_seen=? WHERE token_hash=?"), (now, session["token_hash"]))
         return user
