@@ -51,7 +51,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_serializer, model_validator
 
 from hold_back_a_flood import PROXIED, HoldBack, Limits, OriginLock, client_ip
-from keep_the_votes import Exists, Missing, NotYours, Conflict, DifferentType, Store, open_store
+from keep_the_votes import Exists, Missing, NotYours, Conflict, DifferentType, StorageQuota, Store, open_store
 from share_the_presence import Hub, announce, bus_for, placed, router as live_router
 
 HERE = Path(__file__).resolve().parent
@@ -86,9 +86,33 @@ BOARD_HALF_M = 10_000.0
 Metre = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-BOARD_HALF_M, le=BOARD_HALF_M)]  # a number, not a string that reads as one
 XYZ = tuple[Metre, Metre, Metre]
 XY = tuple[Metre, Metre]
-MAX_COORDS = 20_000  # a line's densified surface path (a 3 km walk at 0.5 m is 6,000)
-MAX_WAYPOINTS = 2_000  # a line's clicked dots and bends: a handful in practice
-BODY_LIMIT = 2 * 1024 * 1024  # bytes: a line of MAX_COORDS coordinates is about 0.6 MB
+MAX_COORDS = 2048  # live export on 2026-12-01: maximum 1120; p95 162 (134 drawings)
+MAX_WAYPOINTS = 256
+BODY_LIMIT = 256 * 1024
+
+
+def simplify(coords: list) -> list:
+    """Iterative Ramer-Douglas-Peucker in 3D metres, preserving endpoints and grade within 10 cm.
+    Input is already bounded by pydantic, so even a worst-case zigzag has bounded work."""
+    if len(coords) <= 64:
+        return coords
+    kept = {0, len(coords) - 1}
+    pending = [(0, len(coords) - 1)]
+    while pending:
+        a, b = pending.pop()
+        p, q = coords[a], coords[b]
+        delta = [q[k] - p[k] for k in range(3)]
+        length2 = sum(v * v for v in delta)
+        far, index = 0.01, None
+        for i in range(a + 1, b):
+            t = max(0., min(1., sum((coords[i][k] - p[k]) * delta[k] for k in range(3)) / length2)) if length2 else 0.
+            distance2 = sum((coords[i][k] - p[k] - t * delta[k]) ** 2 for k in range(3))
+            if distance2 > far:
+                far, index = distance2, i
+        if index is not None:
+            kept.add(index)
+            pending.extend(((a, index), (index, b)))
+    return [coords[i] for i in sorted(kept)]
 
 EXISTING_KINDS = ("tree", "court", "playground", "plaza", "path", "road", "building")
 # derived ids until the pipeline carries census and OSM ids: a tree by its table coordinates (0.1 m), an area by a hash of its ring, a walk path or a road by its OSM way
@@ -104,8 +128,8 @@ class Footprint(BaseModel):
     x: Metre
     y: Metre
     radiusM: float = Field(gt=0, le=200, allow_inf_nan=False)
-    ring: list[XY] | None = Field(default=None, min_length=3, max_length=2000)
-    path: list[XY] | None = Field(default=None, min_length=2, max_length=2000)
+    ring: list[XY] | None = Field(default=None, min_length=3, max_length=512)
+    path: list[XY] | None = Field(default=None, min_length=2, max_length=512)
 
     @model_serializer(mode="wrap")
     def _without_an_absent_path(self, handler: Callable[[Any], dict]) -> dict:
@@ -156,6 +180,7 @@ class SubmissionIn(BaseModel):
                 raise ValueError("a line is at least two coordinates")
             if self.waypoints is not None and len(self.waypoints) < 2:
                 raise ValueError("a line's waypoints are at least two")
+            self.coords = simplify(self.coords)
         return self
 
 
@@ -328,6 +353,11 @@ def store_of(request: Request) -> Store:
 async def unprocessable(_request: Request, exc: RequestValidationError) -> JSONResponse:
     """422 with where and why, without echoing the input: a NaN or an Infinity in it cannot be written back as JSON."""
     return JSONResponse({"detail": [{"loc": e.get("loc"), "msg": e.get("msg"), "type": e.get("type")} for e in exc.errors()]}, status_code=422)
+
+
+@app.exception_handler(StorageQuota)
+async def storage_full(_request: Request, exc: StorageQuota) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=429)
 
 
 from know_the_people import router as people_router, row_of  # noqa: E402

@@ -130,6 +130,8 @@ A size being set must lie within its type's row of `proposal-sizes.json`, the ta
 
 Run the API alone: `PYTHONPATH=10-fetch-the-ground:40-vote-on-proposals .venv/bin/python -m uvicorn serve_the_votes:app --app-dir 40-vote-on-proposals --port 5112`. Tests: `.venv/bin/python -m pytest 40-vote-on-proposals`; the Postgres test runs the store's whole contract in a schema of its own (dropped afterwards) when `EXIT12N_TEST_DATABASE_URL` names a database, and is skipped otherwise.
 
+Drawings are bounded before storage: at most 2,048 surface coordinates, 256 waypoints, 512 coordinates per existing footprint, and 256 KiB per request. Lines with more than 64 coordinates are simplified within 10 cm in 3D on the server. The 2026-12-01 live export had 134 drawings, maximum 1,120 surface coordinates and 14 waypoints. Storage writes serialize their quota checks across API instances: at most 250 drawings / 512 KiB per author and 5,000 drawings / 8 MiB globally, including geometry and metadata allowance. A failed check rolls back the drawing and its vote/turn; deletion frees space. Admin restore follows the same quotas. The feed's votes use a JOIN, with no growing SQL parameter list.
+
 ## Files
 
 
