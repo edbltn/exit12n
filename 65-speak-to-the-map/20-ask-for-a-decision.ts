@@ -1,3 +1,4 @@
+import { keptSession } from "@vote-on-proposals/30-identify-the-voter";
 // One spoken line to one action id, through the shared decision endpoint (POST /api/decide on the votes API,
 // 40-vote-on-proposals/51-decide-cheaply.py). The page sends only the words and the choices; the model's token stays on
 // the server. No answer in time, or any error, is "not understood": voice never blocks the map.
@@ -44,7 +45,7 @@ export async function askForADecision(question: string, choices: readonly Decide
   const context = (opts.context ?? "").slice(-CONTEXT_MAX);
   const body = JSON.stringify({ app: "exit12n", kind: "action", question: question.slice(0, 500), choices, ...(context ? { context } : {}) });
   try {
-    const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" }, body };
+    const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json", ...(keptSession() ? { Authorization: `Bearer ${keptSession()}` } : {}) }, body };
     const r = opts.fetchImpl
       ? await opts.fetchImpl(`${opts.base ?? API_BASE}/decide`, init)
       : await fetchWithin(`${opts.base ?? API_BASE}/decide`, init, "Understanding what was said", DECIDE_TIMEOUT_MS);
@@ -97,7 +98,7 @@ export async function askForAPlace(question: string, area: string, near: readonl
   const body = JSON.stringify({ app: "exit12n", area, question: question.slice(0, 500), walk: opts.walk ?? true,
     ...(near ? { near: [Math.round(near[0]), Math.round(near[1])] } : {}) });
   try {
-    const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" }, body };
+    const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json", ...(keptSession() ? { Authorization: `Bearer ${keptSession()}` } : {}) }, body };
     const url = `${opts.base ?? API_BASE}/decide/place`;
     const r = opts.fetchImpl ? await opts.fetchImpl(url, init) : await fetchWithin(url, init, "Finding the place", DECIDE_TIMEOUT_MS + 2000);
     if (!r.ok) return { ...NOTHING, error: `http ${r.status}` };
@@ -123,7 +124,7 @@ export async function askForRouteEnds(from: string, to: string, area: string, ne
   opts: { base?: string; fetchImpl?: typeof fetch } = {}): Promise<FoundRoute> {
   const none: FoundRoute = { status: "none", from: null, to: null, confidence: 0, by: "offline", message: "Could not find both path ends. Please name the start and end." };
   try {
-    const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" },
+    const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json", ...(keptSession() ? { Authorization: `Bearer ${keptSession()}` } : {}) },
       body: JSON.stringify({ app: "exit12n", area, from: from.slice(0, 500), to: to.slice(0, 500), ...(near ? { near: [...near] } : {}) }) };
     const r = opts.fetchImpl ? await opts.fetchImpl(`${opts.base ?? API_BASE}/decide/route`, init)
       : await fetchWithin(`${opts.base ?? API_BASE}/decide/route`, init, "Finding the path ends", DECIDE_TIMEOUT_MS);

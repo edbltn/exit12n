@@ -5,12 +5,14 @@ import math
 import re
 import time
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from decide_cheaply import Choice, Answer, caller_allowed, decider_of, key_text, log_line, match_locally
 from walk_the_voice_index import index_of, scores
+
+from decide_cheaply import model_admission
 
 router = APIRouter(prefix="/api")
 RELATIONS = (
@@ -269,7 +271,7 @@ class RouteIn(BaseModel):
         return value
 
 
-@router.post('/decide/route')
+@router.post('/decide/route', dependencies=[Depends(model_admission)])
 async def route_ends(body: RouteIn, request: Request):
     if not caller_allowed(request.headers.get('origin'), request.headers.get('x-decide-key')):
         raise HTTPException(403, 'this caller is not allowed to ask for decisions')

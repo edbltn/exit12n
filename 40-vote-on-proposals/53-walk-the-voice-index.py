@@ -22,7 +22,7 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -40,6 +40,8 @@ LEVEL_HINTS = {
     "band": "Which cross street is the place the person describes nearest? Answer none unless the words name or clearly imply one.",
     "street": "Which of these places does the person describe? Answer none unless the words name or clearly mean one of them.",
 }
+
+from decide_cheaply import model_admission
 
 router = APIRouter(prefix="/api")
 
@@ -219,7 +221,7 @@ class PlaceIn(BaseModel):
     walk: bool = True
 
 
-@router.post("/decide/place")
+@router.post("/decide/place", dependencies=[Depends(model_admission)])
 async def place_route(body: PlaceIn, request: Request) -> dict:
     if not caller_allowed(request.headers.get("origin"), request.headers.get("x-decide-key")):
         raise HTTPException(403, "this caller is not allowed to ask for decisions")

@@ -1,3 +1,4 @@
+from conftest import signed_model_client
 """Paired ground endpoints: feature inheritance, real geometry and safe failure."""
 import math
 import pytest
@@ -66,7 +67,7 @@ def client(tmp_path):
     app.state.store = keep_the_votes.SqliteStore(tmp_path / 'votes.sqlite')
     app.state.decider = dc.Decider(app.state.store, dc.DecisionModel(token='', account=''))
     app.include_router(rr.router)
-    return TestClient(app)
+    return signed_model_client(app)
 
 
 def post(client, **kw):

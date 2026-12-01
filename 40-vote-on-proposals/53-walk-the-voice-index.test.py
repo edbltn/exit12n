@@ -1,3 +1,4 @@
+from conftest import signed_model_client
 """POST /api/decide/place: a spoken description to one place in the area's voice index, locally when the words name
 it, else the model one level at a time (bands, streets, places) through the decision endpoint's gate."""
 import pytest
@@ -45,7 +46,7 @@ def client(store, model):
     app.state.store = store
     app.state.decider = dc.Decider(store, model)
     app.include_router(wv.router)
-    return TestClient(app)
+    return signed_model_client(app)
 
 
 def place(c, question, area="riverside-85-120", **extra):
