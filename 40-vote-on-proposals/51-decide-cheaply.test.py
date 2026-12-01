@@ -423,3 +423,31 @@ def test_the_model_is_shown_the_kinds_the_words_may_name(store):
     c = client_with(store, model)
     ask(c, "something for people on two wheels", choices=EXIT12N_CHOICES)
     assert model.calls == 1 and "KINDS" in json.dumps(model.bodies[-1])
+
+
+def test_client_instructions_never_share_a_cached_model_answer(store):
+    model=FakeModel('vote-up')
+    c=client_with(store,model)
+    first=ask(c,'perhaps this one',kind='choice',instructions='Choose the first one.')
+    assert first.status_code==200 and model.calls==1
+    model.choice='vote-down'
+    second=ask(c,'perhaps this one',kind='choice',instructions='Choose the other one.')
+    assert second.status_code==200
+    assert model.calls==2 and second.json()['choice']=='vote-down'
+    assert ask(c,'perhaps this one',kind='choice',instructions='Choose the first one.').json()['choice']=='vote-up'
+
+
+def test_decision_cache_expires_in_memory_and_after_restart(store,monkeypatch):
+    clock=[time.time()]
+    monkeypatch.setattr(dc.time,'time',lambda:clock[0])
+    model=FakeModel('vote-up');c=client_with(store,model)
+    assert ask(c,'perhaps this one',kind='choice').json()['choice']=='vote-up'
+    assert ask(c,'perhaps this one',kind='choice').json()['cached'] is True
+    clock[0]+=3601
+    model.choice='vote-down'
+    assert ask(c,'perhaps this one',kind='choice').json()['choice']=='vote-down'
+    assert model.calls==2
+    clock[0]+=3601
+    restarted_model=FakeModel('vote-up');restarted=client_with(store,restarted_model)
+    assert ask(restarted,'perhaps this one',kind='choice').json()['choice']=='vote-up'
+    assert restarted_model.calls==1
