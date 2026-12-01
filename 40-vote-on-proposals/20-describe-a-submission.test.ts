@@ -293,3 +293,10 @@ it("R7 distinguishes undoing a placement from removing its vote", async () => {
   expect((await st.placement(s.id, true)).phase).toBe(1);
   expect((await st.placement(s.id, true)).phase).toBe(1);
 });
+
+it("Zod 4 rejects an oversized constrained array before transforming its items", () => {
+  let transformed = 0;
+  const schema = z.array(z.string().transform((value) => { transformed++; return value; })).max(1);
+  expect(schema.safeParse(Array(1000).fill("x")).success).toBe(false);
+  expect(transformed).toBe(0);
+});

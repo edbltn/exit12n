@@ -327,7 +327,8 @@ deploy() {
     --allow-unauthenticated --min-instances 0 --max-instances "$MAX" --memory 512Mi --cpu 1 --concurrency 80 --timeout 3600 \
     --vpc-connector "$CONNECTOR" --vpc-egress private-ranges-only \
     --set-secrets "$secrets" --set-env-vars "$env" \
-    --labels "app=exit12n,environment=$ENVIRONMENT" "${hold[@]}"
+    --labels "app=exit12n,environment=$ENVIRONMENT" ${hold[@]+"${hold[@]}"}
+
 
   # The fast lane (80-ship-a-fix.sh) and a rollback pin traffic to a revision by name, after which a deploy no longer
   # takes traffic by itself: send it to the revision just made.
@@ -343,6 +344,7 @@ deploy() {
   local health_path=/api/health
   [ "$ENVIRONMENT" != pere-marquette ] || health_path=/health
   out="$(ask "$health_url$health_path")" || { echo "health: no answer from $health_url$health_path" >&2; exit 1; }
+
 
   echo "health: $out"
   [ "$HOLD_TRAFFIC" = 0 ] || return 0

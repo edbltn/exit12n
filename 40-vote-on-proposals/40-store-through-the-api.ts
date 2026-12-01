@@ -74,7 +74,7 @@ async function enrolDevice(base: string, voter: string): Promise<string> {
 }
 
 /** A call to the API: migrate an anonymous browser on first contact, then use its signed credential. */
-export async function callTheApi<T>(base: string, voterId: string, method: string, path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown> | null, body?: unknown): Promise<T> {
+export async function callTheApi<T>(base: string, voterId: string, method: string, path: string, schema: z.ZodType<T> | null, body?: unknown): Promise<T> {
   const what = `${method} ${path}`, token = keptSession();
   const send = (proof: string | null) => fetchWithin(base + path, {
     method, headers: { "Content-Type": "application/json", "X-Voter-Id": voterId, ...(proof ? { "X-Device-Token": proof } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body),
@@ -124,7 +124,7 @@ export function untilItAnswers<T>(fn: () => Promise<T>, { baseMs = 2000, maxMs =
 
 export class ApiStore implements SubmissionStore {
   constructor(private voterId: string, private base = API_BASE) {}
-  private call<T>(method: string, path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown> | null, body?: unknown): Promise<T> {
+  private call<T>(method: string, path: string, schema: z.ZodType<T> | null, body?: unknown): Promise<T> {
     return callTheApi(this.base, this.voterId, method, path, schema, body);
   }
   /** The server-side author id (a hash of the voter id). */

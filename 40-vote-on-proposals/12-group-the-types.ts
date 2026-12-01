@@ -89,7 +89,7 @@ export async function resolveType(apiBase: string, label: string, note = "", kin
   return resolvedTypeSchema.parse(await r.json());
 }
 
-export const resolvedTypeSchema: z.ZodType<ResolvedType, z.ZodTypeDef, unknown> = z.object({
+export const resolvedTypeSchema: z.ZodType<ResolvedType> = z.object({
   typeId: z.string(),
   familyId: z.string(),
   confidence: z.number(),

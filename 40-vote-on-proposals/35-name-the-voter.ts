@@ -73,7 +73,7 @@ export function keepName(name: string): void {
   try { localStorage.setItem(NAME_KEY, name); } catch { /* storage off: the name lasts as long as the page */ }
 }
 
-const peopleSchema = z.object({ names: z.record(z.string()) });
+const peopleSchema = z.object({ names: z.record(z.string(), z.string()) });
 const meNameSchema = z.object({ name: z.string(), signedIn: z.boolean() });
 const sessionSchema = z.object({ enabled: z.boolean(), signedIn: z.boolean(), name: z.string().nullable(), fake: z.boolean().default(false), admin: z.boolean().default(false) });
 const ticketSchema = z.object({ ticket: z.string() });
@@ -126,7 +126,7 @@ export class People {
     return true;
   }
 
-  private call<T>(method: string, path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, body?: unknown): Promise<T> {
+  private call<T>(method: string, path: string, schema: z.ZodType<T>, body?: unknown): Promise<T> {
     return callTheApi(this.base, this.voterId, method, path, schema, body); // given up after FETCH_TIMEOUT_MS
   }
   /** Fetch the kept names (at most every 3 s unless forced; nothing without the API). */
