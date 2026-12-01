@@ -13,7 +13,7 @@ const SCRIPT = fileURLToPath(new URL("./20-deploy-the-api.sh", import.meta.url))
 const roots: string[] = [];
 afterAll(() => { for (const r of roots) rmSync(r, { recursive: true, force: true }); });
 
-interface Answer { status: number; stdout: string; stderr: string; secrets: string[]; described: string[]; env: Record<string, string>; deployed: boolean }
+interface Answer { status: number; stdout: string; stderr: string; secrets: string[]; described: string[]; calls: string[]; env: Record<string, string>; deployed: boolean }
 
 function deploy(env: string, vars: Record<string, string> = {}): Answer {
   const root = mkdtempSync(join(tmpdir(), "exit12n-deploy-test-"));
@@ -30,7 +30,7 @@ case "$1 $2" in
     case "$*" in *"value(status.url)"*) echo https://api.example.test ;; *"services describe"*) exit 1 ;; esac ;;   # no service before this one; its address after
 esac
 exit 0`);
-  fake("curl", `echo '{"ok":true}'`);
+  fake("curl", `echo "curl $*" >> "${calls}"; echo '{"ok":true}'`);
   const run = spawnSync("bash", [SCRIPT, "--env", env, "--deploy-only"], {
     env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME ?? root, ...vars },
     encoding: "utf8", timeout: 90_000,
@@ -41,7 +41,7 @@ exit 0`);
   return {
     status: run.status ?? -1, stdout: run.stdout, stderr: run.stderr,
     secrets: at >= 0 ? args[at + 1]!.split(",") : [],
-    described: log.filter((l) => l.startsWith("secrets describe")).map((l) => l.split(" ")[2]!),
+    described: log.filter((l) => l.startsWith("secrets describe")).map((l) => l.split(" ")[2]!), calls: log.filter(Boolean),
     env: Object.fromEntries(envAt >= 0 ? args[envAt + 1]!.replace(/^\^\|\^/, "").split("|").map((pair) => { const i = pair.indexOf("="); return [pair.slice(0, i), pair.slice(i + 1)]; }) : []),
     deployed: log.some((l) => l.startsWith("run deploy")),
   };
@@ -180,5 +180,23 @@ describe("the origins the API deploy allows (exit12n.org is production's page si
       expect(a.status, a.stderr).toBe(0);
       expect(a.env.EXIT12N_ALLOWED_ORIGINS).toBe("https://sphericalharmonics.org");
     }
+  });
+});
+
+describe("a held-traffic canary", () => {
+  it("keeps production traffic unchanged and checks the tagged revision", () => {
+    const a = deploy("production", { EXIT12N_HOLD_TRAFFIC: "1" });
+    expect(a.status, a.stderr).toBe(0);
+    const deployCall = a.calls.find((call) => call.startsWith("run deploy"))!;
+    expect(deployCall).toMatch(/--no-traffic/);
+    expect(deployCall).toMatch(/--tag canary-/);
+    expect(a.calls.some((call) => call.startsWith("run services update-traffic"))).toBe(false);
+    expect(a.calls.some((call) => /^curl -fsS https:\/\/canary-[^ ]+\/api\/health$/.test(call))).toBe(true);
+  });
+
+  it("keeps the ordinary deploy on latest traffic and its ordinary health address", () => {
+    const script = readFileSync(SCRIPT, "utf8");
+    expect(script).toMatch(/if \[ "\$HOLD_TRAFFIC" = 0 \]; then\n    gcloud run services update-traffic .*--to-latest/);
+    expect(script).toMatch(/local health_url="\$URL"/);
   });
 });

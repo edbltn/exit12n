@@ -266,7 +266,10 @@ def test_a_poisoned_row_hides_itself_and_the_feed_stays_whole(tmp_path, monkeypa
     assert [(s["id"], len(s["votes"])) for s in feed.json()] == [("sub-000001", 2)]
     export = c.get("/api/export.geojson")
     assert export.status_code == 200 and [f["properties"]["id"] for f in export.json()["features"]] == ["sub-000001"]
-    assert c.get("/api/health").status_code == 200
+    health = c.get("/api/health")
+    assert health.status_code == 200
+    assert health.headers["x-exit12n-build"] == api.BUILD
+    assert health.headers["x-exit12n-revision"] == os.environ.get("K_REVISION", "")
     con = sqlite3.connect(tmp_path / "t.sqlite")
     assert con.execute("SELECT count(*) FROM votes WHERE submission_id = 'bad-000001'").fetchone()[0] == 1
     con.close()
