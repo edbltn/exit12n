@@ -455,11 +455,34 @@ def test_decision_cache_expires_in_memory_and_after_restart(store,monkeypatch):
     assert restarted_model.calls==1
 
 
-def test_forged_origin_cannot_spend_model_budget_without_a_session(store):
-    model=FakeModel('vote-up');c=client_with(store,model)
-    r=ask(c,'perhaps this one',kind='choice',headers={**ORIGIN,'Authorization':''})
-    assert r.status_code==200 and r.json()['by']=='fallback'
-    assert model.calls==0 and dc.spent_today(store)==0
+def test_signed_out_visitors_keep_thirty_model_calls_per_network_across_instances(store, monkeypatch):
+    # Anonymous visitors need no sign-in; rotating IPv6 addresses inside a /64 retains the daily budget.
+    clock = [time.time()]
+    monkeypatch.setattr(dc.time, 'time', lambda: clock[0])
+    models = [FakeModel('vote-up'), FakeModel('vote-down')]
+    clients = []
+    for address, model in zip(['2001:db8:42::1', '2001:db8:42::9999'], models):
+        app = FastAPI(); app.state.store = store; app.state.decider = dc.Decider(store, model); app.include_router(dc.router)
+        clients.append(TestClient(app, client=(address, 1234)))
+    assert dc.NETWORK_CALLS_PER_DAY == 30 and dc.NETWORK_DAILY_USD == 0.01
+    for i in range(30):
+        clock[0] += 61  # this tests the durable daily budget, not a process's minute window
+        assert ask(clients[i % 2], f'unclear request {i}', kind='choice').json()['by'] == 'model'
+    assert sum(m.calls for m in models) == 30
+    assert ask(clients[1], 'a different unclear request', kind='choice').json()['by'] == 'fallback'
+    # A different /64 has its own allowance. Forged proxy headers on a direct client cannot change its network.
+    app = FastAPI(); app.state.store = store; app.state.decider = dc.Decider(store, models[0]); app.include_router(dc.router)
+    other = TestClient(app, client=('2001:db8:43::1', 1234))
+    assert ask(other, 'another unclear request', kind='choice').json()['by'] == 'model'
+    assert ask(clients[0], 'still unclear', kind='choice', headers={**ORIGIN, 'X-Exit12n-Client-Ip':'203.0.113.99'}).json()['by'] == 'fallback'
+
+
+def test_network_cent_budget_is_atomic_and_ipv4_mapped_addresses_share_it(store):
+    assert dc.model_network('203.0.113.7') == dc.model_network('::ffff:203.0.113.7')
+    bucket = 'caller:network-test'
+    assert dc.reserve_caller(store, bucket, 0.009, network=True)
+    assert not dc.reserve_caller(store, bucket, 0.002, network=True)
+    assert dc.spent_today(store, bucket) == pytest.approx(0.009)
 
 
 def test_aggregate_prompt_is_bounded_before_any_model_call(store):
