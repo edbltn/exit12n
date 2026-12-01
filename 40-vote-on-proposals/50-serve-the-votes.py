@@ -159,10 +159,23 @@ class SubmissionIn(BaseModel):
         return self
 
 
+class SystemSeed(BaseModel):
+    source: str
+
+
 class VoteOut(BaseModel):
     phase: int | None = None
     voterId: str
     dir: Literal[1, -1]
+    # Only the city's own seed carries this (45-keep-the-votes.py, schema change 102); an ordinary vote's JSON has no such key.
+    systemSeed: SystemSeed | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_an_empty_seed(self, handler):
+        out = handler(self)
+        if out.get("systemSeed") is None:
+            out.pop("systemSeed", None)
+        return out
 
 
 class SubmissionOut(BaseModel):
@@ -253,7 +266,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="exit12n votes", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.state.store = open_store(COUNT_IDENTITY)
-from seed_public_examples import seed_area
+from seed_city_proposals import seed_area
 seed_area(app.state.store, os.environ.get("EXIT12N_AREA", ""))
 app.state.limits = Limits.from_env()
 # Outermost last: the origin lock (49-hold-back-a-flood.py) before anything, then CORS, then the rate limits and the
@@ -501,6 +514,7 @@ def name_of(store: Store, device: str) -> str | None:
 
 
 @app.get("/healthz")
+@app.get("/health")
 @app.get("/api/health")
 def healthz(request: Request) -> dict:
     """For the host's health check: the store answers (and whether this request

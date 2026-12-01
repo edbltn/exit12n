@@ -828,3 +828,27 @@ def test_a_proposal_at_116th_and_riverside_is_accepted(tmp_path, monkeypatch):
     c, _ = make_client(tmp_path, monkeypatch)
     r = c.post("/api/submissions", json={**SUB, "id": "sub-116th-rd", "coords": [[-367.6, -918.4, 12.0]]}, headers={"X-Voter-Id": "voter-eric-116"})
     assert r.status_code == 201, r.text
+
+
+def test_the_feed_carries_the_city_seed_as_a_system_vote_and_people_votes_keep_their_shape(tmp_path, monkeypatch):
+    from seed_city_proposals import seed_city_proposals
+    c, api = make_client(tmp_path, monkeypatch)
+    source = "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    seed_city_proposals(api.app.state.store, {"cityProposals": [{
+        "id": "mtl-city-1", "kind": "point", "typeId": "add-tree", "widthM": 6, "shape": "circle", "color": "#808080",
+        "coords": [[0, 0, 0]], "createdAt": 1796054400000, "note": "City plan.", "label": "Trees", "source": source}]})
+    a = {"X-Voter-Id": "voter-aaaaaaaa"}
+    feed = c.get("/api/submissions").json()
+    assert [row["votes"] for row in feed] == [[{"voterId": "system:ville-de-montreal", "dir": 1, "phase": 0, "systemSeed": {"source": source}}]]
+    assert feed[0]["othersVoted"] is False and feed[0]["authorId"] == "system:ville-de-montreal"
+    # a person's + and its undo leave the seed, and the person's vote has no seed key
+    voted = c.post("/api/submissions/mtl-city-1/vote", json={"dir": 1}, headers=a).json()
+    human = [v for v in voted["votes"] if v["voterId"] != "system:ville-de-montreal"]
+    assert human == [{"voterId": api.hash_id("voter-aaaaaaaa"), "dir": 1, "phase": human[0]["phase"]}]
+    assert voted["othersVoted"] is True
+    undone = c.post("/api/submissions/mtl-city-1/vote", json={"dir": 0}, headers=a).json()
+    assert [v["voterId"] for v in undone["votes"]] == ["system:ville-de-montreal"] and undone["othersVoted"] is False
+    # nobody but the city changes or deletes it, and a person's account totals do not count the seed
+    assert c.put("/api/submissions/mtl-city-1", json={**SUB, "id": "mtl-city-1"}, headers=a).status_code == 403
+    assert c.delete("/api/submissions/mtl-city-1", headers=a).status_code == 403
+    assert api.app.state.store.votes_cast(api.hash_id("voter-aaaaaaaa")) == 0

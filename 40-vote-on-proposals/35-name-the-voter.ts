@@ -117,6 +117,7 @@ export class People {
   }
   /** What to call the person behind an author or counting id. */
   nameOf(id: string): string {
+    if (id === "system:ville-de-montreal") return "Ville de Montréal";
     return id === this.myId ? this.myName : this.names.get(id) ?? anonymousName(id);
   }
   /** Whether every id has a fetched name or is new enough not to need one (no fetch storm on unnamed people). */
@@ -210,7 +211,7 @@ export class People {
 
 /** Name a submission's author and the people who voted on it. */
 export function nameTheSubmission(s: Submission, people: Pick<People, "nameOf">): Submission {
-  return { ...s, authorName: people.nameOf(s.authorId), votes: s.votes.map((v) => ({ ...v, name: people.nameOf(v.voterId) })) };
+  return { ...s, authorName: people.nameOf(s.authorId), votes: s.votes.map((v) => ({ ...v, name: v.systemSeed ? "City proposal (implicit vote)" : people.nameOf(v.voterId) })) };
 }
 
 /** A SubmissionStore whose submissions come back with their author's and voters' names. */
@@ -236,7 +237,7 @@ export class NamedStore implements SubmissionStore {
   async list(): Promise<Submission[]> {
     const subs = await this.inner.list();
     // a name that cannot be fetched is not an error worth a status line: the anonymous default stands in
-    await this.people.refreshFor(subs.flatMap((s) => [s.authorId, ...s.votes.map((v) => v.voterId)])).catch((e: unknown) => console.warn("names", e));
+    await this.people.refreshFor(subs.flatMap((s) => [s.authorId, ...s.votes.map((v) => v.voterId)]).filter(id => !id.startsWith("system:"))).catch((e: unknown) => console.warn("names", e));
     return subs.map(this.name);
   }
   async add(s: Submission) { return this.name(await this.inner.add(s)); }

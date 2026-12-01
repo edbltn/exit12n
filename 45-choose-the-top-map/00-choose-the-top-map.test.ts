@@ -408,3 +408,16 @@ describe("a downvoted proposal never blocks", () => {
     expect(chooseTopMap([square("old", 1, 1, "add pergola"), apart], [...votes, v("eric", "new", 1, 5)], [], { viewerId: "eric", phase: 6 }).selected.sort()).toEqual(["new", "old"]);
   });
 });
+
+it('ranks every sourced city component with its explicit implicit system support', async () => {
+  const { default: area } = await import('../10-fetch-the-ground/areas/pere-marquette.json');
+  const { submissionSchema } = await import('../40-vote-on-proposals/20-describe-a-submission');
+  const { topMapSwitchesOf, areaOf } = await import('../20-show-the-ground/12-know-the-area');
+  const { finalTurnOf } = await import('./25-find-the-final-turn');
+  const rows = area.cityProposals.map(s => submissionSchema.parse({ ...s, authorId: 'system:ville-de-montreal', phase: 0,
+    votes: [{ voterId: 'system:ville-de-montreal', dir: 1, phase: 0, systemSeed: { source: s.source } }] }));
+  const input = topInputOf(rows, []);
+  const top = chooseTopMap(input.proposals, input.votes, input.ghosts, { ...topMapSwitchesOf(areaOf('pere-marquette'), ''), viewerId: 'fresh-resident', phase: finalTurnOf(input.proposals, input.votes, input.ghosts) });
+  expect(top.selected.sort()).toEqual(rows.map(s => s.id).sort());
+  expect(rows.every(s => top.scores[s.id] === 1)).toBe(true);
+});

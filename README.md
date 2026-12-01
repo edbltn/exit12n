@@ -74,4 +74,4 @@ This tree follows the "purpose tree" convention (every folder is a goal in plain
 
 Code, icons and the look borrowed from City Edit, and the CC0 textures (ambientCG), are listed in `BORROWED.md`; the proposals' models are built here (step 35).
 
-The Père-Marquette prototype uses the same area mechanism as Riverside, under `EXIT12N_AREA=pere-marquette`: a small clipped Montréal map, example proposals from the city's two preliminary public concepts, and real resident proposal/vote tools. Example votes begin at zero. Its deployment has its own API and database; see `70-deploy-the-prototype/README.md`.
+The Père-Marquette prototype uses the same area mechanism as Riverside, under `EXIT12N_AREA=pere-marquette`: a small clipped Montréal map, the city's two preliminary public concepts, each with one explicitly marked system support vote, and the shared resident proposal/vote tools. Exit 12N and Père-Marquette show all turns on load; Riverside retains its turn-based setting. Its deployment has its own API and database; see `70-deploy-the-prototype/README.md`.

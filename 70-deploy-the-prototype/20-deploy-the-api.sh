@@ -336,7 +336,9 @@ deploy() {
   echo "== $URL"
   [ -z "${GITHUB_OUTPUT:-}" ] || echo "api_url=$URL" >> "$GITHUB_OUTPUT"
   local out
-  out="$(ask "$URL/api/health")" || { echo "health: no answer from $URL/api/health" >&2; exit 1; }
+  local health_path=/api/health
+  [ "$ENVIRONMENT" != pere-marquette ] || health_path=/health
+  out="$(ask "$URL$health_path")" || { echo "health: no answer from $URL$health_path" >&2; exit 1; }
   echo "health: $out"
   [ -n "$SHIELD_URL" ] || return 0
   # Through the Worker: it reaches this revision with a secret the API accepts.

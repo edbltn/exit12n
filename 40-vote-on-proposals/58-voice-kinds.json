@@ -1660,21 +1660,6 @@
      ]
     }
    ]
-  },
-  {
-   "id": "public-plan",
-   "label": "Public plan",
-   "kinds": [
-    {
-     "id": "car-free-block",
-     "kind": "point",
-     "say": [
-      "car-free block",
-      "pedestrianize this block",
-      "close this block to cars"
-     ]
-    }
-   ]
   }
  ],
  "changes": {

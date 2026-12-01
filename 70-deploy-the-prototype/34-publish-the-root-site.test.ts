@@ -33,8 +33,11 @@ function setup(site: Record<string, string>, build: Record<string, string>, fron
 const NEW_APP = { "index.html": '<link rel="canonical" href="https://exit12n.org/map/"> new app page #handoff=', "build.json": '{"build":"NEW-1"}', "assets/new.js": "new", "draco/d.js": "d", "10-fetch-the-ground/a.json": "2", "data-manifest.json": "{}" };
 const FRONT = { "index.html": "front page #handoff= location.replace(go) /map/", "404.html": "not found #handoff= location.replace(go) /map/", "logo.png": "png", "style/site.css": "css", "data/index.html": "data" };
 function run(s: ReturnType<typeof setup>, ...args: string[]) {
+  return runWithEnv(s, {}, ...args);
+}
+function runWithEnv(s: ReturnType<typeof setup>, extra: Record<string, string>, ...args: string[]) {
   return spawnSync("bash", [SCRIPT, ...args], { encoding: "utf8", timeout: 120_000,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, EXIT12N_ROOT_SITE_URL: `file://${s.bare}`, EXIT12N_ROOT_BUILD: s.buildDir, EXIT12N_ROOT_FRONT: s.frontDir, EXIT12N_ROOT_WORK: join(s.dir, "work"), GIT_CONFIG_GLOBAL: "/dev/null" } });
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, EXIT12N_ROOT_SITE_URL: `file://${s.bare}`, EXIT12N_ROOT_BUILD: s.buildDir, EXIT12N_ROOT_FRONT: s.frontDir, EXIT12N_ROOT_WORK: join(s.dir, "work"), GIT_CONFIG_GLOBAL: "/dev/null", ...extra } });
 }
 const checkout = (s: ReturnType<typeof setup>) => { const d = join(s.dir, "check"); sh(s.dir, "clone", "-q", s.bare, d); return d; };
 
@@ -69,6 +72,17 @@ describe("the root publish of exit12n.org", () => {
     const touched = sh(s.bare, "diff", "--name-only", before, "main").stdout.split("\n").filter(Boolean);
     expect(touched.length).toBeGreaterThan(0);
     expect(touched.filter((p) => /^(results|final)\//.test(p) || ["CNAME", ".nojekyll", "README.md"].includes(p))).toEqual([]);
+  });
+
+  it("can retain existing files while replacing the current map and front page", () => {
+    const s = setup({ ...OLD_APP, ...PROTECTED, "map/assets/previous.js": "previous map", "style/previous.css": "previous style", "data/previous.html": "previous data" }, NEW_APP);
+    const before = s.head();
+    const r = runWithEnv(s, { EXIT12N_RETAIN_EXISTING_FILES: "1" }, "--push");
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    const c = checkout(s);
+    for (const p of ["map/assets/previous.js", "style/previous.css", "data/previous.html"]) expect(existsSync(join(c, p)), p).toBe(true);
+    expect(readFileSync(join(c, "map/assets/new.js"), "utf8")).toBe("new");
+    expect(sh(s.bare, "diff", "--diff-filter=D", "--name-only", before, "main").stdout.trim()).toBe("");
   });
 
   it("--retire-the-old-root, a later publish, deletes the old root files and nothing else", () => {

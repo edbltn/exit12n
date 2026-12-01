@@ -35,7 +35,7 @@ def store(request, tmp_path):
 def old_dump(store):
     """Rebuild exactly the pre-99 schema, seed dump-shaped data, then run the real loader."""
     with store._tx(write=True) as cur:
-        for table in ["admin_removals", "joint_votes", "joints", "placements", "sign_in_codes", "sessions", "users", "votes", "submissions", "schema_changes", "people", "voice_log", "decision_cache", "resolved_types", "hotspot_descriptions"]:
+        for table in ["system_seeds", "admin_removals", "joint_votes", "joints", "placements", "sign_in_codes", "sessions", "users", "votes", "submissions", "schema_changes", "people", "voice_log", "decision_cache", "resolved_types", "hotspot_descriptions"]:
             cur.execute(f"DROP TABLE IF EXISTS {table}")
         cur.execute("CREATE TABLE schema_changes (number INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at BIGINT NOT NULL)")
         for number, name, sql in kv.schema_changes():
@@ -55,7 +55,7 @@ def old_dump(store):
 
 def test_migration_from_old_dump_preserves_rows_and_backfills_by_hand(store):
     before_subs, before_votes = old_dump(store)
-    assert store.migrate() == ["99-know-the-users-and-their-turns", "100-keep-the-email-and-what-admins-remove", "101-reverse-the-placement-turn"]  # in number order: 100 after 99
+    assert store.migrate() == ["99-know-the-users-and-their-turns", "100-keep-the-email-and-what-admins-remove", "101-reverse-the-placement-turn", "102-seed-the-city-proposals"]  # in number order: 100 after 99
     with store._tx() as cur:
         subs = store._all(cur, "SELECT * FROM submissions ORDER BY id")
         votes = store._all(cur, "SELECT * FROM votes ORDER BY submission_id,device_id")

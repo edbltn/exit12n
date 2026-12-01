@@ -12,7 +12,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { App, LayerName } from "./05-keep-the-app-state";
 import { LocalMetres } from "./10-measure-in-metres";
-import { AREA_KEY } from "./12-know-the-area";
+import { EXIT12N_PROFILE } from "./12-know-the-area";
 import {
   GROUND_DATA_URL, SCAN_DATA_URL, buildingsIndexSchema, buildingsWebSchema, decksFileSchema, fetchBinary, fetchOptionalJson, groundViewUrl, piersFileSchema,
   scanSummarySchema, siteSchema, treesFileSchema, treesTableSchema, type Deck, type Landmark, type Pier, type ShoreLine, type Site, type SiteFeature, type TreeRow, type XY,
@@ -68,7 +68,7 @@ let treeModels: Promise<TreeLevels> | null = null;
 function loadTreeVariants(): Promise<TreeLevels> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const load = (urls: string[]) => Promise.all(urls.map((url) => loader.loadAsync(url).then((g) => treeVariant(g.scene))));
-  if (!AREA_KEY) return (treeModels ??= load(EXIT12N_LOW_TREES).then((full) => ({ full, medium: full })));
+  if (EXIT12N_PROFILE) return (treeModels ??= load(EXIT12N_LOW_TREES).then((full) => ({ full, medium: full })));
   return (treeModels ??= Promise.all([load(TREE_MODEL_URLS.full), load(TREE_MODEL_URLS.medium)]).then(([full, medium]) => ({ full, medium })));
 }
 
@@ -208,9 +208,9 @@ export async function raiseStructures(app: App, grids: GroundGrids, overlay: Ove
     // If model loading failed, fall back to the simple trunks and crowns.
     const models = layers.trees.getObjectByName("near");
     for (const m of layers.trees.children) {
-      if (m.name === "near") m.visible = AREA_KEY ? trees === 2 : trees > 0;
+      if (m.name === "near") m.visible = EXIT12N_PROFILE ? trees > 0 : trees === 2;
       else if (m.name === "trunks") m.visible = trees === 2 && !models;
-      else m.visible = AREA_KEY ? trees === 1 || (trees === 2 && !models) : trees > 0 && !models;
+      else m.visible = EXIT12N_PROFILE ? trees > 0 && !models : trees === 1 || (trees === 2 && !models);
     }
     for (const l of layers.features.children) l.visible = labels;
     return true;
@@ -251,14 +251,14 @@ export async function raiseStructures(app: App, grids: GroundGrids, overlay: Ove
     const levels = await loadTreeVariants().catch((e: unknown) => { app.report(e, "The tree models"); return null; });
     // the far crowns in the models' canopy green, so the switch at TREES_FULL_M changes the detail, not the colour
     const canopy = levels?.full.length ? canopyOf(levels.full) : undefined;
-    if (AREA_KEY || !levels?.full.length) layers.trees.add(...treeMeshes(trees, census, h, canopy));
+    if (!EXIT12N_PROFILE || !levels?.full.length) layers.trees.add(...treeMeshes(trees, census, h, canopy));
     chunks = null;
     if (levels?.full.length) {
       const near = new Group();
       near.name = "near";
-      const conifers = AREA_KEY ? treeMeshes(trees.filter((t) => isConifer(t[6])), [], h) : [];
+      const conifers = !EXIT12N_PROFILE ? treeMeshes(trees.filter((t) => isConifer(t[6])), [], h) : [];
       for (const m of conifers) m.name = `conifer-${m.name}`;
-      chunks = modelledTrees(trees, census, h, levels, 150, canopy, { allModels: !AREA_KEY });
+      chunks = modelledTrees(trees, census, h, levels, 150, canopy, { allModels: EXIT12N_PROFILE });
       if (leftOut) chunks.leaveOut(leftOut);
       near.add(chunks, ...conifers);
       layers.trees.add(near);

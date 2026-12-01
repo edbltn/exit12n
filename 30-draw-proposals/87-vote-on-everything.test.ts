@@ -216,3 +216,8 @@ describe("the drawing tool in Vote mode: votes only", () => {
     expect((await store.list()).length).toBe(2);
   });
 });
+
+it('uses the final turn when turn-based filtering is disabled, without entering vote-only mode', () => {
+  expect(turnShown({ voteMode: false, turnBased: false, admin: false, mapPhase: null, myPhase: 0, finalTurn: 12 })).toBe(12);
+  expect(turnShown({ voteMode: false, turnBased: false, admin: true, mapPhase: 2, myPhase: 0, finalTurn: 12 })).toBe(12);
+});

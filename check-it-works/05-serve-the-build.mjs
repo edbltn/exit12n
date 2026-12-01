@@ -149,15 +149,15 @@ try {
   // ── the checks against the build, one at a time, each pointed at this API ──
   const before = await fetch(`${api}/submissions`).then((r) => r.json()).then((l) => l.length);
   const inheritedChecks = ["10-shoot-the-ground.mjs", "12-read-the-scale.mjs", "13-place-the-scale.mjs", "20-draw-and-vote.mjs", "22-shape-a-path.mjs", "24-pick-and-copy.mjs", "25-see-the-neighbours.mjs", "27-suggest-your-own.mjs", "28-undo-and-redo.mjs", "32-list-the-proposals.mjs", "36-pick-the-parkway.mjs", "38-open-on-a-phone.mjs", "39-steer-on-a-phone.mjs", "41-find-me-on-a-phone.mjs", "42-hold-it-in-the-hand.mjs", "43-speak-in-voice-mode.mjs", "44-keep-the-controls-still.mjs", "45-open-while-the-api-sleeps.mjs", "70-keep-the-light-constant.mjs", "72-keep-the-objects-solid.mjs", "74-speak-a-command.mjs", "76-find-a-place-by-voice.mjs", "83-speak-a-curved-path.mjs", ...(voiceLogKey ? ["77-log-what-was-said.mjs"] : [])] // 38 (11/10) on an emulated phone, 39 and 41 (11/15) with touch gestures and the visitor's location; // the 11/3 checks (12, 22, 24, 28, 32, 70) and 11/4's 34 and 36 run here too
-  const publicPlan = area && JSON.parse(readFileSync(join(root, '10-fetch-the-ground/areas', area + '.json'), 'utf8')).publicPlan;
+  const publicPlan = args.includes('--shared-map') || !!(area && JSON.parse(readFileSync(join(root, '10-fetch-the-ground/areas', area + '.json'), 'utf8')).cityProposals);
   // NYC gesture checks use NYC coordinates. A public-plan area exercises its own first view and real
   // local votes through the same built client and throwaway API, never through the live service.
   if (publicPlan && !own) throw new Error('public-plan suite requires its own throwaway API');
-  const checks = publicPlan ? ['95-smoke-public-examples.mjs'] : inheritedChecks;
+  const checks = publicPlan ? ['95-smoke-city-proposals.mjs'] : inheritedChecks;
   ok = budgetOk;
   for (const c of checks) {
-    const outShot = `shots/build-${c.replace(/\.mjs$/, "")}.png`;
-    const extra = c.startsWith("77-") ? ["--key", voiceLogKey] : c === "95-smoke-public-examples.mjs" ? ["--local-vote"] : [];
+    const outShot = publicPlan ? `shots/${area || "exit12n"}-shared-onload` : `shots/build-${c.replace(/\.mjs$/, "")}.png`;
+    const extra = c.startsWith("77-") ? ["--key", voiceLogKey] : c === "95-smoke-city-proposals.mjs" && opt("--fixture", "") ? ["--fixture", opt("--fixture", "")] : [];
     const shared = args.includes("--allow-shared") ? ["--allow-shared"] : [];
     let text = "";
     const code = await withTheLock(() => {
@@ -172,8 +172,8 @@ try {
     ok &&= code === 0;
   }
   const after = await fetch(`${api}/submissions`).then((r) => r.json()).then((l) => l.length);
-  const storeOk = publicPlan ? after === before + 1 : after === before;
-  console.log(storeOk ? `Store: PASS (${after} drawings after the checks${publicPlan ? "; one local resident proposal retained for inspection" : ", as before"})` : `Store: FAIL (${before} drawings before the checks, ${after} after)`);
+  const storeOk = after === before;
+  console.log(storeOk ? `Store: PASS (${after} drawings after the checks, as before)` : `Store: FAIL (${before} drawings before the checks, ${after} after)`);
   ok &&= storeOk;
 } catch (e) {
   console.log(`Built bundle: FAIL (stopped: ${String(e?.message ?? e)})`);

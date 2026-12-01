@@ -3118,25 +3118,3 @@ describe("this morning's conflict rules where I place (Eric, 11/22 11:10)", () =
     expect(top.selected.sort()).toEqual([lane.id, "their-lane"].sort());
   });
 });
-
-describe('public-plan previews without support', () => {
-  it('shows explicitly configured examples without counting a vote or exposing other unsupported rows', async () => {
-    const { t } = tool();
-    t.setMode('place');
-    const placed = await t.placeDot(at(0, 0));
-    const example = { ...placed, id: 'public-example', authorId: 'public-plan-example', phase: 0, votes: [] };
-    t.subs.set(example.id, example);
-    t.subs.set('ordinary-unsupported', { ...example, id: 'ordinary-unsupported', authorId: 'other' });
-    t.select(null);
-    t.setTopFilter({ selected: new Set(), phase: 0 });
-    t.showPublicExamples([example.id]);
-    expect(t.visible().some(s => s.id === example.id)).toBe(true);
-    expect(t.visible().some(s => s.id === 'ordinary-unsupported')).toBe(false);
-    expect(t.eligibleRows().some(s => s.id === example.id)).toBe(true);
-    expect(t.objectStrength(example)).toBe(1);
-    expect(hasSupport(example)).toBe(false);
-    expect(example.votes).toEqual([]);
-    t.showPublicExamples([]);
-    expect(t.visible().some(s => s.id === example.id)).toBe(false);
-  });
-});

@@ -29,8 +29,8 @@ import { VOTES_ONLY, type Mode, type TopFilter } from "./40-keep-the-drawing-sta
 
 // ── the turn and the filter (30/00's recomputeTopMap asks both) ─────────────────────────────────────
 /** The turn the map shows: the final turn in Vote mode; else the one an admin browses; else my own. */
-export function turnShown(o: { voteMode: boolean; admin: boolean; mapPhase: number | null; myPhase: number; finalTurn: number }): number {
-  if (o.voteMode) return o.finalTurn;
+export function turnShown(o: { voteMode: boolean; turnBased?: boolean; admin: boolean; mapPhase: number | null; myPhase: number; finalTurn: number }): number {
+  if (o.voteMode || o.turnBased === false) return o.finalTurn;
   return o.admin ? o.mapPhase ?? o.myPhase : o.myPhase;
 }
 

@@ -4,11 +4,11 @@
 // file that does not match fails loudly with its name and the field. Binaries are fetched
 // from their `.gz` sibling and inflated in the browser when the server did not do it.
 import { z } from "zod";
-import { dataUrl, groundViewName } from "./12-know-the-area";
+import { dataUrl, groundViewName, EXIT12N_PROFILE } from "./12-know-the-area";
 import { restoreStreetBuffers } from "./22-restore-street-buffers";
 
-/** Exit 12N's lossless loading profile. A build-time constant keeps other areas' shipped code unchanged. */
-export const COMPACT_STARTUP = !import.meta.env.VITE_AREA;
+/** The shared render profile selects Exit 12N’s lossless loading behavior. */
+export const COMPACT_STARTUP = EXIT12N_PROFILE;
 /** The aerial photo contributes to the desktop picture; Exit 12N phones keep only the tiled ground. */
 export const GROUND_PHOTO = !COMPACT_STARTUP || !(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
 

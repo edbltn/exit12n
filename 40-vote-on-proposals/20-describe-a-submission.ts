@@ -8,6 +8,8 @@ import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 export type { Kind, Shape, XYZ };
 
 export interface Vote {
+  /** Explicit non-human support, stored separately from residents’ votes. */
+  systemSeed?: { source: string };
   voterId: string;
   dir: 1 | -1;
   phase?: number;
@@ -101,7 +103,7 @@ export const submissionSchema: z.ZodType<Submission, z.ZodTypeDef, unknown> = z.
   authorId: z.string(),
   authorName: z.string().nullish().transform((v) => v ?? undefined),
   conditionalVotes: z.number().int().nonnegative().optional(),
-  votes: z.array(z.object({ voterId: z.string(), dir: z.union([z.literal(1), z.literal(-1)]), phase: z.number().int().nullish().transform(absent), name: z.string().nullish().transform((v) => v ?? undefined) })),
+  votes: z.array(z.object({ systemSeed: z.object({ source: z.string().url() }).nullish().transform(absent), voterId: z.string(), dir: z.union([z.literal(1), z.literal(-1)]), phase: z.number().int().nullish().transform(absent), name: z.string().nullish().transform((v) => v ?? undefined) })),
   phase: z.number().int().nullish().transform(absent),
   createdAt: z.number(),
   note: z.string().nullish(),

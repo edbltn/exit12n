@@ -2,7 +2,7 @@
   "key": "pere-marquette",
   "name": "Père-Marquette: propose and vote on the map",
   "shortName": "Père-Marquette",
-  "description": "Residents propose and vote directly on the Bellechasse block. Examples from Montréal’s public plan begin with zero votes.",
+  "description": "Propose and vote on the reunification of Père-Marquette park and the Bellechasse block.",
   "origin": {
     "lat": 45.54015,
     "lon": -73.5947
@@ -33,154 +33,15 @@
       "distance": 950
     }
   },
-  "placeable": [
-    "car-free-block",
-    "add-tree",
-    "add-seating",
-    "add-bench",
-    "add-planter-boxes",
-    "playground",
-    "lawn",
-    "community-garden",
-    "create-your-own"
-  ],
-  "types": [
-    {
-      "id": "car-free-block",
-      "label": "Car-free block",
-      "description": "Close the Bellechasse block to cars while retaining emergency access",
-      "kind": "point",
-      "widthM": 6,
-      "shape": "circle",
-      "pin": true
-    }
-  ],
-  "families": [
-    {
-      "id": "public-plan",
-      "label": "Public plan",
-      "hue": 0,
-      "keywords": [],
-      "types": {
-        "car-free-block": []
-      }
-    }
-  ],
-  "welcome": false,
-  "askName": false,
-  "contours": false,
-  "verticalExaggeration": 1,
-  "publicExamples": [
-    {
-      "id": "mtl-example-car-free",
-      "kind": "point",
-      "typeId": "car-free-block",
-      "label": "Example: Close this block to cars",
-      "widthM": 6,
-      "shape": "circle",
-      "color": "#808080",
-      "coords": [
-        [
-          -0.35,
-          -0.15,
-          0
-        ]
-      ],
-      "createdAt": 1796054400000,
-      "note": "Example from the public plan. Project plan: pedestrians and cyclists only between Marquette and De Lanaudière; emergency and utility access remains. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
-    },
-    {
-      "id": "mtl-example-trees",
-      "kind": "point",
-      "typeId": "add-tree",
-      "label": "Example: Nursery trees in large planters",
-      "widthM": 7,
-      "shape": "circle",
-      "color": "#808080",
-      "coords": [
-        [
-          33.08,
-          59.92,
-          0
-        ]
-      ],
-      "createdAt": 1796054400000,
-      "note": "Example from the public plan. La pépinière: nursery trees in large pots, with fruit trees and pollinator plants. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
-    },
-    {
-      "id": "mtl-example-seating",
-      "kind": "point",
-      "typeId": "add-seating",
-      "label": "Example: Seating and gathering space",
-      "widthM": 5,
-      "shape": "circle",
-      "color": "#808080",
-      "coords": [
-        [
-          0.74,
-          16.01,
-          0
-        ]
-      ],
-      "createdAt": 1796054400000,
-      "note": "Example from the public plan. Both concepts: varied seating, bleachers and gathering furniture. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
-    },
-    {
-      "id": "mtl-example-play",
-      "kind": "point",
-      "typeId": "playground",
-      "label": "Example: Modular play area",
-      "widthM": 12,
-      "shape": "square",
-      "color": "#808080",
-      "coords": [
-        [
-          -39.69,
-          -38.88,
-          0
-        ]
-      ],
-      "createdAt": 1796054400000,
-      "note": "Example from the public plan. La pépinière: modular sports and play installations. Retissage-ratissage also proposes swings and a sandbox. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
-    },
-    {
-      "id": "mtl-example-bike-link",
-      "kind": "line",
-      "typeId": "add-a-path",
-      "label": "Example: Keep the pedestrian and bike link",
-      "widthM": 3,
-      "shape": null,
-      "color": "#808080",
-      "coords": [
-        [
-          80.51,
-          109.63,
-          0
-        ],
-        [
-          -81.21,
-          -109.92,
-          0
-        ]
-      ],
-      "createdAt": 1796054400000,
-      "note": "Example from the public plan. Project plan: preserve the REV bike connection and safe pedestrian and bicycle access. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
-    }
-  ],
-  "publicPlan": {
-    "source": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
-    "title": "Père-Marquette · Bellechasse block",
-    "limitations": "Approximate example locations on a flat map; building heights are illustrative. This is not an official city consultation.",
-    "provenance": "10-fetch-the-ground/data/pere-marquette/provenance.json"
-  },
+  "welcome": true,
   "mapSources": [
     {
-      "what": "Public-plan examples",
+      "what": "City proposals",
       "providers": [
         {
           "name": "Ville de Montréal",
           "href": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
-          "detail": "Two preliminary concepts, November 18, 2026. Approximate example locations; independent prototype.",
+          "detail": "Preliminary concepts Retissage-ratissage and La pépinière, presented November 18, 2026. Plan components placed schematically; no city GIS proposal footprints were published.",
           "licence": "Linked public plan; no concept images reproduced"
         }
       ]
@@ -213,5 +74,223 @@
         }
       ]
     }
-  ]
+  ],
+  "cityProposals": [
+    {
+      "id": "mtl-example-car-free",
+      "kind": "point",
+      "typeId": "street-redesign",
+      "label": "Car-free Bellechasse block",
+      "widthM": 8,
+      "shape": "square",
+      "color": "#808080",
+      "coords": [
+        [
+          -0.35,
+          -0.15,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Ville de Montréal preliminary plan. Project plan: pedestrians and cyclists only between Marquette and De Lanaudière; emergency and utility access remains. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
+      "source": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    },
+    {
+      "id": "mtl-example-trees",
+      "kind": "point",
+      "typeId": "add-tree",
+      "label": "Tree nursery in large pots",
+      "widthM": 7,
+      "shape": "circle",
+      "color": "#808080",
+      "coords": [
+        [
+          33.08,
+          59.92,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Ville de Montréal preliminary plan. La pépinière: nursery trees in large pots, with fruit trees and pollinator plants. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
+      "source": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    },
+    {
+      "id": "mtl-example-seating",
+      "kind": "point",
+      "typeId": "add-seating",
+      "label": "Seating and gathering spaces",
+      "widthM": 5,
+      "shape": "circle",
+      "color": "#808080",
+      "coords": [
+        [
+          0.74,
+          16.01,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Ville de Montréal preliminary plan. Both concepts: varied seating, bleachers and gathering furniture. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
+      "source": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    },
+    {
+      "id": "mtl-example-play",
+      "kind": "point",
+      "typeId": "playground",
+      "label": "Modular sports and play equipment",
+      "widthM": 12,
+      "shape": "square",
+      "color": "#808080",
+      "coords": [
+        [
+          -39.69,
+          -38.88,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Ville de Montréal preliminary plan. La pépinière: modular sports and play installations. Retissage-ratissage also proposes swings and a sandbox. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
+      "source": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    },
+    {
+      "id": "mtl-example-bike-link",
+      "kind": "line",
+      "typeId": "add-a-path",
+      "label": "Maintain the REV bike connection",
+      "widthM": 3,
+      "shape": null,
+      "color": "#808080",
+      "coords": [
+        [
+          80.51,
+          109.63,
+          0
+        ],
+        [
+          -81.21,
+          -109.92,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Ville de Montréal preliminary plan. Project plan: preserve the REV bike connection and safe pedestrian and bicycle access. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
+      "source": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    },
+    {
+      "id": "mtl-city-pergola",
+      "kind": "point",
+      "typeId": "pergola",
+      "label": "Pergola",
+      "widthM": 6,
+      "shape": "square",
+      "color": "#808080",
+      "coords": [
+        [
+          75.34,
+          79.53,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Ville de Montréal preliminary concepts. Retissage-ratissage and La pépinière: pergola for shade and gathering. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
+      "source": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    },
+    {
+      "id": "mtl-city-swings",
+      "kind": "point",
+      "typeId": "swings",
+      "label": "Swings",
+      "widthM": 5,
+      "shape": "square",
+      "color": "#808080",
+      "coords": [
+        [
+          49.46,
+          44.41,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Ville de Montréal preliminary concepts. Retissage-ratissage: swings among the proposed furniture and play equipment. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
+      "source": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    },
+    {
+      "id": "mtl-city-sandbox",
+      "kind": "point",
+      "typeId": "playground",
+      "label": "Sandbox",
+      "widthM": 5,
+      "shape": "square",
+      "color": "#808080",
+      "coords": [
+        [
+          26.82,
+          13.67,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Ville de Montréal preliminary concepts. Both concepts: sandbox among the proposed play spaces. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
+      "source": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    },
+    {
+      "id": "mtl-city-fitness",
+      "kind": "point",
+      "typeId": "fitness-station",
+      "label": "Exercise circuit",
+      "widthM": 10,
+      "shape": "square",
+      "color": "#808080",
+      "coords": [
+        [
+          -2.29,
+          -25.85,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Ville de Montréal preliminary concepts. Retissage-ratissage: exercise circuit. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
+      "source": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    },
+    {
+      "id": "mtl-city-stage",
+      "kind": "point",
+      "typeId": "performance-stage",
+      "label": "Community stage",
+      "widthM": 6,
+      "shape": "square",
+      "color": "#808080",
+      "coords": [
+        [
+          -33.01,
+          -67.56,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Ville de Montréal preliminary concepts. Both concepts: a stage among the proposed gathering furniture. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
+      "source": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    },
+    {
+      "id": "mtl-city-planting-mounds",
+      "kind": "point",
+      "typeId": "pollinator-meadow",
+      "label": "Planting beds and soil mounds",
+      "widthM": 6,
+      "shape": "circle",
+      "color": "#808080",
+      "coords": [
+        [
+          -55.66,
+          -98.3,
+          0
+        ]
+      ],
+      "createdAt": 1796054400000,
+      "note": "Ville de Montréal preliminary concepts. Retissage-ratissage: planting containers and soil mounds on the roadway; La pépinière adds fruit trees and pollinator plants. Source: https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239",
+      "source": "https://montreal.ca/articles/reunification-du-parc-du-pere-marquette-97239"
+    }
+  ],
+  "turnBased": false,
+  "renderProfile": "exit12n"
 }

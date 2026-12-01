@@ -83,7 +83,7 @@ describe("the features a page has (the panel+phases round, 2026-11-19)", () => {
   it("are all on for Exit 12N, the conditional-vote circle too (2026-11-21: the pin wears it, so the panel's agrees)", async () => {
     const { featuresOf, FEATURE_NAMES } = await import("./12-know-the-area");
     const f = featuresOf(null);
-    for (const name of FEATURE_NAMES) expect(f[name]).toBe(true);
+    for (const name of FEATURE_NAMES) expect(f[name]).toBe(name !== "phases");
   });
   it("are all on for every area too: Riverside has Exit 12N's menus and behaviour, only its extent and catalogue differ (Eric, 11/24)", async () => {
     const { featuresOf, FEATURE_NAMES } = await import("./12-know-the-area");
@@ -94,7 +94,7 @@ describe("the features a page has (the panel+phases round, 2026-11-19)", () => {
   it("are Exit 12N's exactly on Riverside, whose own file also names all ten on and asks no name (parity, Eric 11/24)", async () => {
     const { featuresOf, FEATURE_NAMES } = await import("./12-know-the-area");
     const riverside = areaOf("riverside-85-120");
-    expect(featuresOf(riverside)).toEqual(featuresOf(null));
+    expect(featuresOf(riverside)).toEqual({ ...featuresOf(null), phases: true });
     for (const name of FEATURE_NAMES) expect(riverside!.features?.[name]).toBe(true);
     expect(riverside!.askName).toBeUndefined();
   });
@@ -107,13 +107,27 @@ describe("the top map's switches", () => {
   const start = { x: 1, y: 2, headingDeg: 209, distance: 600 };
   it("default to Eric's answers: votes up to the phase, joint votes pending, phases stacked", async () => {
     const { topMapSwitchesOf } = await import("./12-know-the-area");
-    expect(topMapSwitchesOf(null, "")).toEqual({ phaseVotes: "upto", ghosts: "after", phases: "stack" });
+    expect(topMapSwitchesOf(null, "")).toEqual({ phaseVotes: "upto", ghosts: "after", phases: "pool" });
   });
   it("take an area's own defaults, then the address's, and ignore a value they do not know", async () => {
     const { topMapSwitchesOf } = await import("./12-know-the-area");
     const area = areaOf("f", { "../10-fetch-the-ground/areas/f.json": { key: "f", name: "F", views: { start }, topMap: { phases: "pool" } } });
     expect(topMapSwitchesOf(area, "")).toEqual({ phaseVotes: "upto", ghosts: "after", phases: "pool" });
     expect(topMapSwitchesOf(area, "?view=ramp&phaseVotes=exact&ghosts=always&phases=stack")).toEqual({ phaseVotes: "exact", ghosts: "always", phases: "stack" });
-    expect(topMapSwitchesOf(null, "?phaseVotes=sometimes&ghosts=")).toEqual({ phaseVotes: "upto", ghosts: "after", phases: "stack" });
+    expect(topMapSwitchesOf(null, "?phaseVotes=sometimes&ghosts=")).toEqual({ phaseVotes: "upto", ghosts: "after", phases: "pool" });
   });
+});
+
+it('disables turns for Exit 12N and Père-Marquette while retaining Riverside turns', async () => {
+  const { featuresOf, areaOf } = await import('./12-know-the-area');
+  expect(featuresOf(null).phases).toBe(false);
+  expect(featuresOf(areaOf('pere-marquette')).phases).toBe(false);
+  expect(featuresOf(areaOf('riverside-85-120')).phases).toBe(true);
+});
+
+it('uses Exit 12N’s rendering profile for Montréal without changing Riverside assets', async () => {
+  const { exit12nProfileOf, areaOf } = await import('./12-know-the-area');
+  expect(exit12nProfileOf(null)).toBe(true);
+  expect(exit12nProfileOf(areaOf('pere-marquette'))).toBe(true);
+  expect(exit12nProfileOf(areaOf('riverside-85-120'))).toBe(false);
 });

@@ -225,3 +225,13 @@ describe("Log out (Eric, 11/22: a way to log out, for an account and for a name 
     expect(memory.has("exit12n.deviceId")).toBe(false);
   });
 });
+
+it('labels system seed votes explicitly instead of assigning an anonymous person', () => {
+ const row: Submission = { id: 'city', kind: 'point', typeId: 'add-tree', widthM: 7, color: '#808080', coords: [[0,0,0]], createdAt: 0,
+   authorId: 'system:ville-de-montreal', votes: [{ voterId: 'system:ville-de-montreal', dir: 1, systemSeed: { source: 'https://montreal.ca/' } }] };
+ const people = new People('local-test', 'local-person', false);
+ const named = nameTheSubmission(row, people);
+ expect(named.authorName).toBe('Ville de Montréal');
+ expect(named.votes[0]?.name).toBe('City proposal (implicit vote)');
+ expect(named.votes[0]?.systemSeed).toEqual({source: 'https://montreal.ca/'});
+});

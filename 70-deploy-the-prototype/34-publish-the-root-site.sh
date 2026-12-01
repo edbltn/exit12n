@@ -27,10 +27,12 @@
 # is on a branch of origin and a clean tree only. --wait waits until the site serves the build.
 # For tests and rehearsal: EXIT12N_ROOT_SITE_URL (the repository to clone and push to, both), EXIT12N_ROOT_BUILD (an app build
 # folder to publish instead of building one), EXIT12N_ROOT_FRONT (a front-page folder, likewise), EXIT12N_ROOT_WORK (the work folder).
+# EXIT12N_RETAIN_EXISTING_FILES=1 publishes additively, retaining older map assets and front-page files; any deletion is refused.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 PUSH=0 WAIT=0 RETIRE=0
+RETAIN="${EXIT12N_RETAIN_EXISTING_FILES:-0}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --push) PUSH=1; shift ;;
@@ -101,14 +103,28 @@ for entry in $(cd "$SITE" && ls -A | grep -vx .git); do
 done
 
 mkdir -p "$SITE/map"
-rsync -a --checksum --delete --exclude .DS_Store "$DIST/" "$SITE/map/"
+if [ "$RETAIN" = 1 ]; then
+  rsync -a --checksum --exclude .DS_Store "$DIST/" "$SITE/map/"
+else
+  rsync -a --checksum --delete --exclude .DS_Store "$DIST/" "$SITE/map/"
+fi
 for f in index.html 404.html logo.png; do [ ! -f "$FRONT/$f" ] || cp "$FRONT/$f" "$SITE/$f"; done
 # The front page's own folders (its stylesheet and fonts, the data posts) are replaced whole.
-for d in style data; do rm -rf "$SITE/$d"; [ ! -d "$FRONT/$d" ] || cp -R "$FRONT/$d" "$SITE/$d"; done
+for d in style data; do
+  if [ "$RETAIN" = 1 ]; then
+    mkdir -p "$SITE/$d"
+    [ ! -d "$FRONT/$d" ] || rsync -a --checksum "$FRONT/$d/" "$SITE/$d/"
+  else
+    rm -rf "$SITE/$d"; [ ! -d "$FRONT/$d" ] || cp -R "$FRONT/$d" "$SITE/$d"
+  fi
+done
 [ "$RETIRE" != 1 ] || for r in "${LEGACY[@]}"; do rm -rf "${SITE:?}/$r"; done
 guarded > "$WORK/protected-after.txt"
 cmp -s "$WORK/protected-before.txt" "$WORK/protected-after.txt" || { diff "$WORK/protected-before.txt" "$WORK/protected-after.txt" | head >&2; fail "a protected path changed"; }
 git -C "$SITE" add -A -- .
+if [ "$RETAIN" = 1 ]; then
+  [ -z "$(git -C "$SITE" diff --cached --diff-filter=D --name-only)" ] || fail "retaining existing files forbids deleting a site file"
+fi
 touches_protected() { git -C "$SITE" diff --cached --name-only "$1" | grep -E "^($(IFS='|'; echo "${PROTECTED[*]}" | sed 's/\./\\./g'))(/|$)" || true; }
 [ -z "$(touches_protected HEAD)" ] || fail "the staged change touches a protected path: $(touches_protected HEAD | head -3 | tr '\n' ' ')"
 

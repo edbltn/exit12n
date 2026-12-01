@@ -2,8 +2,6 @@
 // 20-show-the-ground/05-keep-the-app-state.ts), hands it to each step in story order, and
 // keeps a small typed debug handle on `window.exit12n` for the headless checks. Every
 // step lives in its numbered folder.
-import { showPublicExamples } from "@show-the-ground/86-show-public-examples";
-import "./20-show-the-ground/86-show-public-examples.css";
 import type { Scene } from "three";
 import { AREA, AREA_KEY, FEATURES } from "@show-the-ground/12-know-the-area";
 import { startTheDownloads } from "@show-the-ground/17-start-the-downloads";
@@ -198,7 +196,6 @@ async function main(app: App, debug: DebugHandle) {
   tools.setFlight(debug.visits.flyTo); // undo and the suggestion fly through the visits, framing inside what the panel leaves (contract 9)
   // Vote mode: the hamburger's row, What shows' "Top proposals only" and the address's `?mode=vote` (30/87)
   debug.voteMode = voteOnEverything(app, ground, { mode: () => tools.mode(), setMode: (m) => tools.setMode(m), submissions: () => tools.submissions() }, FEATURES);
-  showPublicExamples(app, AREA?.publicPlan ?? null, tools);
   tools.restoreWay(session.kept.way); // grab or pointer, and the armed Add type, as they were (20/06); from here the way is written down again
   // Others' placements as ghosts, the placement effect, and event-driven refreshes (step 30/70); only with the API.
   const goLive = () => {

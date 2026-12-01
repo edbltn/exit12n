@@ -72,10 +72,13 @@ export function copyTheData(): Plugin {
         mkdirSync(dirname(to), { recursive: true });
         cpSync(here(`./${f}`), to);
       }
-      if (!areaOfTheBuild()) {
-        packHeightDifferences(join(dest, "10-fetch-the-ground/data"));
-        packStreetBuffers(join(dest, "15-scan-the-structures/data"));
-        for (const step of ["10-fetch-the-ground", "15-scan-the-structures"]) packJsonData(join(dest, step, "data"));
+      const area = areaOfTheBuild();
+      const profile = area ? JSON.parse(readFileSync(here(`10-fetch-the-ground/areas/${area}.json`), "utf8")).renderProfile : "exit12n";
+      if (profile === "exit12n") {
+        const suffix = area ? `/${area}` : "";
+        packHeightDifferences(join(dest, "10-fetch-the-ground/data" + suffix));
+        packStreetBuffers(join(dest, "15-scan-the-structures/data" + suffix));
+        for (const step of ["10-fetch-the-ground", "15-scan-the-structures"]) packJsonData(join(dest, step, "data" + suffix));
       }
       // The site's digitisation is optional; a static host answers a missing file with a 404 the
       // console reports, so the build always carries one (empty when there is none).

@@ -297,9 +297,9 @@ describe("Clay Tennis Court (Eric, 2026-11-16: all tennis courts render blue, in
 describe('the public-plan area menu', () => {
   it('contains only valid point presets (paths use the shared path tools)', async () => {
     const area = (await import('../10-fetch-the-ground/areas/pere-marquette.json')).default;
-    const own = new Set(area.types.map(t => t.id));
     const { placeMenuOf } = await import('./10-define-proposal-types');
-    expect(() => placeMenuOf(area.placeable.filter(id => !own.has(id)))).not.toThrow();
-    expect(area.types.every(t => t.kind === 'point')).toBe(true);
+    expect(() => placeMenuOf([])).not.toThrow();
+    expect('types' in area).toBe(false);
+    expect('placeable' in area).toBe(false);
   });
 });

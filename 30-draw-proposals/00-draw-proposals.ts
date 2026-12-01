@@ -103,8 +103,6 @@ export interface DrawTools {
   setRotation(deg: number): Promise<void>;
   setLabel(text: string): Promise<void>;
   select(id: string | null): void;
-  /** Display configured public-plan previews without giving them support or votes. */
-  showPublicExamples(ids: readonly string[]): void;
   selected(): Submission | null;
   /** The selection set: select these (in this order), toggle one (as a modified click does), the ids now. */
   selectIds(ids: readonly string[]): void;
@@ -1185,13 +1183,13 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     // the turn the map shows (87): mine, the one an admin browses, or in Vote mode the final turn, where every proposal is seen;
     // without turns it is always the final one
     const admin = !!app.state.me?.admin, voteMode = app.state.voteMode || !FEATURES.topMap;
-    const phase = turnShown({ voteMode, admin, mapPhase: app.state.mapPhase, myPhase: app.state.myPhase, finalTurn: finalTurnOf(proposals, votes, ghosts) });
+    const phase = turnShown({ voteMode, turnBased: FEATURES.phases, admin, mapPhase: app.state.mapPhase, myPhase: app.state.myPhase, finalTurn: finalTurnOf(proposals, votes, ghosts) });
     const top = chooseTopMap(proposals, votes, ghosts, { ...switches, viewerId: opts.authorId, viewerOwnIds: tool.placementIds(), phase, overlaps });
     app.setTopMap(top);
     // the admin browsing a turn (the stepper) sees that turn's map and nothing else, their own losers included; so does
     // Vote mode with Top proposals only; with it off, every proposal the turn lets the visitor see (87)
     const own = new Set(tool.placementIds());
-    tool.setTopFilter(filterShown(top, { voteMode, admin, browsing: admin && app.state.mapPhase !== null, showAll: app.state.showAll }, tool.submissions(), (s) => s.authorId === opts.authorId || own.has(s.id)));
+    tool.setTopFilter(filterShown(top, { voteMode: voteMode || !FEATURES.phases, admin, browsing: admin && app.state.mapPhase !== null, showAll: app.state.showAll }, tool.submissions(), (s) => s.authorId === opts.authorId || own.has(s.id)));
     return top;
   }
   /** Once per burst of changes (a poll that brings many, a vote and its answer), as soon as the call stack is clear. */
@@ -1278,7 +1276,6 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       }
       keepWay();
     },
-    showPublicExamples: (ids) => tool.showPublicExamples(ids),
     setMode: (m) => tool.setMode(m), mode: () => tool.mode, busy: () => tool.busy(), dragging: () => !!gesture, placeDot: (p) => tool.placeDot(p), armCustom: (named) => { tool.setMode("place"); tool.style = suggestedStyle("point", named); }, select: (id) => tool.select(id), selected: () => tool.selected(),
     selectIds: (ids) => tool.selectIds(ids), toggleSelected: (id) => tool.toggleSelected(id), selectedIds: () => tool.selectedIds(),
     voteOn: (id, dir) => tool.voteOn(id, dir), voteJoint: (ids, members, dir) => tool.voteJoint(ids, members, dir), linkVote: (mine, target) => tool.linkVote(mine, target), downvoteNearby: (id) => tool.downvoteNearby(id), joints: () => tool.joints(),

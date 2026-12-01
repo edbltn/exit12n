@@ -49,6 +49,10 @@ Corrected 2026-11-20, before production ran it: the backfill gives the + that ca
 
 `100-keep-the-email-and-what-admins-remove.sql` adds `users.email` and the table `admin_removals` (one row per removed proposal: the copy of its rows, who removed it, when, and when it was restored). It also adds `sign_in_codes.device`, the browser a sign-in code was made for. It is the first change past 99: the loader reads the number before the first dash, of any length, and applies in number order.
 
+### 102 Seed the city proposals
+
+`102-seed-the-city-proposals.sql` adds `system_seeds`: one row per city proposal (`submission_id` primary key, `voter_id`, the official `source` URL, `created_at`), deleted with its proposal. The city's one + on each of its proposals lives here, not in `votes`, `users` or `placements`, so it is never a person: `45-keep-the-votes.py` merges it into a proposal's `votes` as voter `system:ville-de-montreal`, `dir` 1, `phase` 0, with `systemSeed: {source}`, and leaves it out of who has voted (`othersVoted`) and of a person's vote totals. `44-seed-city-proposals.py` fills it at start; no earlier row changes.
+
 ## Files
 
 - `10-create-submissions-and-votes.sql`: Create the submissions and votes tables.
@@ -64,3 +68,4 @@ Corrected 2026-11-20, before production ran it: the backfill gives the + that ca
 - `98-log-the-voice.sql`: Create the voice log's table and its indexes by time, device and device name.
 - `99-know-the-users-and-their-turns.sql`: Add users, hashed sessions and redeem codes, lifetime phases, placements, joints and conditional votes.
 - `100-keep-the-email-and-what-admins-remove.sql`: Add a user's email (kept only for a verified Google sign-in) and the copies of what an admin removes, for restore. The loader reads change files by their number, of any length, in number order.
+- `102-seed-the-city-proposals.sql`: Create the table of the city's one system + per city proposal, apart from people's votes.

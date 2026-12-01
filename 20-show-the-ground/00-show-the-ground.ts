@@ -13,7 +13,7 @@ import {
 } from "three";
 import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { App, LayerName } from "./05-keep-the-app-state";
-import { AREA, AREA_KEY, FEATURES, type Area } from "./12-know-the-area";
+import { AREA, AREA_KEY, FEATURES, EXIT12N_PROFILE, type Area } from "./12-know-the-area";
 import { EXAGGERATION } from "./19-exaggerate-the-heights";
 import { GroundGrid, GroundGrids } from "./20-load-the-ground";
 import { Region, type Bounds, type Tier } from "./25-mark-the-region";
@@ -262,7 +262,7 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
   const terrain = profile.timeSync("terrain mesh", () => terrainTileSets(app, grids, shared, boardAt));
   scene.add(terrain.group);
   // Riverside retains the skirt below its board; Exit 12N's compact board leaves cut sides open.
-  const skirt = boardSkirtForArea(AREA_KEY, region.outlines, (x, y) => grids.heightAtLocal(x, y), Math.min(...grids.list.map((g) => g.meta.minHeight)));
+  const skirt = boardSkirtForArea(EXIT12N_PROFILE ? "" : AREA_KEY, region.outlines, (x, y) => grids.heightAtLocal(x, y), Math.min(...grids.list.map((g) => g.meta.minHeight)));
   if (skirt) terrain.group.add(skirt);
   // the render loop's state (the rig asks for frames from here on)
   let structures: Structures | null = null;
@@ -495,11 +495,11 @@ export async function showTheGround(app: App, container: HTMLElement, chrome: HT
     // nothing off the board is raised; every (re)build takes the tiers' look
     const shadeStructures = (root: Object3D) => {
       const bridges = root.getObjectByName("bridges");
-      if (!AREA_KEY && bridges) shadeByTier(bridges, shared, 1, true);
+      if (EXIT12N_PROFILE && bridges) shadeByTier(bridges, shared, 1, true);
       shadeByTier(root, shared);
     };
     const raised = await raiseStructures(app, grids, overlay, region.landmarks, () => { if (structures) shadeStructures(structures.group); requestRender(); },
-      (x, y) => region.contains(x, y), AREA_KEY ? undefined : region.outlines);
+      (x, y) => region.contains(x, y), EXIT12N_PROFILE ? region.outlines : undefined);
     structures = raised;
     // still on the first view: leave out the crowns that stand between the camera and the off-ramp's roadbed, so the
     // ramp reads as a strip up the screen with the park either side (the shepherd, 2026-11-10)

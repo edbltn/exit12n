@@ -55,8 +55,9 @@ const topMapSchema = z.object({ phaseVotes: z.enum(["upto", "exact"]).optional()
 /** areas/<key>.json: what the page takes from it (the pipelines read the rest). */
 export const areaSchema = z.object({
   key: z.string(),
-  /** A public-plan introduction and example-voting list, only when explicitly configured. */
-  publicPlan: z.object({ source: z.string().url(), title: z.string(), limitations: z.string(), provenance: z.string().optional() }).optional(),
+  /** Turn-based filtering; off on Exit 12N, explicit per area to preserve existing sites. */
+  turnBased: z.boolean().optional(),
+  renderProfile: z.enum(["exit12n", "legacy"]).optional(),
   name: z.string(),
   /** What the toolbar's logo says (the name, when absent). */
   shortName: z.string().optional(),
@@ -103,15 +104,15 @@ export function areaOf(key: string, files: Record<string, unknown> = FILES): Are
 /** The area this page is for, or null for Exit 12N. */
 export const AREA: Area | null = areaOf(AREA_KEY);
 
-/** Exit 12N's features: all of them. The circle that marks a conditional vote came on with the pins of 2026-11-21: a
+/** Exit 12N's shared features, with turn-based filtering disabled. The circle that marks a conditional vote came on with the pins of 2026-11-21: a
  *  pin wears it on the map, so the panel's mark agrees. */
-export const EXIT12N_FEATURES: Features = Object.fromEntries(FEATURE_NAMES.map((n) => [n, true])) as Features;
+export const EXIT12N_FEATURES: Features = ({ ...Object.fromEntries(FEATURE_NAMES.map((n) => [n, true])), phases: false }) as Features;
 
-/** The features a page has: all of them, for Exit 12N and every area alike. Eric, 11/24: "Riverside must have exactly the
+/** Shared interface features; turn filtering is a per-site policy. Eric, 11/24: "Riverside must have exactly the
  *  same menus and functionality as Exit 12N"; an area differs only by its extent and its catalogue. An area file's
- *  `features` is still read (an old file stays valid) but turns nothing off. */
-export function featuresOf(_area: Area | null): Features {
-  return { ...EXIT12N_FEATURES };
+ *  `features` remains readable for old files; `turnBased` is the explicit site policy. */
+export function featuresOf(area: Area | null): Features {
+  return { ...EXIT12N_FEATURES, phases: area ? area.turnBased ?? true : false };
 }
 /** This page's features. */
 export const FEATURES: Features = featuresOf(AREA);
@@ -125,5 +126,9 @@ export function topMapSwitchesOf(area: Area | null, search: string): TopMapSwitc
   if (phaseVotes === "upto" || phaseVotes === "exact") out.phaseVotes = phaseVotes;
   if (ghosts === "after" || ghosts === "always") out.ghosts = ghosts;
   if (phases === "stack" || phases === "pool") out.phases = phases;
-  return out;
+  return featuresOf(area).phases ? out : { ...out, phaseVotes: "upto", phases: "pool" };
 }
+
+/** Shared render and loading profile; existing areas retain their published assets unless explicitly changed. */
+export function exit12nProfileOf(area: Pick<Area, "renderProfile"> | null): boolean { return !area || area.renderProfile === "exit12n"; }
+export const EXIT12N_PROFILE = exit12nProfileOf(AREA);
