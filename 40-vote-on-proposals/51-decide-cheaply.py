@@ -78,6 +78,8 @@ HTTP_PROMPT_BYTES = 128 * 1024
 MODEL_PROMPT_BYTES = 64 * 1024
 CALLER_DAILY_USD = 0.008
 CALLER_CALLS_PER_DAY = 100
+NETWORK_CALLS_PER_DAY = 30
+NETWORK_DAILY_USD = 0.01
 # Trusted Python callers may use the gate directly. Every HTTP model route sets this dependency explicitly.
 MODEL_CALLER: ContextVar[str | None] = ContextVar("exit12n.model_caller", default="internal")
 ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("EXIT12N_ALLOWED_ORIGINS", "").split(",") if o.strip()]
@@ -419,12 +421,13 @@ def charge(store: Any, usd: float, calls: int = 1, bucket: str = "") -> float:
     return float(dict(r)["usd"])
 
 
-def reserve_caller(store: Any, bucket: str, usd: float) -> bool:
+def reserve_caller(store: Any, bucket: str, usd: float, network: bool = False) -> bool:
     """One account's model budget across endpoints, days, instances and restarts; atomically reserve before billing."""
     with store._tx(write=True) as cur:
         cur.execute(store._q("INSERT INTO decision_spend(day,usd,calls) VALUES (?,0,0) ON CONFLICT(day) DO NOTHING"), (day_key(bucket),))
         cur.execute(store._q("UPDATE decision_spend SET usd=usd+?,calls=calls+1 WHERE day=? AND usd+?<=? AND calls<?"),
-                    (usd, day_key(bucket), usd, CALLER_DAILY_USD, CALLER_CALLS_PER_DAY))
+                    (usd, day_key(bucket), usd, NETWORK_DAILY_USD if network else CALLER_DAILY_USD,
+                     NETWORK_CALLS_PER_DAY if network else CALLER_CALLS_PER_DAY))
         return cur.rowcount == 1
 
 
@@ -600,7 +603,7 @@ class Decider:
         # UTF-8 bytes conservatively bound input tokens; a caller cannot under-reserve with unusual text.
         estimate = model.usd_for(prompt_bytes)
         caller_bucket = None if caller == "internal" else "caller:" + hashlib.sha256(caller.encode()).hexdigest()[:32]
-        if caller_bucket and not await run_in_threadpool(reserve_caller, self.store, caller_bucket, estimate):
+        if caller_bucket and not await run_in_threadpool(reserve_caller, self.store, caller_bucket, estimate, caller.startswith("network:")):
             return Decision(ok=False, error="caller ceiling")
         if await run_in_threadpool(charge, self.store, estimate, 1, self.bucket) > self.daily_usd:
             await run_in_threadpool(charge, self.store, -estimate, -1, self.bucket)
@@ -700,12 +703,20 @@ def caller_allowed(origin: str | None, key: str | None) -> bool:
     return origin in ALLOWED_ORIGINS if ALLOWED_ORIGINS else re.fullmatch(LOCALHOST, origin) is not None
 
 
+def model_network(address: str) -> str:
+    """A durable, purpose-separated budget key; never persist the raw network address."""
+    from hold_back_a_flood import network_address
+    network = network_address(address)
+    salt = os.environ.get("VOTE_IDENTITY_SALT", "exit12n-local")
+    return hmac.new(salt.encode(), ("exit12n-model-network:" + network).encode(), hashlib.sha256).hexdigest()
+
+
 async def model_admission(request: Request):
-    """Origin is only a CORS hint. Spending needs a real account session or the server's shared credential.
-    Anonymous callers retain local/cache/fallback decisions without triggering a provider call."""
+    """Keep model help available without sign-in, under a shared IPv4 or IPv6 /64 daily budget."""
     if len(await request.body()) > HTTP_PROMPT_BYTES:
         raise HTTPException(413, "decision request too large")
-    caller = None
+    from hold_back_a_flood import limit_address
+    caller = "network:" + model_network(limit_address(request.scope)[0])
     if holds_the_secret(request.headers.get("x-decide-key")):
         caller = "service"
     else:
