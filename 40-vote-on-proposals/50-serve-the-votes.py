@@ -537,13 +537,15 @@ def name_of(store: Store, device: str) -> str | None:
 
 @app.get("/healthz")
 @app.get("/api/health")
-def healthz(request: Request) -> dict:
+def healthz(request: Request, response: Response) -> dict:
     """For the host's health check: the store answers (and whether this request
     came through the shield with the secret the API holds: the deploy asks that before it locks the API), which
     build this is, which bundle of files it runs (the fast lane asks that before it moves traffic), and whether the voice
     log is on here."""
     store = store_of(request)
     store.ping()
+    response.headers["X-Exit12n-Build"] = BUILD
+    response.headers["X-Exit12n-Revision"] = os.environ.get("K_REVISION", "")
     import sign_in_with_city_edit as auth
     return {"accounts": auth.accounts_mode(), "ok": True, "store": store.kind, "proxied": bool(request.scope.get(PROXIED)), "build": BUILD, "bundle": BUNDLE, "voiceLog": VOICE_LOG}
 
