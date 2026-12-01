@@ -183,8 +183,8 @@ def test_explicit_admin_sessions_expire_in_eight_hours_and_ordinary_sessions_rem
     store=SqliteStore(tmp_path/'admin-age.sqlite')
     created=1_000_000
     for user,email in [('listed-admin','listed@example.org'),('ordinary-user','visitor@example.org')]:
-        store.user_state(user,created)
         with store._tx(write=True) as cur:
+            store._user(cur, user, created)
             cur.execute(store._q("UPDATE users SET kind='account',subject=?,email=? WHERE id=?"),('google-oauth2|'+user,email,user))
             cur.execute(store._q('INSERT INTO sessions(token_hash,user_id,created_at,last_seen) VALUES (?,?,?,?)'),(auth.secret_hash(user+'-token'),user,created,created))
     assert auth.session_user(store,'listed-admin-token',created+8*3600*1000-1) is not None

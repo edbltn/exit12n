@@ -217,6 +217,17 @@ def test_an_address_is_limited_whatever_device_it_names(store):
     assert codes == [204, 204, 204, 429, 429]
 
 
+def test_a_device_is_limited_per_day_even_when_its_short_window_has_reset(store):
+    clock = Clock(1_794_840_000_000)
+    c = client(store, clock, per_device_per_min=100, per_address_per_min=100, per_device_per_day=3)
+    for i in range(3):
+        assert post(c, record(id=f"turn-day-{i:04d}-aaaaaaaaaaaa")).status_code == 204
+        clock.ms += 61_000
+    assert post(c, record(id="turn-day-over-aaaaaaaaaaaa")).status_code == 429
+    clock.ms += DAY_MS
+    assert post(c, record(id="turn-day-next-aaaaaaaaaaaa")).status_code == 204
+
+
 # ── ninety days, and a ceiling on the table ──────────────────────────────
 def test_rows_older_than_ninety_days_are_deleted(store):
     clock = Clock(1_794_840_000_000)
@@ -304,3 +315,16 @@ def test_the_ceiling_is_swept_by_count_as_well_as_by_the_hour(store):
     with store._tx() as cur:
         cur.execute("SELECT COUNT(*) AS n FROM voice_log")
         assert dict(cur.fetchone())["n"] <= 5 + 10  # never more than the ceiling and one sweep's worth over it
+
+
+def test_daily_device_limit_cannot_grow_under_rotating_unsigned_ids():
+    from keep_the_voice_log import DailyWindow
+    clock = [0]
+    window = DailyWindow(500, lambda: clock[0])
+    for i in range(10_000): assert window.allow(str(i))
+    assert not window.allow('next-new-id')
+    assert len(window.seen) == 10_000
+    assert window.allow('0')  # existing devices retain their remaining allowance
+    clock[0] += DAY_MS
+    assert window.allow('next-new-id')
+    assert len(window.seen) == 1

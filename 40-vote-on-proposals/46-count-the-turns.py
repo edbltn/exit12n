@@ -23,8 +23,11 @@ class Turns:
         return row
 
     def user_state(self, user: str, now: int = 0) -> dict:
-        with self._tx(write=True) as cur:
-            row = self._user(cur, user, now, lock=True)
+        """Read an identity without creating its anonymous row; phase-bearing writes call `_user` themselves."""
+        with self._tx() as cur:
+            row = self._one(cur, "SELECT * FROM users WHERE id=?", (user,))
+            if row is None:
+                return {"id": user, "kind": "anon", "subject": None, "email": None, "placements": 0, "created_at": now, "placementIds": []}
             row["placementIds"] = [r["submission_id"] for r in self._all(cur, "SELECT submission_id FROM placements WHERE user_id=? AND active=1 ORDER BY submission_id", (user,))]
             return row
 

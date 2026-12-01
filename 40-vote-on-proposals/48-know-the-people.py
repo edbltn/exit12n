@@ -75,12 +75,12 @@ def keep_name(store: SqlStoreLike, device: str, counting: str, name: str, subjec
 
 
 def directory(store: SqlStoreLike) -> dict[str, str]:
-    """Every stored name by device hash and by counting hash (the newest row wins a shared counting hash)."""
+    """Recent authors first, by device and counting hashes; the newest name wins a shared counting hash."""
     with store._tx() as cur:
-        rows = store._all(cur, f"SELECT device_id, counting_id, name FROM people ORDER BY updated_at LIMIT {DIRECTORY_MAX}")
+        rows = store._all(cur, f"SELECT p.device_id, p.counting_id, p.name FROM people p ORDER BY COALESCE((SELECT MAX(s.created_at) FROM submissions s WHERE s.author_id=p.device_id), p.updated_at) DESC, p.device_id LIMIT {DIRECTORY_MAX}")
     names: dict[str, str] = {}
     for r in rows:
-        names[r["counting_id"]] = r["name"]
+        names.setdefault(r["counting_id"], r["name"])
     for r in rows:
         names[r["device_id"]] = r["name"]
     return names

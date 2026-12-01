@@ -9,7 +9,7 @@ routes answer 404, nothing is kept, and /api/health says so.
 POST /api/voice/log takes writes only, from the pages the API allows (the same Origin rule as /api/decide). The body is
 capped as it streams (MAX_BODY_BYTES), every field has a cap and a shape, and a field the record does not have is
 dropped, so no audio, no position and nothing else can ride along. The address is used to count (a limit per device id
-and one per address, each a minute) and is never stored, hashed or not. The same turn sent again by its own device
+per minute and per day, and one per address per minute) and is never stored, hashed or not. The same turn sent again by its own device
 replaces its row (its Confirm tapped later, or a retry from the page's queue).
 
 GET /api/voice/log answers only a caller that sends the key in X-Voice-Log-Key (VOICE_LOG_READ_KEY, from Secret
@@ -41,6 +41,7 @@ SWEEP_EVERY_ROWS = 500  # and after this many rows, whatever the hour: a flood d
 MAX_ROWS = 200_000
 PER_DEVICE_PER_MIN = int(os.environ.get("VOICE_LOG_PER_DEVICE_PER_MIN", "30"))
 PER_ADDRESS_PER_MIN = int(os.environ.get("VOICE_LOG_PER_ADDRESS_PER_MIN", "120"))
+PER_DEVICE_PER_DAY = int(os.environ.get("VOICE_LOG_PER_DEVICE_PER_DAY", "500"))
 MAX_READ = 500
 DAY_MS = 86_400_000
 
@@ -175,11 +176,30 @@ def beyond_index(r: Record) -> bool:
     return bool(d and d.by in BEYOND)
 
 
+class DailyWindow:
+    """At most `limit` writes per device per UTC day, with quiet days discarded."""
+    def __init__(self, limit: int, now_ms: Callable[[], int]) -> None:
+        self.limit, self.now_ms, self.seen, self.lock = limit, now_ms, {}, threading.Lock()
+
+    def allow(self, device: str) -> bool:
+        day = self.now_ms() // DAY_MS
+        with self.lock:
+            if len(self.seen) >= 10_000:
+                self.seen = {key: count for key, count in self.seen.items() if key[0] >= day}
+            key = (day, device)
+            if key not in self.seen and len(self.seen) >= 10_000:
+                return False
+            if self.seen.get(key, 0) >= self.limit:
+                return False
+            self.seen[key] = self.seen.get(key, 0) + 1
+            return True
+
+
 class VoiceLog:
     """The log in the votes store, with its clock, its limits and its key; one per API process (app.state.voice_log)."""
 
     def __init__(self, store: Any, now_ms: Callable[[], int] | None = None, read_key: str | None = None, api_build: str | None = None,
-                 per_device_per_min: int | None = None, per_address_per_min: int | None = None, max_rows: int = MAX_ROWS, on: bool | None = None,
+                 per_device_per_min: int | None = None, per_address_per_min: int | None = None, per_device_per_day: int | None = None, max_rows: int = MAX_ROWS, on: bool | None = None,
                  sweep_every_rows: int = SWEEP_EVERY_ROWS) -> None:
         self.store = store
         self.on = is_on() if on is None else on
@@ -188,6 +208,7 @@ class VoiceLog:
         self.api_build = os.environ.get("EXIT12N_BUILD", "") if api_build is None else api_build
         self.devices = Window(PER_DEVICE_PER_MIN if per_device_per_min is None else per_device_per_min)
         self.addresses = Window(PER_ADDRESS_PER_MIN if per_address_per_min is None else per_address_per_min)
+        self.daily_devices = DailyWindow(PER_DEVICE_PER_DAY if per_device_per_day is None else per_device_per_day, self.now_ms)
         self.max_rows = max_rows
         self.sweep_every_rows = sweep_every_rows
         self._swept_at: int | None = None
@@ -195,7 +216,7 @@ class VoiceLog:
         self._lock = threading.Lock()
 
     def allow(self, device: str, address: str) -> bool:
-        return self.addresses.allow(address) and self.devices.allow(device)
+        return self.addresses.allow(address) and self.devices.allow(device) and self.daily_devices.allow(device)
 
     def may_read(self, key: str | None) -> bool:
         return bool(self.read_key and key and hmac.compare_digest(key.encode(), self.read_key.encode()))
