@@ -43,6 +43,12 @@
     src: url("fonts/dm-sans-latin-wght-italic.woff2") format("woff2");
     font-weight: 100 1000; font-style: italic; font-display: swap;
 }
+/* Titan One is distributed under the SIL Open Font License; see fonts/Titan-One-OFL.txt. */
+@font-face {
+    font-family: "Titan One";
+    src: url("fonts/titan-one-latin.woff2") format("woff2");
+    font-weight: 400; font-style: normal; font-display: swap;
+}
 /* ---------- Tokens ---------- */
 :root {
     --fs-small: 0.9rem;
@@ -127,9 +133,18 @@ h1 { font-family: var(--display); letter-spacing: -0.01em; }
 .lead-post a { color: var(--lane-green); text-decoration: underline; text-decoration-thickness: 0.5px; text-underline-offset: 0.18em; }
 .masthead h1 { font-size: clamp(2.2rem, 6.2vw, 3.8rem); font-weight: 500; line-height: 1.02; text-wrap: balance; }
 .masthead h1 a { text-decoration: none; }
-/* "Redesign Exit 12N", the name of the original Nov 4 event, beside the campaign logo (Eric, Nov 25 and Dec 1). */
-.masthead h1 a { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.35rem 1rem; }
-.masthead-title { font-family: var(--display); font-size: clamp(1.45rem, 4.2vw, 2.3rem); font-weight: 500; line-height: 1.05; letter-spacing: -0.01em; color: var(--sienna-deep); white-space: nowrap; }
+/* The title echoes the lettering on the community walk poster. */
+.masthead h1 a { display: inline-block; }
+.masthead-title {
+    font-family: "Titan One", sans-serif;
+    font-size: clamp(1.4rem, 6vw, 3rem);
+    font-weight: 400;
+    line-height: 1.15;
+    color: #fff;
+    -webkit-text-stroke: 0.08em #f86020;
+    paint-order: stroke fill;
+    text-shadow: 0.04em 0.06em 0 #603018;
+}
 .masthead-meta {
     display: flex; justify-content: center; text-align: center; flex-wrap: wrap; gap: 0.25rem 1.5rem;
     max-width: var(--page); margin: 0.55rem auto 0;
