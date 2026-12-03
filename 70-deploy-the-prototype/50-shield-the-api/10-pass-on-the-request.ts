@@ -87,6 +87,11 @@ export default {
     }
 
     const target = new URL(url.pathname + url.search, env.ORIGIN);
+    // Keep OAuth's registered callback and host-only transaction cookie on their original host.
+    // All ordinary API calls, including start/redeem/logout, still travel through the secret-bearing proxy.
+    if (request.method === "GET" && ["/api/auth/login", "/api/auth/callback"].includes(url.pathname)) {
+      return new Response(null, { status: 302, headers: { Location: target.toString(), "Cache-Control": "no-store" } });
+    }
     const headers = new Headers(request.headers);
     headers.set("X-Exit12n-Origin", env.ORIGIN_SECRET);
     headers.set("X-Exit12n-Client-Ip", address);

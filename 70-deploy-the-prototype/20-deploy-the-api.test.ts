@@ -108,8 +108,8 @@ describe("the sign-in settings the API deploy passes", () => {
     expect(a.stdout).toMatch(/accounts are on for staging/i);
   });
 
-  it("behind the shield a login comes back through the shield, where its cookie was set; a named callback wins", () => {
-    expect(deploy("staging", { ...ON, EXIT12N_SHIELD_URL: "https://shield.example.test" }).env.AUTH0_REDIRECT_URI).toBe("https://shield.example.test/api/auth/callback");
+  it("keeps OAuth's registered callback and cookie on the origin even behind a shield; a named callback wins", () => {
+    expect(deploy("staging", { ...ON, EXIT12N_SHIELD_URL: "https://shield.example.test" }).env.AUTH0_REDIRECT_URI).toBe("https://api.example.test/api/auth/callback");
     expect(deploy("staging", { ...ON, AUTH0_REDIRECT_URI: "https://named.example.test/api/auth/callback" }).env.AUTH0_REDIRECT_URI).toBe("https://named.example.test/api/auth/callback");
   });
 
