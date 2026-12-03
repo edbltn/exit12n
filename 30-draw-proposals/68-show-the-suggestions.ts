@@ -63,12 +63,12 @@ export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas
 const CONTROL: Record<Suggestion["kind"], string> = { "vote-in-view": "suggest-plus", "go-elsewhere": "suggest-go", "downvote-nearby": "suggest-downvote", "link-my-vote": "suggest-link" };
 export const isNearby = (s: Suggestion) => s.kind === "downvote-nearby" || s.kind === "link-my-vote";
 
-/** What the strip shows of what the chooser gave: its first, except while a placement's nearby offer stands, when it is both
- *  of the offer's boxes, one under the other (Eric, 11/21: "two suggestion boxes"); everywhere else one. */
+/** What the strip shows of what the chooser gave: its first, and only that, a placement's nearby offer included (Eric, 12/2:
+ *  "only one suggestion modal at a time; when a new suggestion appears, auto-dismiss the previous one"; this replaces the
+ *  offer's two boxes of 11/21). The offer's other answer comes only once the one shown is closed. */
 export function shownOf(list: readonly Suggestion[]): Suggestion[] {
   const [first] = list;
-  if (!first) return [];
-  return isNearby(first) ? list.filter(isNearby).slice(0, 2) : [first];
+  return first ? [first] : [];
 }
 
 /** One box of the strip. The first keeps the ids the checks know; a second box has `-2` on the ids that would repeat. */
