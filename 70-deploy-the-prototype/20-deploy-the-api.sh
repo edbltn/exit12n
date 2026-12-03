@@ -78,9 +78,8 @@ fi
 if [ -n "${AUTH0_CLIENT_SECRET:-}" ]; then
   echo "AUTH0_CLIENT_SECRET is never passed as a value: keep it in Secret Manager and name that secret in AUTH0_CLIENT_SECRET_NAME" >&2; exit 2
 fi
-# The admin domains (EXIT12N_ADMIN_DOMAINS, Eric 11/22: every verified Google address at one is an admin; production's is
-# sphericalharmonics.org) go the same way: plain domains only, no wildcard, written with semicolons.
-ACCOUNTS=off ADMIN_EMAILS="" ADMIN_COUNT=0 ADMIN_DOMAINS="" DOMAIN_COUNT=0
+# Only explicit admin addresses are deployed; legacy domain-wide grants have no authority.
+ACCOUNTS=off ADMIN_EMAILS="" ADMIN_COUNT=0
 if [ -n "$SESSION_SECRET_NAME" ] && [ -n "${AUTH0_DOMAIN:-}" ] && [ -n "${AUTH0_CLIENT_ID:-}" ]; then
   ACCOUNTS=on
   if [ -z "${AUTH0_CLIENT_SECRET_NAME:-}" ]; then
@@ -98,20 +97,20 @@ if not found or any(not re.fullmatch(r"[^@\s,;=]+@[^@\s,;=]+\.[^@\s,;=]+", e) fo
 print(";".join(dict.fromkeys(found)), end="")' "$EXIT12N_ADMIN_EMAILS")" || { echo "EXIT12N_ADMIN_EMAILS holds something that is not an email address (it is not printed here)" >&2; exit 2; }
     ADMIN_COUNT="$(printf '%s' "$ADMIN_EMAILS" | tr ';' '\n' | grep -c .)"
   fi
-  if [ -n "${EXIT12N_ADMIN_DOMAINS:-}" ]; then
-    ADMIN_DOMAINS="$(python3 -c '
-import re, sys
-found = [d.lower().removeprefix("@") for d in re.split(r"[,;\s]+", sys.argv[1]) if d]
-plain = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+"
-if not found or any(not re.fullmatch(plain, d) for d in found):
-    sys.exit(1)
-print(";".join(dict.fromkeys(found)), end="")' "$EXIT12N_ADMIN_DOMAINS")" || { echo "EXIT12N_ADMIN_DOMAINS holds something that is not a plain domain (no wildcard, no address)" >&2; exit 2; }
-    DOMAIN_COUNT="$(printf '%s' "$ADMIN_DOMAINS" | tr ';' '\n' | grep -c .)"
-  fi
+
 fi
-LOCK="${EXIT12N_ORIGIN_LOCK:-off}"
-SHIELD_URL="${EXIT12N_SHIELD_URL:-}"
+DEFAULT_LOCK=off
+DEFAULT_SHIELD=""
+if [ "$ENVIRONMENT" = production ]; then
+  DEFAULT_LOCK=on
+  DEFAULT_SHIELD="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["url"])' "$HERE/50-shield-the-api/production-endpoint.json")"
+fi
+LOCK="${EXIT12N_ORIGIN_LOCK:-$DEFAULT_LOCK}"
+# An explicitly empty URL with LOCK=off is the documented emergency rollback.
+SHIELD_URL="${EXIT12N_SHIELD_URL-$DEFAULT_SHIELD}"
 case "$LOCK" in on|off) ;; *) echo "EXIT12N_ORIGIN_LOCK is on or off, not '$LOCK'" >&2; exit 2 ;; esac
+HOLD_TRAFFIC="${EXIT12N_HOLD_TRAFFIC:-0}"
+case "$HOLD_TRAFFIC" in 0|1) ;; *) echo "EXIT12N_HOLD_TRAFFIC is 0 or 1, not '$HOLD_TRAFFIC'" >&2; exit 2 ;; esac
 if [ "$LOCK" = on ] && [ -z "$SHIELD_URL" ]; then
   echo "EXIT12N_ORIGIN_LOCK=on needs EXIT12N_SHIELD_URL: the pages must call the Worker before the API refuses direct calls" >&2; exit 2
 fi
@@ -141,9 +140,11 @@ provision() {
       | python3 -c 'import json,sys; print(next(a["ipAddress"] for a in json.load(sys.stdin)["ipAddresses"] if a["type"] == "PRIVATE"))')"
     pw="$(openssl rand -hex 24)"
     if has_user; then
-      gcloud sql users set-password "$DB_USER" --instance "$INSTANCE" --password "$pw" "${G[@]}" >/dev/null
+      printf '%s\n' "$pw" | gcloud sql users set-password "$DB_USER" --instance "$INSTANCE" --prompt-for-password "${G[@]}" >/dev/null
     else
-      gcloud sql users create "$DB_USER" --instance "$INSTANCE" --password "$pw" "${G[@]}" >/dev/null
+      # `create` has no stdin password flag; make the user, then immediately set its password through the prompt.
+      gcloud sql users create "$DB_USER" --instance "$INSTANCE" "${G[@]}" >/dev/null
+      printf '%s\n' "$pw" | gcloud sql users set-password "$DB_USER" --instance "$INSTANCE" --prompt-for-password "${G[@]}" >/dev/null
     fi
     printf 'postgresql://%s:%s@%s:5432/%s' "$DB_USER" "$pw" "$host" "$DB" \
       | gcloud secrets create "$SECRET" --data-file=- --replication-policy=automatic "${G[@]}" >/dev/null
@@ -210,7 +211,7 @@ print(salt[0]["value"], end="")')" || { echo "Refusing to make a new salt for th
 ask() {
   local out
   for _ in 1 2 3 4 5 6; do
-    if out="$(curl -fsS "$1")"; then printf '%s' "$out"; return 0; fi
+    if out="$(curl -fsS --user-agent 'exit12n-deploy/1.0' "$1")"; then printf '%s' "$out"; return 0; fi
     sleep 5
   done
   return 1
@@ -275,8 +276,7 @@ deploy() {
     env="$env|AUTH0_DOMAIN=$AUTH0_DOMAIN|AUTH0_CLIENT_ID=$AUTH0_CLIENT_ID|AUTH0_REDIRECT_URI=$callback"
     secrets="$secrets,AUTH0_CLIENT_SECRET=$AUTH0_CLIENT_SECRET_NAME:latest"
     [ -z "$ADMIN_EMAILS" ] || env="$env|EXIT12N_ADMIN_EMAILS=$ADMIN_EMAILS"
-    [ -z "$ADMIN_DOMAINS" ] || env="$env|EXIT12N_ADMIN_DOMAINS=$ADMIN_DOMAINS"
-    echo "== accounts are on for $ENVIRONMENT: tenant $AUTH0_DOMAIN, a login comes back to $callback, $ADMIN_COUNT admins and $DOMAIN_COUNT admin domain(s) (allow that callback in the tenant's application)"
+    echo "== accounts are on for $ENVIRONMENT: tenant $AUTH0_DOMAIN, a login comes back to $callback, $ADMIN_COUNT explicitly listed admins (allow that callback in the tenant's application)"
   elif [ -n "$SESSION_SECRET_NAME" ]; then
     echo "== accounts stay off on $ENVIRONMENT: a session secret is named but not the tenant (AUTH0_DOMAIN and AUTH0_CLIENT_ID), or the secret is missing"
   fi
@@ -323,23 +323,36 @@ deploy() {
   echo "== deploying $SERVICE (Cloud Build, then Cloud Run)"
   # --set-env-vars and
   # --set-secrets replace the service's whole lists, so a laptop and the Actions leave the same service.
+  local hold=()
+  local canary_tag=""
+  if [ "$HOLD_TRAFFIC" = 1 ]; then
+    canary_tag="canary-$(date +%s)-$RANDOM"
+    hold=(--no-traffic --tag "$canary_tag")
+    echo "== holding traffic; tagged canary $canary_tag"
+  fi
   gcloud run deploy "$SERVICE" --source "$STAGE" --region "$REGION" "${G[@]}" \
     --allow-unauthenticated --min-instances 0 --max-instances "$MAX" --memory 512Mi --cpu 1 --concurrency 80 --timeout 3600 \
     --vpc-connector "$CONNECTOR" --vpc-egress private-ranges-only \
     --set-secrets "$secrets" --set-env-vars "$env" \
-    --labels "app=exit12n,environment=$ENVIRONMENT"
+    --labels "app=exit12n,environment=$ENVIRONMENT" ${hold[@]+"${hold[@]}"}
 
   # The fast lane (80-ship-a-fix.sh) and a rollback pin traffic to a revision by name, after which a deploy no longer
   # takes traffic by itself: send it to the revision just made.
-  gcloud run services update-traffic "$SERVICE" --region "$REGION" "${G[@]}" --to-latest >/dev/null
+  if [ "$HOLD_TRAFFIC" = 0 ]; then
+    gcloud run services update-traffic "$SERVICE" --region "$REGION" "${G[@]}" --to-latest >/dev/null
+  fi
   URL="$(gcloud run services describe "$SERVICE" --region "$REGION" "${G[@]}" --format='value(status.url)')"
-  echo "== $URL"
-  [ -z "${GITHUB_OUTPUT:-}" ] || echo "api_url=$URL" >> "$GITHUB_OUTPUT"
+  local health_url="$URL"
+  if [ -n "$canary_tag" ]; then health_url="${URL%%://*}://${canary_tag}---${URL#*://}"; fi
+  echo "== $health_url"
+  [ -z "${GITHUB_OUTPUT:-}" ] || echo "api_url=$health_url" >> "$GITHUB_OUTPUT"
   local out
   local health_path=/api/health
   [ "$ENVIRONMENT" != pere-marquette ] || health_path=/health
-  out="$(ask "$URL$health_path")" || { echo "health: no answer from $URL$health_path" >&2; exit 1; }
+  out="$(ask "$health_url$health_path")" || { echo "health: no answer from $health_url$health_path" >&2; exit 1; }
+
   echo "health: $out"
+  [ "$HOLD_TRAFFIC" = 0 ] || return 0
   [ -n "$SHIELD_URL" ] || return 0
   # Through the Worker: it reaches this revision with a secret the API accepts.
   if ask "$SHIELD_URL/api/health" | proxied; then echo "through the shield: proxied"; return 0; fi

@@ -39,6 +39,16 @@ CHANGES = HERE / "schema-changes"
 
 CountBy = Literal["device", "ip"]
 Row = dict[str, Any]
+GLOBAL_SUBMISSIONS = 5000
+AUTHOR_SUBMISSIONS = 250
+GLOBAL_STORAGE_BYTES = 8 * 1024 * 1024
+AUTHOR_STORAGE_BYTES = 512 * 1024
+# JSON is stored as ASCII (json.dumps's default); include bounded metadata and row overhead too.
+STORAGE_COST = "512 + LENGTH(coords) + COALESCE(LENGTH(waypoints),0) + COALESCE(LENGTH(existing),0) + COALESCE(LENGTH(moved_from),0) + COALESCE(LENGTH(note),0) + COALESCE(LENGTH(label),0)"
+
+
+class StorageQuota(Exception):
+    """A drawing would exceed its author's or the site's stored feed budget."""
 
 
 class Exists(Exception):
@@ -176,13 +186,12 @@ class SqlStore(Turns, Joints, Removals):
         with self._tx() as cur:
             self._one(cur, "SELECT 1 AS ok")
 
-    def _votes(self, cur: Any, ids: list[str]) -> tuple[dict[str, list[Row]], dict[str, set[str]]]:
+    def _votes(self, cur: Any, sid: str | None = None) -> tuple[dict[str, list[Row]], dict[str, set[str]]]:
         """One query for all votes, collapsed onto the counting identity (latest cast wins per person); and
         each submission's voting devices (who may still change it depends on them, whatever counts)."""
-        if not ids:
-            return {}, {}
         key = "ip_hash" if self.count_by == "ip" else "device_id"
-        rows = self._all(cur, f"SELECT submission_id, device_id, {key} AS voter, dir, cast_at, phase FROM votes WHERE submission_id IN ({','.join('?' * len(ids))}) ORDER BY cast_at", tuple(ids))
+        rows = self._all(cur, f"SELECT v.submission_id, v.device_id, v.{key} AS voter, v.dir, v.cast_at, v.phase FROM votes v JOIN submissions s ON s.id=v.submission_id"
+                         + (" WHERE s.id=?" if sid is not None else "") + " ORDER BY v.cast_at", (sid,) if sid is not None else ())
         out: dict[str, dict[str, Row]] = {}
         devices: dict[str, set[str]] = {}
         for v in rows:
@@ -190,7 +199,7 @@ class SqlStore(Turns, Joints, Removals):
             devices.setdefault(v["submission_id"], set()).add(v["device_id"])
         # The city's own + on its proposals (schema change 102): kept apart from people's votes, so it is merged in
         # here, ahead of them, and never reaches `devices` (it is nobody who could have voted, so othersVoted ignores it).
-        seeds = self._all(cur, f"SELECT submission_id, voter_id, source FROM system_seeds WHERE submission_id IN ({','.join('?' * len(ids))})", tuple(ids))
+        seeds = self._all(cur, "SELECT v.submission_id, v.voter_id, v.source FROM system_seeds v JOIN submissions s ON s.id=v.submission_id" + (" WHERE s.id=?" if sid is not None else ""), (sid,) if sid is not None else ())
         merged = {sid: list(per.values()) for sid, per in out.items()}
         for seed in seeds:
             merged[seed["submission_id"]] = [{"voterId": seed["voter_id"], "dir": 1, "phase": 0, "systemSeed": {"source": seed["source"]}}] + merged.get(seed["submission_id"], [])
@@ -213,7 +222,7 @@ class SqlStore(Turns, Joints, Removals):
         r = self._one(cur, "SELECT submissions.*, (SELECT COUNT(DISTINCT user_id) FROM joint_votes WHERE submission_id=submissions.id) AS conditional_votes FROM submissions WHERE id = ?", (sid,))
         if not r:
             return None
-        votes, devices = self._votes(cur, [sid])
+        votes, devices = self._votes(cur, sid)
         return self._sub(r, votes.get(sid, []), devices.get(sid, set()))
 
     def list_submissions(self) -> list[Row]:
@@ -223,7 +232,7 @@ class SqlStore(Turns, Joints, Removals):
             linked = {r["submission_id"]: r["n"] for r in self._all(cur, "SELECT submission_id,COUNT(DISTINCT user_id) AS n FROM joint_votes GROUP BY submission_id")}
             for row in rows:
                 row["conditional_votes"] = linked.get(row["id"], 0)
-            votes, devices = self._votes(cur, [r["id"] for r in rows])
+            votes, devices = self._votes(cur)
             return [self._sub(r, votes.get(r["id"], []), devices.get(r["id"], set())) for r in rows]
 
     def get_submission(self, sid: str) -> Row | None:
@@ -252,20 +261,31 @@ class SqlStore(Turns, Joints, Removals):
     def _json_or_none(value: Any) -> str | None:
         return json.dumps(value) if value else None
 
+    def _check_storage_quota(self, cur: Any, author: str) -> None:
+        """Called after insertion/update, under the shared writer lock; failure rolls back every row and turn.
+        SQL sums the stored text without materializing or parsing any geometry in the API process."""
+        for where, args, row_cap, byte_cap in (("", (), GLOBAL_SUBMISSIONS, GLOBAL_STORAGE_BYTES),
+                                               (" WHERE author_id=?", (author,), AUTHOR_SUBMISSIONS, AUTHOR_STORAGE_BYTES)):
+            usage = self._one(cur, f"SELECT COUNT(*) AS n, COALESCE(SUM({STORAGE_COST}),0) AS bytes FROM submissions" + where, args)
+            if usage["n"] > row_cap or usage["bytes"] > byte_cap:
+                raise StorageQuota("drawing storage limit reached; remove a drawing before adding more")
+
     def add_submission(self, sub: Row, author: str, ip: str, now: int) -> Row:
         """Save a new drawing with its author's + (one write: it never stands without it). The insert itself says
         whether the id was free (`ON CONFLICT DO NOTHING`, then the row count): two creates of one id that both passed
         a check would otherwise end as one row and one uncaught violation."""
         with self._tx(write=True) as cur:
+            self._lock_schema(cur)  # serialize quota-increasing writes across API instances
             phase = self._phase(cur, author, now)
             cur.execute(self._q(
                 "INSERT INTO submissions (id, kind, type_id, width_m, shape, color, coords, waypoints, author_id, created_at, updated_at, note,"
                 " rotation_deg, label, forked_from, existing, moved_from, length_m, phase) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING"),
                 (sub["id"], sub["kind"], sub["typeId"], sub["widthM"], sub.get("shape"), sub["color"], json.dumps(sub["coords"]),
-                 self._json_or_none(sub.get("waypoints")), author, sub.get("createdAt") or now, now, sub.get("note"),
+                 self._json_or_none(sub.get("waypoints")), author, now, now, sub.get("note"),
                  sub.get("rotationDeg"), sub.get("label"), sub.get("forkedFrom"), self._json_or_none(sub.get("existing")), self._json_or_none(sub.get("from")), sub.get("lengthM"), phase))
             if cur.rowcount != 1:
                 raise Exists(sub["id"])
+            self._check_storage_quota(cur, author)
             if sub["typeId"] not in {"remove-tree", "remove-court", "remove-playground", "remove-plaza", "remove-path", "remove-road", "remove-building"}:
                 cur.execute(self._q("INSERT INTO placements (user_id,submission_id,phase,how,at) VALUES (?,?,?,'placed',?)"), (author, sub["id"], phase, now))
                 cur.execute(self._q("UPDATE users SET placements=placements+1 WHERE id=?"), (author,))
@@ -284,6 +304,7 @@ class SqlStore(Turns, Joints, Removals):
 
     def update_submission(self, sid: str, sub: Row, now: int, actor: str) -> Row:
         with self._tx(write=True) as cur:
+            self._lock_schema(cur)
             if self._hold_own(cur, sid, actor) is None:
                 raise Missing(sid)
             cur.execute(self._q("UPDATE submissions SET kind=?, type_id=?, width_m=?, shape=?, color=?, coords=?, waypoints=?, updated_at=?, note=?,"
@@ -291,6 +312,7 @@ class SqlStore(Turns, Joints, Removals):
                         (sub["kind"], sub["typeId"], sub["widthM"], sub.get("shape"), sub["color"], json.dumps(sub["coords"]),
                          self._json_or_none(sub.get("waypoints")), now, sub.get("note"), sub.get("rotationDeg"), sub.get("label"),
                          self._json_or_none(sub.get("existing")), self._json_or_none(sub.get("from")), sub.get("lengthM"), sid))
+            self._check_storage_quota(cur, actor)
             got = self._get(cur, sid)
             if got is None:
                 raise Missing(sid)

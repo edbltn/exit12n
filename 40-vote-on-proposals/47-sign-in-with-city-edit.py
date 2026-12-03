@@ -234,18 +234,6 @@ def admin_emails() -> frozenset[str]:
     return frozenset(e.lower() for e in __import__("re").split(r"[,;\s]+", _env(ENV_ADMIN_EMAILS)) if e)
 
 
-ENV_ADMIN_DOMAINS = "EXIT12N_ADMIN_DOMAINS"
-DOMAIN = __import__("re").compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$")
-
-
-def admin_domains() -> frozenset[str]:
-    """The domains whose every verified Google address is an admin (Eric, 11/22: production's is sphericalharmonics.org):
-    EXIT12N_ADMIN_DOMAINS, separated like the list, lower-cased, a leading @ allowed. An entry that is not a plain domain
-    (a wildcard, a stray character) counts for nothing. Unset, no domain makes an admin."""
-    found = (d.lower().removeprefix("@") for d in __import__("re").split(r"[,;\s]+", _env(ENV_ADMIN_DOMAINS)) if d)
-    return frozenset(d for d in found if DOMAIN.match(d))
-
-
 def _kept_email(user: dict) -> str | None:
     """The account's kept address, read again as strictly as `verified_google_email` wrote it (one @, plain ASCII, lower
     case, no space), or None. Its domain is everything after that one @, compared whole, never by suffix."""
@@ -258,8 +246,8 @@ def _kept_email(user: dict) -> str | None:
 def is_admin(user: dict | None) -> bool:
     """The one place that decides, on the server, on every admin request (Eric, 11/22 10:13): a signed-in account that
     signed in with Google (its subject; the local stand-in, never on Cloud Run, has its own subjects) and whose kept address
-    (written only from a sign-in Google marked verified: `verified_google_email`) is on EXIT12N_ADMIN_EMAILS or at one of
-    EXIT12N_ADMIN_DOMAINS exactly. A name, a typed address, a header or a password sign-up never is."""
+    (written only from a sign-in Google marked verified: `verified_google_email`) is on EXIT12N_ADMIN_EMAILS.
+    Legacy domain-wide grants are ignored. A name, a typed address, a header or a password sign-up never is."""
     if not user or user.get("kind") != "account":
         return False
     if not str(user.get("subject") or "").startswith(GOOGLE_SUBJECT) and not fake_enabled():
@@ -267,11 +255,12 @@ def is_admin(user: dict | None) -> bool:
     email = _kept_email(user)
     if email is None:
         return False
-    return email in admin_emails() or email.rpartition("@")[2] in admin_domains()
+    return email in admin_emails()
 
 
 # Durable sessions: only random secrets travel to the browser; only their hashes are kept.
 SESSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000
+ADMIN_SESSION_MAX_AGE_MS = 8 * 60 * 60 * 1000
 CODE_MAX_AGE_MS = 2 * 60 * 1000
 _LOCAL_FAKE_SECRET = secrets.token_urlsafe(32)
 
@@ -296,37 +285,24 @@ def session_user(store, token: str, now: int) -> dict | None:
         user = store._one(cur, "SELECT * FROM users WHERE id=?", (session["user_id"],))
         if not user or user["kind"] != "account":
             return None
+        if is_admin(user) and now - session["created_at"] >= ADMIN_SESSION_MAX_AGE_MS:
+            return None
         cur.execute(store._q("UPDATE sessions SET last_seen=? WHERE token_hash=?"), (now, session["token_hash"]))
         return user
 
 
 def complete_sign_in(store, anonymous: str, counting: str, subject: str, name: str, now: int, email: str | None = None) -> str:
-    """One subject lock decides whether this is promotion or an existing account; never merge row ids. `email` is what
-    `verified_google_email` made of this sign-in's claims; it replaces the kept one every time, None included, so an
-    address the provider no longer vouches for stops counting at the next sign-in."""
+    """Keep pending provider claims in a device-bound code; redemption alone changes an account."""
     code = secrets.token_urlsafe(32)
     with store._tx(write=True) as cur:
-        if store.kind == "postgres":
-            key = int.from_bytes(hashlib.sha256(("account:" + subject).encode()).digest()[:8], "big") & ((1 << 63) - 1)
-            cur.execute("SELECT pg_advisory_xact_lock(%s)", (key,))
-        user = store._one(cur, "SELECT * FROM users WHERE subject=?", (subject,))
-        rotate = user is None
-        if rotate:
-            user = store._user(cur, anonymous, now, lock=True)
-            if user["kind"] != "anon":
-                raise ValueError("anonymous identity was already promoted")
-            cur.execute(store._q("UPDATE users SET kind='account',subject=? WHERE id=?"), (subject, anonymous))
-            user_id = anonymous
-        else:
-            user_id = user["id"]
-        cur.execute(store._q("UPDATE users SET email=? WHERE id=?"), (email, user_id))
-        person = store._one(cur, "SELECT name FROM people WHERE device_id=?", (user_id,))
-        # New accounts adopt the provider's name; an existing account's chosen name wins.
-        display = name if rotate or not person else person["name"]
-        conflict = "DO UPDATE SET name=excluded.name,updated_at=excluded.updated_at" if rotate else "DO NOTHING"
-        cur.execute(store._q("INSERT INTO people (device_id,counting_id,name,subject,updated_at) VALUES (?,?,?,NULL,?) ON CONFLICT(device_id) " + conflict), (user_id, counting if rotate else user_id, display, now))
-        # the code is for the browser that started this sign-in (`anonymous`, its device hash) and no other
-        cur.execute(store._q("INSERT INTO sign_in_codes (code_hash,user_id,rotate,expires_at,device) VALUES (?,?,?,?,?)"), (secret_hash(code), user_id, int(rotate), now + CODE_MAX_AGE_MS, anonymous))
+        # The callback may create this anonymous shell only because a pending code needs its existing FK.
+        # It never writes provider identity, email or name until the matching browser redeems it.
+        user = store._user(cur, anonymous, now, lock=True)
+        if user["kind"] != "anon":
+            raise ValueError("anonymous identity was already promoted")
+        code_hash = secret_hash(code)
+        cur.execute(store._q("INSERT INTO sign_in_codes (code_hash,user_id,rotate,expires_at,device) VALUES (?,?,?,?,?)"), (code_hash, anonymous, 0, now + CODE_MAX_AGE_MS, anonymous))
+        cur.execute(store._q("INSERT INTO sign_in_claims (code_hash,subject,counting_id,name,email) VALUES (?,?,?,?,?)"), (code_hash, subject, counting, name, email))
     return code
 
 
@@ -340,10 +316,31 @@ def redeem_code(store, code: str, now: int, device: str | None) -> dict | None:
             return None
         if not device or not row.get("device") or not hmac.compare_digest(str(row["device"]), device):
             return None
+        claims = store._one(cur, "SELECT * FROM sign_in_claims WHERE code_hash=?", (row["code_hash"],))
+        if not claims:
+            return None
+        subject = claims["subject"]
+        if store.kind == "postgres":
+            key = int.from_bytes(hashlib.sha256(("account:" + subject).encode()).digest()[:8], "big") & ((1 << 63) - 1)
+            cur.execute("SELECT pg_advisory_xact_lock(%s)", (key,))
+        user = store._one(cur, "SELECT * FROM users WHERE subject=?", (subject,))
+        rotate = user is None
+        if rotate:
+            user = store._user(cur, row["user_id"], now, lock=True)
+            if user["kind"] != "anon":
+                return None
+            cur.execute(store._q("UPDATE users SET kind='account',subject=?,email=? WHERE id=?"), (subject, claims["email"], row["user_id"]))
+            user_id = row["user_id"]
+        else:
+            user_id = user["id"]
+            cur.execute(store._q("UPDATE users SET email=? WHERE id=?"), (claims["email"], user_id))
+        person = store._one(cur, "SELECT name FROM people WHERE device_id=?", (user_id,))
+        display = claims["name"] if rotate or not person else person["name"]
+        conflict = "DO UPDATE SET name=excluded.name,updated_at=excluded.updated_at" if rotate else "DO NOTHING"
+        cur.execute(store._q("INSERT INTO people (device_id,counting_id,name,subject,updated_at) VALUES (?,?,?,NULL,?) ON CONFLICT(device_id) " + conflict), (user_id, claims["counting_id"] if rotate else user_id, display, now))
         cur.execute(store._q("UPDATE sign_in_codes SET used_at=? WHERE code_hash=?"), (now, row["code_hash"]))
-        cur.execute(store._q("INSERT INTO sessions (token_hash,user_id,created_at,last_seen) VALUES (?,?,?,?)"), (secret_hash(token), row["user_id"], now, now))
-        person = store._one(cur, "SELECT name FROM people WHERE device_id=?", (row["user_id"],))
-        return {"token": token, "userId": row["user_id"], "name": person["name"] if person else None, "rotateDevice": bool(row["rotate"])}
+        cur.execute(store._q("INSERT INTO sessions (token_hash,user_id,created_at,last_seen) VALUES (?,?,?,?)"), (secret_hash(token), user_id, now, now))
+        return {"token": token, "userId": user_id, "name": display, "rotateDevice": rotate}
 
 
 def revoke_session(store, token: str, now: int) -> None:

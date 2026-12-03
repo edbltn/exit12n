@@ -85,8 +85,8 @@ def test_signed_in_voter_needs_no_anonymous_credential(tmp_path, monkeypatch):
     import sign_in_with_city_edit as auth
     store = api.app.state.store
     user = api.hash_id("existing-account-browser")
-    store.user_state(user, api.now_ms())
     with store._tx(write=True) as cur:
+        store._user(cur, user, api.now_ms())
         cur.execute(store._q("UPDATE users SET kind='account',subject=? WHERE id=?"), ("google-oauth2|security-test", user))
     token = "security-test-session-token"
     with store._tx(write=True) as cur:

@@ -71,3 +71,4 @@ Corrected 2026-11-20, before production ran it: the backfill gives the + that ca
 - `102-seed-the-city-proposals.sql`: Create the table of the city's one system + per city proposal, apart from people's votes.
 
 - `103-issue-device-ids.sql`: Keep each device credential nonce and durable address issuance budgets; preserve all existing identity ids and votes.
+- `104-pend-the-sign-in.sql`: Keep provider claims with a device-bound code until that browser redeems it; callbacks do not change identity, email or names.

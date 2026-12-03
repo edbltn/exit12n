@@ -8,6 +8,8 @@ The API is public on Cloud Run (at most 3 instances, 80 requests each), and its 
 2. The Worker (`10-pass-on-the-request.ts`, config `wrangler.jsonc`): every request but a CORS preflight from one address counted against 600 per 10 s, and writes against 120 per 10 s (three times what 100 pages behind one venue address sent on staging), at Cloudflare's edge, before anything reaches Cloud Run; the rest forwarded with `X-Exit12n-Origin` (the secret) and `X-Exit12n-Client-Ip`. The origin's reply, CORS headers and a live socket's upgrade included, comes back unchanged.
 3. The origin lock (same Python file): with `EXIT12N_ORIGIN_SECRET` mounted, the API answers only requests carrying the secret, `/api/health` excepted, so the Worker cannot be gone round.
 
+Both edge limits use canonical IPv4 addresses (including IPv4-mapped IPv6) or IPv6 /64 networks. The original Cloudflare client address is forwarded to the API unchanged. Missing or invalid addresses share an unknown bucket; forwarded-for and caller-supplied origin headers do not choose the key. Production permits error responses to be read by both exit12n.org and sphericalharmonics.org.
+
 The Worker counts per Cloudflare location and eventually consistently (Cloudflare's words), so it is a brake, not an exact count; the API's limits sit behind it. Workers Free allows 100,000 requests a day, and one busy workshop can come close to that on its own (see `shield-plan.md` in the shepherd's state folder), so on the free plan this Worker is the fallback path and the zone (Cloudflare's proxy on `api.sphericalharmonics.org`) the recommended one; on Workers Paid it is fine as it is.
 
 ## Try it locally
@@ -32,3 +34,7 @@ The same with `_PRODUCTION`, `--env production` and `exit12n-origin-secret`. If 
 - `20-try-it-locally.mjs`: Run the locked API, today's API and the Worker under `wrangler dev` on this machine, check the lock, CORS, a live socket and one burst, and write the figures to `shield-local.json`.
 
 Also here: `wrangler.jsonc` (the Worker's name, origin per environment and its two rate-limit bindings).
+
+Production endpoint (X-03): `production-endpoint.json` is the shared public URL used by the map builder, front-page builder and root-site publisher. Production API deploys default to this shield with the origin lock on; an explicit `EXIT12N_ORIGIN_LOCK=off EXIT12N_SHIELD_URL=''` disables both for emergency rollback. Repository variables EXIT12N_SHIELD_URL_PRODUCTION and EXIT12N_ORIGIN_LOCK_PRODUCTION keep Actions aligned. Verify `/api/health` through the Worker reports `proxied:true` before enabling the lock. Use a descriptive User-Agent such as `exit12n-deploy/1.0` for automated workers.dev checks (Cloudflare Browser Integrity Check rejects default urllib signatures).
+
+Cloud Run ingress must remain `all` for this public Worker-to-run.app path: `internal` and `internal-and-cloud-load-balancing` do not admit an external Worker. The application secret lock rejects direct API requests before route/database work. A network-only perimeter would require a separate compatible load-balancer or authenticated-origin architecture. This rollout adds no zone routes and changes no DNS or proxy setting, including sphericalharmonics.org.

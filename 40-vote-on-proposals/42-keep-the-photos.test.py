@@ -1,4 +1,5 @@
 import io
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -134,6 +135,36 @@ def test_a_database_url_picks_the_postgres_shelf():
     assert isinstance(shelf_from_environment({"EXIT12N_DATABASE_URL": "postgresql://x", "EXIT12N_PHOTO_DIR": "/tmp/p"}), PhotoShelf)
 
 
+def test_a_postgres_shelf_reuses_the_vote_pool_and_invalidates_its_id_cache():
+    from keep_the_photos import PostgresPhotoShelf
+
+    class Result:
+        def __init__(self, rows=()): self.rows = rows
+        def fetchall(self): return self.rows
+        def fetchone(self): return self.rows[0] if self.rows else None
+
+    class Connection:
+        def __init__(self): self.photos = {"sub-000001": b"old"}
+        def transaction(self): return nullcontext()
+        def execute(self, sql, args=()):
+            if sql.startswith("SELECT id"): return Result([(sid,) for sid in sorted(self.photos)])
+            if sql.startswith("INSERT"): self.photos[args[0]] = args[1]; return Result()
+            if sql.startswith("DELETE"): self.photos.pop(args[0], None); return Result()
+            return Result()
+
+    class Pool:
+        def __init__(self): self.con, self.checkouts = Connection(), 0
+        def connection(self): self.checkouts += 1; return nullcontext(self.con)
+
+    pool = Pool(); shelf = PostgresPhotoShelf(pool)
+    assert shelf.ids() == ["sub-000001"]
+    assert shelf.ids() == ["sub-000001"] and pool.checkouts == 1  # cached list, same shared pool
+    shelf.save("sub-000002", picture())
+    assert shelf.ids() == ["sub-000001", "sub-000002"] and pool.checkouts == 3  # write invalidated the cache
+    shelf.delete("sub-000001")
+    assert shelf.ids() == ["sub-000002"]
+
+
 def test_an_id_with_a_trailing_newline_is_refused_and_a_huge_decode_is_not_attempted():
     shelf = PhotoShelf(Path("/nonexistent/x"))
     assert shelf.read("sub-000001\n") is None
@@ -141,3 +172,31 @@ def test_an_id_with_a_trailing_newline_is_refused_and_a_huge_decode_is_not_attem
         shelf.save("sub-000001\n", picture())
     with pytest.raises(NotAPicture, match="pixels"):
         clean(picture((3200, 3000)))     # 9.6 million pixels: over the cap
+
+
+def test_photo_routes_use_the_real_vote_pool_and_refresh_other_instance_writes(monkeypatch):
+    import os
+    import keep_the_photos as photos
+    from keep_the_votes import PostgresStore
+    url = os.environ.get('EXIT12N_TEST_DATABASE_URL')
+    if not url: pytest.skip('throwaway Postgres unavailable')
+    store = PostgresStore(url)
+    clock = [100.0]
+    if hasattr(photos, 'time'):
+        monkeypatch.setattr(photos.time, 'monotonic', lambda: clock[0])
+    a = photos.shelf_from_store(store, {})
+    b = photos.shelf_from_store(store, {})
+    sid = 'pooled-photo-check-01'
+    try:
+        a.delete(sid)
+        before = a.ids()
+        b.save(sid, picture())
+        assert a.ids() == before
+        clock[0] += 31
+        assert sid in a.ids()
+        assert Image.open(io.BytesIO(a.read(sid))).format == 'JPEG'
+        a.delete(sid)
+        assert sid not in a.ids()
+    finally:
+        a.delete(sid)
+        store.pool.close()

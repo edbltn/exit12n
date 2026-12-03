@@ -33,8 +33,12 @@ case "$ENVIRONMENT" in
   *) echo "--env is production, staging, riverside or pere-marquette, not '$ENVIRONMENT'" >&2; exit 2 ;;
 esac
 BASE="${EXIT12N_BASE_PATH:-/$FOLDER/}"
-API_URL="${EXIT12N_API_URL:-$(gcloud run services describe "$SERVICE" --region us-central1 \
-  --project "${EXIT12N_GCP_PROJECT:-google-mpf-ywspom2sxeey}" --format='value(status.url)')/api}"
+if [ "$ENVIRONMENT" = production ]; then
+  API_URL="${EXIT12N_API_URL:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["api"])' "$ROOT/70-deploy-the-prototype/50-shield-the-api/production-endpoint.json")}"
+else
+  API_URL="${EXIT12N_API_URL:-$(gcloud run services describe "$SERVICE" --region us-central1 \
+    --project "${EXIT12N_GCP_PROJECT:-google-mpf-ywspom2sxeey}" --format='value(status.url)')/api}"
+fi
 [ "$API_URL" != /api ] || { echo "No URL for $SERVICE: deploy it first (20-deploy-the-api.sh --env $ENVIRONMENT)"; exit 1; }
 UNDER="${AREA:+/$AREA}"   # an area's data is in a folder of its key
 for f in "10-fetch-the-ground/data$UNDER/heights.json" "15-scan-the-structures/data$UNDER/scan.json"; do

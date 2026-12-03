@@ -52,6 +52,7 @@ class Removals:
     def admin_restore(self, sid: str, now: int) -> dict:
         """Put back what `admin_remove` took, as it was. StillThere when the id exists; NoCopy when nothing waits."""
         with self._tx(write=True) as cur:
+            self._lock_schema(cur)
             kept = self._one(cur, "SELECT * FROM admin_removals WHERE submission_id = ?" + self.row_lock, (sid,))
             if self._one(cur, "SELECT 1 AS ok FROM submissions WHERE id = ?", (sid,)):
                 raise StillThere(sid)
@@ -59,6 +60,7 @@ class Removals:
                 raise NoCopy(sid)
             copy = json.loads(kept["snapshot"])
             self._put_back(cur, "submissions", copy["submission"])
+            self._check_storage_quota(cur, copy["submission"]["author_id"])
             for table in TAKEN:
                 for row in copy[table]:
                     self._put_back(cur, table, row)

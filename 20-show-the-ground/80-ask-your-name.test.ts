@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { areaOf } from "./12-know-the-area";
-import { adoptTheOldAnswer, askedKey, asksYourName, firstVisit, initials, wasAsked } from "./80-ask-your-name";
+import { adoptTheOldAnswer, askedKey, asksYourName, firstVisit, initials, shouldSaveInitialName, wasAsked } from "./80-ask-your-name";
 
 const fresh = { urlName: null, kept: null, signedIn: false, asks: true, asked: false };
 
@@ -18,10 +18,20 @@ describe("firstVisit", () => {
     expect(firstVisit({ ...fresh, signedIn: true })).toBe("keep");
     expect(firstVisit({ ...fresh, kept: "Amber Capybara", signedIn: true })).toBe("keep");
   });
-  it("takes ?name= silently, unless it is blank", () => {
-    expect(firstVisit({ ...fresh, urlName: "Check", kept: "Maya" })).toBe("url");
+  it("never lets ?name= replace a kept or signed-in identity", () => {
+    expect(firstVisit({ ...fresh, urlName: "Check", kept: "Maya" })).toBe("keep");
+    expect(firstVisit({ ...fresh, urlName: "Check", signedIn: true })).toBe("keep");
+    expect(firstVisit({ ...fresh, urlName: "Check", kept: "Amber Capybara", asks: false })).toBe("keep");
     expect(firstVisit({ ...fresh, urlName: "Check" })).toBe("url");
     expect(firstVisit({ ...fresh, urlName: " \u200b" })).toBe("ask");
+  });
+  it("does not automatically save a URL name while a stored session cannot be checked", () => {
+    // The browser may still be signed in even when the session request timed out. A later name PUT would recover that
+    // session, so no initial URL/default write may happen until the session result is known.
+    expect(firstVisit({ ...fresh, urlName: "attacker value" })).toBe("url");
+    expect(shouldSaveInitialName("url", true)).toBe(false);
+    expect(shouldSaveInitialName("anonymous", true)).toBe(false);
+    expect(shouldSaveInitialName("keep", true)).toBe(false);
   });
 });
 

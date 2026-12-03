@@ -8,13 +8,15 @@
 // window's "Your name" row shows the name
 // and opens the plate to change it; Continue keeps what is in the field, Cancel (or Escape) keeps the name it had.
 // When the votes API has sign-in configured, the plate also offers "Sign in with City Edit", and a signed-in person
-// goes by their account's name. `?name=` sets the name silently (the checks use it).
+// goes by their account's name. A `?name=` value can set up a new anonymous visitor, but never replaces a kept or
+// signed-in identity.
 import type { App } from "./05-keep-the-app-state";
 import { escapeHtml } from "./70-lay-out-the-chrome";
 import { FEATURES } from "./12-know-the-area";
 import { doRow, dressRow, sectionHtml, valueRow } from "./78-build-a-pane";
 import { askAreYouSure, type SureWords } from "./82-ask-are-you-sure";
 import { NAME_MAX, anonymousName, cleanName, isAnonymousName, keptName, type People, type SignInSession } from "@vote-on-proposals/35-name-the-voter";
+import { keptSession } from "@vote-on-proposals/30-identify-the-voter";
 
 const ACCOUNT_ICON = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="5.5" r="2.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 15c.7-3 2.5-4.5 5.5-4.5s4.8 1.5 5.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
@@ -46,14 +48,20 @@ export function wasAsked(store: Kept | null, areaKey: string): boolean {
 }
 function keepAsked(areaKey: string): void { try { localStorage.setItem(askedKey(areaKey), "1"); } catch { /* storage off: asked again next visit */ } }
 
-/** What the first visit does: take `?name=`; go by the name this person chose or signed in with; where the site asks
+/** What the first visit does: go by the name this person chose or signed in with; otherwise take `?name=`; where the site asks
  *  (`asks`), ask, once, a visitor who has not been asked and goes by no name of their own; or go by the anonymous
  *  default (the one they skipped to, or the one a site that does not ask gives quietly). */
 export function firstVisit(opts: { urlName: string | null; kept: string | null; signedIn: boolean; asks: boolean; asked: boolean }): "url" | "keep" | "ask" | "anonymous" {
-  if (opts.urlName !== null && cleanName(opts.urlName)) return "url";
   if (opts.signedIn) return "keep";
+  if (!opts.kept && opts.urlName !== null && cleanName(opts.urlName)) return "url";
   if (opts.asks && !opts.asked && (!opts.kept || isAnonymousName(opts.kept))) return "ask";
   return opts.kept ? "keep" : "anonymous";
+}
+
+/** A session token can still name an account if the initial lookup timed out. Until that lookup is known, an automatic
+ * name write (including a URL value) must not be allowed to recover and rename that account. */
+export function shouldSaveInitialName(visit: "url" | "keep" | "anonymous", sessionUncertain: boolean): boolean {
+  return !sessionUncertain && (visit === "url" || visit === "keep" || visit === "anonymous");
 }
 
 /** Initials for the chip on a phone ("Amber Capybara" → "AC"). */
@@ -148,7 +156,8 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
   const returned = RETURNS[location.hash];
   if (returned) history.replaceState(null, "", location.pathname + location.search);
   let session: SignInSession = { enabled: false, signedIn: false, name: null };
-  try { session = await people.session(); } catch (e) { console.warn("sign-in session", e); }
+  let sessionUncertain = false;
+  try { session = await people.session(); } catch (e) { sessionUncertain = !!keptSession(); console.warn("sign-in session", e); }
   // said once everything has loaded, so the loading lines do not hide it (the status line comes up with the ground)
   const sayWhenReady = (text: string, level: "info" | "error") => {
     if (app.state.phase === "ready") { app.status(text, level); return; }
@@ -325,11 +334,11 @@ export async function askYourName(app: App, people: People, site: NameSite): Pro
   if (site.asks) adoptTheOldAnswer(null, site.key);
   const visit = firstVisit({ urlName, kept: keptName(), signedIn: people.signedIn, asks: site.asks, asked: wasAsked(null, site.key) });
   showChip();
-  if (visit === "url") { void save(urlName!, true); firstTime = false; }
-  else if (visit === "keep") { if (!people.signedIn) void save(people.myName, true); firstTime = false; }
+  if (visit === "url") { if (shouldSaveInitialName(visit, sessionUncertain)) void save(urlName!, true); firstTime = false; }
+  else if (visit === "keep") { if (!people.signedIn && shouldSaveInitialName(visit, sessionUncertain)) void save(people.myName, true); firstTime = false; }
   // the anonymous default (the one they skipped to; on a site that does not ask, the one given): kept quietly, so votes
   // carry it; the plate waits for the More window's row
-  else if (visit === "anonymous") { void save(people.myName, true); firstTime = false; }
+  else if (visit === "anonymous") { if (shouldSaveInitialName(visit, sessionUncertain)) void save(people.myName, true); firstTime = false; }
   // a first visit: asked once the map has loaded (the plate over a blank page would be asked of nothing), unless a
   // menu is already open or the address names a proposal (a shared link opens on its card, which comes up after this
   // runs: the question waits for the next visit)

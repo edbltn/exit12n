@@ -95,7 +95,7 @@ def main() -> None:
     # Address selection is explicit in hold_back_a_flood; never let arbitrary forwarded headers replace the socket. The live
     # socket (/api/live) runs on the websockets library, named so a missing one fails at start rather than refusing upgrades.
     os.execvp("uvicorn", ["uvicorn", "serve_the_votes:app", "--host", "0.0.0.0", "--port", os.environ.get("PORT", "8080"),
-                          "--no-proxy-headers", "--ws", "websockets"])
+                          "--no-proxy-headers", "--ws", "websockets", "--ws-max-size", "1024", "--ws-max-queue", "4"])
 
 
 if __name__ == "__main__":

@@ -16,6 +16,17 @@ def make_client(tmp_path, monkeypatch):
 SUB = {"id": "sub-000001", "kind": "point", "typeId": "add-tree", "widthM": 1.5, "shape": "circle", "color": "#6f9b2c", "coords": [[1, 2, 3.5]]}
 
 
+def test_new_submission_uses_server_time_not_the_client_clock(tmp_path, monkeypatch):
+    c, api = make_client(tmp_path, monkeypatch)
+    monkeypatch.setattr(api, "now_ms", lambda: 1_700_000_000_000)
+    headers = {"X-Voter-Id": "voter-aaaaaaaa"}
+    first = c.post("/api/submissions", json={**SUB, "createdAt": 9_000_000_000_000_000}, headers=headers)
+    assert first.status_code == 201 and first.json()["createdAt"] == 1_700_000_000_000
+    # A lost response may be retried with a different browser clock without losing ownership or becoming a conflict.
+    retry = c.post("/api/submissions", json={**SUB, "createdAt": -9_000_000_000_000_000}, headers=headers)
+    assert retry.status_code == 201 and retry.json()["createdAt"] == 1_700_000_000_000
+
+
 def test_submit_vote_and_ownership(tmp_path, monkeypatch):
     c, api = make_client(tmp_path, monkeypatch)
     a = {"X-Voter-Id": "voter-aaaaaaaa"}
@@ -255,7 +266,10 @@ def test_a_poisoned_row_hides_itself_and_the_feed_stays_whole(tmp_path, monkeypa
     assert [(s["id"], len(s["votes"])) for s in feed.json()] == [("sub-000001", 2)]
     export = c.get("/api/export.geojson")
     assert export.status_code == 200 and [f["properties"]["id"] for f in export.json()["features"]] == ["sub-000001"]
-    assert c.get("/api/health").status_code == 200
+    health = c.get("/api/health")
+    assert health.status_code == 200
+    assert health.headers["x-exit12n-build"] == api.BUILD
+    assert health.headers["x-exit12n-revision"] == os.environ.get("K_REVISION", "")
     con = sqlite3.connect(tmp_path / "t.sqlite")
     assert con.execute("SELECT count(*) FROM votes WHERE submission_id = 'bad-000001'").fetchone()[0] == 1
     con.close()
@@ -852,3 +866,127 @@ def test_the_feed_carries_the_city_seed_as_a_system_vote_and_people_votes_keep_t
     assert c.put("/api/submissions/mtl-city-1", json={**SUB, "id": "mtl-city-1"}, headers=a).status_code == 403
     assert c.delete("/api/submissions/mtl-city-1", headers=a).status_code == 403
     assert api.app.state.store.votes_cast(api.hash_id("voter-aaaaaaaa")) == 0
+"""X-02: bound stored geometry and the feed before untrusted drawings can exhaust memory."""
+import importlib
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+from fastapi.testclient import TestClient
+
+BOUNDED_SUB = {"id": "bounded-line-01", "kind": "line", "typeId": "add-bike-lane", "widthM": 1.5, "color": "#666666", "coords": [[0, 0, 0], [10, 0, 0]]}
+
+
+def bounded_client(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXIT12N_DB_PATH", str(tmp_path / "t.sqlite"))
+    sys.modules.pop("serve_the_votes", None)
+    api = importlib.import_module("serve_the_votes")
+    return TestClient(api.app), api
+
+
+def test_oversized_geometry_is_refused_and_normal_densified_line_is_simplified(tmp_path, monkeypatch):
+    c, api = bounded_client(tmp_path, monkeypatch)
+    h = {"X-Voter-Id": "bounded-author-01"}
+    r = c.post("/api/submissions", json={**BOUNDED_SUB, "coords": [[i, 0, 0] for i in range(3000)]}, headers=h)
+    assert r.status_code == 422
+    original = [[i / 10, 0, 0] for i in range(1120)]
+    r = c.post("/api/submissions", json={**BOUNDED_SUB, "coords": original}, headers=h)
+    assert r.status_code == 201
+    assert r.json()["coords"] == [original[0], original[-1]]
+    assert c.post("/api/submissions", json={**BOUNDED_SUB, "coords": original}, headers=h).status_code == 201
+    assert c.get("/api/export.geojson").status_code == 200
+
+
+def test_quota_failure_rolls_back_placement_and_author_cannot_grow_an_existing_row(tmp_path, monkeypatch):
+    c, api = bounded_client(tmp_path, monkeypatch)
+    import keep_the_votes as kv
+    monkeypatch.setattr(kv, "AUTHOR_STORAGE_BYTES", 800)
+    h = {"X-Voter-Id": "bounded-author-01"}
+    r = c.post("/api/submissions", json=BOUNDED_SUB, headers=h)
+    assert r.status_code == 201
+    before = c.get("/api/me", headers=h).json()["phase"]
+    r = c.put('/api/submissions/' + BOUNDED_SUB['id'], json={**BOUNDED_SUB, "note": "x" * 500}, headers=h)
+    assert r.status_code == 429
+    assert c.get("/api/submissions").json()[0]["note"] is None
+    assert c.get("/api/me", headers=h).json()["phase"] == before
+
+
+def test_global_row_budget_is_atomic_under_concurrent_authors(tmp_path, monkeypatch):
+    c, api = bounded_client(tmp_path, monkeypatch)
+    import keep_the_votes as kv
+    monkeypatch.setattr(kv, "GLOBAL_SUBMISSIONS", 3)
+    with ThreadPoolExecutor(6) as pool:
+        statuses = list(pool.map(lambda n: c.post('/api/submissions', json={**BOUNDED_SUB, "id": f"bounded-line-{n:02d}"}, headers={"X-Voter-Id": f"bounded-author-{n:02d}"}).status_code, range(6)))
+    assert statuses.count(201) == 3 and statuses.count(429) == 3
+    assert len(c.get("/api/submissions").json()) == 3
+
+
+def test_feed_vote_query_has_no_parameter_per_submission(tmp_path, monkeypatch):
+    _, api = bounded_client(tmp_path, monkeypatch)
+    store = api.app.state.store
+    for n in range(12):
+        store.add_submission({**BOUNDED_SUB, "id": f"join-line-{n:03d}"}, f"author-{n}", "ip", n + 1)
+    queries = []
+    real = store._all
+    def watched(cur, sql, args=()):
+        if 'FROM votes' in sql:
+            queries.append((sql, args))
+        return real(cur, sql, args)
+    monkeypatch.setattr(store, '_all', watched)
+    assert len(store.list_submissions()) == 12
+    assert queries and all(len(args) <= 1 for _, args in queries)
+    assert any('JOIN' in sql.upper() for sql, _ in queries)
+
+
+def test_author_row_and_global_byte_budgets(tmp_path, monkeypatch):
+    c, api = bounded_client(tmp_path, monkeypatch)
+    import keep_the_votes as kv
+    monkeypatch.setattr(kv, "AUTHOR_SUBMISSIONS", 1)
+    h = {"X-Voter-Id": "bounded-author-01"}
+    assert c.post('/api/submissions', json=BOUNDED_SUB, headers=h).status_code == 201
+    assert c.post('/api/submissions', json={**BOUNDED_SUB, 'id':'bounded-line-02'}, headers=h).status_code == 429
+    monkeypatch.setattr(kv, "GLOBAL_STORAGE_BYTES", 800)
+    assert c.post('/api/submissions', json={**BOUNDED_SUB, 'id':'bounded-line-03'}, headers={'X-Voter-Id':'bounded-author-02'}).status_code == 429
+    assert len(c.get('/api/submissions').json()) == 1
+
+
+def test_postgres_quota_rolls_back_across_instances(tmp_path, monkeypatch):
+    import os
+    import uuid
+    dsn = os.environ.get('EXIT12N_TEST_DATABASE_URL')
+    if not dsn:
+        pytest.skip('throwaway Postgres unavailable')
+    import psycopg
+    import keep_the_votes as kv
+    schema = 'bounded_' + uuid.uuid4().hex
+    with psycopg.connect(dsn, autocommit=True) as con:
+        con.execute(f'CREATE SCHEMA {schema}')
+        scoped = f"{dsn}{'&' if '?' in dsn else '?'}options=-csearch_path%3D{schema}"
+        stores = [kv.PostgresStore(scoped), kv.PostgresStore(scoped)]
+        try:
+            monkeypatch.setattr(kv, 'GLOBAL_SUBMISSIONS', 2)
+            def add(n):
+                try:
+                    stores[n % 2].add_submission({**BOUNDED_SUB, 'id':f'pg-line-{n:04d}'}, f'author-{n}', 'ip', n+1)
+                    return 'saved'
+                except kv.StorageQuota:
+                    return 'full'
+            with ThreadPoolExecutor(6) as pool:
+                results = list(pool.map(add, range(6)))
+            assert results.count('saved') == 2 and results.count('full') == 4
+            assert len(stores[0].list_submissions()) == 2
+        finally:
+            for store in stores:
+                store.close()
+            con.execute(f'DROP SCHEMA {schema} CASCADE')
+
+
+def test_trace_context_is_never_extracted_even_with_a_future_provider(tmp_path, monkeypatch):
+    from opentelemetry import propagate
+    c, api = make_client(tmp_path, monkeypatch)
+    # A non-NoOp provider would activate native tracing if this app left the default enabled.
+    api.app._telemetry['tracer_provider'] = object()
+    def forbidden(*args, **kwargs):
+        raise AssertionError('untrusted trace context reached the extractor')
+    monkeypatch.setattr(propagate, 'extract', forbidden)
+    assert c.get('/api/health', headers={'traceparent': 'untrusted-context'}).status_code == 200

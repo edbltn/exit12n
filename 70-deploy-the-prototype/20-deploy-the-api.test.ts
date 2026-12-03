@@ -13,7 +13,7 @@ const SCRIPT = fileURLToPath(new URL("./20-deploy-the-api.sh", import.meta.url))
 const roots: string[] = [];
 afterAll(() => { for (const r of roots) rmSync(r, { recursive: true, force: true }); });
 
-interface Answer { status: number; stdout: string; stderr: string; secrets: string[]; described: string[]; env: Record<string, string>; deployed: boolean }
+interface Answer { status: number; stdout: string; stderr: string; secrets: string[]; described: string[]; calls: string[]; env: Record<string, string>; deployed: boolean }
 
 function deploy(env: string, vars: Record<string, string> = {}): Answer {
   const root = mkdtempSync(join(tmpdir(), "exit12n-deploy-test-"));
@@ -30,7 +30,7 @@ case "$1 $2" in
     case "$*" in *"value(status.url)"*) echo https://api.example.test ;; *"services describe"*) exit 1 ;; esac ;;   # no service before this one; its address after
 esac
 exit 0`);
-  fake("curl", `echo '{"ok":true}'`);
+  fake("curl", `echo "curl $*" >> "${calls}"; echo '{"ok":true,"proxied":true}'`);
   const run = spawnSync("bash", [SCRIPT, "--env", env, "--deploy-only"], {
     env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME ?? root, ...vars },
     encoding: "utf8", timeout: 90_000,
@@ -41,7 +41,7 @@ exit 0`);
   return {
     status: run.status ?? -1, stdout: run.stdout, stderr: run.stderr,
     secrets: at >= 0 ? args[at + 1]!.split(",") : [],
-    described: log.filter((l) => l.startsWith("secrets describe")).map((l) => l.split(" ")[2]!),
+    described: log.filter((l) => l.startsWith("secrets describe")).map((l) => l.split(" ")[2]!), calls: log.filter(Boolean),
     env: Object.fromEntries(envAt >= 0 ? args[envAt + 1]!.replace(/^\^\|\^/, "").split("|").map((pair) => { const i = pair.indexOf("="); return [pair.slice(0, i), pair.slice(i + 1)]; }) : []),
     deployed: log.some((l) => l.startsWith("run deploy")),
   };
@@ -82,6 +82,7 @@ describe("the session secret the API deploy mounts", () => {
     expect(prod.secrets).toEqual([
       "EXIT12N_DATABASE_URL=exit12n-database-url:latest", "VOTE_IDENTITY_SALT=exit12n-identity-salt:latest",
       "CLOUDFLARE_API_TOKEN=cloudflare-ai-token-prod:latest", "VOICE_LOG_READ_KEY=exit12n-voice-log-key:latest",
+      "EXIT12N_ORIGIN_SECRET=exit12n-origin-secret:latest",
     ]);
     // with Auth0 set, production and Riverside still mount none: an opt-in needs the secret named
     const auth = { AUTH0_DOMAIN: "city.example.auth0.com", AUTH0_CLIENT_ID: "abc" };
@@ -132,21 +133,22 @@ describe("the sign-in settings the API deploy passes", () => {
     expect(a.status, a.stderr).toBe(0);
     expect(a.env.EXIT12N_ADMIN_EMAILS).toBe("boss@example.org;second@example.org");
     expect((a.stdout + a.stderr).toLowerCase()).not.toContain("boss@example.org");
-    expect(a.stdout).toMatch(/2 admins/);
+    expect(a.stdout).toMatch(/2 explicitly listed admins/);
     const bad = deploy("staging", { ...ON, EXIT12N_ADMIN_EMAILS: "not-an-address" });
     expect(bad.status).not.toBe(0);
     expect(bad.deployed).toBe(false);
   });
 
-  it("passes the admin domains once accounts are on (Eric, 11/22: every verified sphericalharmonics.org address): lower-cased, joined by semicolons", () => {
+  it("never deploys legacy domain-wide grants, even when an old setting is present", () => {
     const a = deploy("production", { ...ON, EXIT12N_ACCOUNTS_SESSION_SECRET: "exit12n-session-secret", EXIT12N_ADMIN_DOMAINS: " SphericalHarmonics.org " });
     expect(a.status, a.stderr).toBe(0);
-    expect(a.env.EXIT12N_ADMIN_DOMAINS).toBe("sphericalharmonics.org");
-    expect(a.stdout).toMatch(/1 admin domain/);
+    expect(a.env).not.toHaveProperty("EXIT12N_ADMIN_DOMAINS");
+    expect(a.stdout).not.toMatch(/admin domain/);
     for (const bad of ["*.sphericalharmonics.org", "sphericalharmonics.org.", "eric@sphericalharmonics.org", "spherical harmonics=org"]) {
       const b = deploy("production", { ...ON, EXIT12N_ACCOUNTS_SESSION_SECRET: "exit12n-session-secret", EXIT12N_ADMIN_DOMAINS: bad });
-      expect(b.status, bad).not.toBe(0);
-      expect(b.deployed).toBe(false);
+      expect(b.status, b.stderr).toBe(0);
+      expect(b.deployed).toBe(true);
+      expect(b.env).not.toHaveProperty("EXIT12N_ADMIN_DOMAINS");
     }
     expect(deploy("staging", ON).env).not.toHaveProperty("EXIT12N_ADMIN_DOMAINS");   // unset, no domain makes an admin
   });
@@ -180,4 +182,29 @@ describe("the origins the API deploy allows (exit12n.org is production's page si
       expect(a.env.EXIT12N_ALLOWED_ORIGINS).toBe("https://sphericalharmonics.org");
     }
   });
+});
+
+describe("a held-traffic canary", () => {
+  it("keeps production traffic unchanged and checks the tagged revision", () => {
+    const a = deploy("production", { EXIT12N_HOLD_TRAFFIC: "1" });
+    expect(a.status, a.stderr).toBe(0);
+    const deployCall = a.calls.find((call) => call.startsWith("run deploy"))!;
+    expect(deployCall).toMatch(/--no-traffic/);
+    expect(deployCall).toMatch(/--tag canary-/);
+    expect(a.calls.some((call) => call.startsWith("run services update-traffic"))).toBe(false);
+    expect(a.calls.some((call) => /https:\/\/canary-[^ ]+\/api\/health$/.test(call))).toBe(true);
+  });
+
+  it("keeps the ordinary deploy on latest traffic and its ordinary health address", () => {
+    const script = readFileSync(SCRIPT, "utf8");
+    expect(script).toMatch(/if \[ "\$HOLD_TRAFFIC" = 0 \]; then\n    gcloud run services update-traffic .*--to-latest/);
+    expect(script).toMatch(/local health_url="\$URL"/);
+  });
+});
+
+it("keeps the production shield and origin lock on when a manual deploy omits overrides", () => {
+  const a = deploy("production");
+  expect(a.status, a.stderr).toBe(0);
+  expect(a.env.EXIT12N_ORIGIN_LOCK).toBe("on");
+  expect(a.secrets).toContain("EXIT12N_ORIGIN_SECRET=exit12n-origin-secret:latest");
 });

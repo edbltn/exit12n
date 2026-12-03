@@ -27,6 +27,34 @@ export interface Env {
 const PERIOD_S = 10;
 const WRITES = new Set(["POST", "PUT", "DELETE", "PATCH"]);
 
+// CF-Connecting-IP comes from Cloudflare, not X-Forwarded-For or the caller's origin headers.
+// URL parses and canonicalizes IPv6, including compressed and IPv4-embedded forms.
+function networkKey(address: string): string {
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(address)) {
+    const octets = address.split(".").map(Number);
+    return octets.every((n) => n <= 255) ? octets.join(".") : "unknown";
+  }
+  if (!address.includes(":")) return "unknown";
+  try {
+    const host = new URL(`http://[${address}]/`).hostname;
+    const parts = host.slice(1, -1).split(":");
+    const empty = parts.indexOf("");
+    if (empty !== -1) {
+      const left = parts.slice(0, empty).filter(Boolean);
+      const right = parts.slice(empty + 1).filter(Boolean);
+      parts.splice(0, parts.length, ...left, ...Array(8 - left.length - right.length).fill("0"), ...right);
+    }
+    const words = parts.map((part) => parseInt(part, 16));
+    if (words.length !== 8 || words.some(Number.isNaN)) return "unknown";
+    if (words.slice(0, 5).every((word) => word === 0) && words[5] === 0xffff) {
+      return [words[6]! >> 8, words[6]! & 255, words[7]! >> 8, words[7]! & 255].join(".");
+    }
+    return `${words.slice(0, 4).map((word) => word.toString(16)).join(":")}::/64`;
+  } catch {
+    return "unknown";
+  }
+}
+
 function refuse(request: Request, env: Env, status: number, detail: string, extra: Record<string, string> = {}): Response {
   const headers: Record<string, string> = { "Content-Type": "application/json", ...extra };
   const origin = request.headers.get("Origin");
@@ -46,14 +74,15 @@ export default {
     if (!env.ORIGIN || !env.ORIGIN_SECRET) return refuse(request, env, 503, "the shield has no origin or secret configured");
 
     const address = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    const key = networkKey(address);
     const busy = { "Retry-After": String(PERIOD_S) };
     // A CORS preflight is not counted: refused, the browser would report a CORS failure instead of a readable 429,
     // and the request it clears is counted anyway (browsers keep a preflight for the API's max-age, 600 s).
     const preflight = request.method === "OPTIONS";
-    if (!preflight && !(await env.PER_ADDRESS.limit({ key: address })).success) {
+    if (!preflight && !(await env.PER_ADDRESS.limit({ key })).success) {
       return refuse(request, env, 429, `too many requests from this address; try again in ${PERIOD_S} s`, busy);
     }
-    if (WRITES.has(request.method) && !(await env.WRITES_PER_ADDRESS.limit({ key: address })).success) {
+    if (WRITES.has(request.method) && !(await env.WRITES_PER_ADDRESS.limit({ key })).success) {
       return refuse(request, env, 429, `too many changes from this address; try again in ${PERIOD_S} s`, busy);
     }
 

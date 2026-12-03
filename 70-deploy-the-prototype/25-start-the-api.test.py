@@ -109,3 +109,13 @@ def test_start_never_trusts_arbitrary_forwarded_headers(tmp_path, monkeypatch):
     st.main()
     assert "--no-proxy-headers" in args
     assert not any("forwarded-allow-ips" in arg for arg in args)
+
+
+def test_start_bounds_websocket_frames_before_application_reads(tmp_path, monkeypatch):
+    args = []
+    monkeypatch.setattr(st, 'root_to_run', lambda env: (tmp_path, ''))
+    monkeypatch.setattr(st.os, 'execvp', lambda name, argv: args.extend(argv))
+    monkeypatch.chdir(tmp_path)
+    st.main()
+    assert args[args.index('--ws-max-size') + 1] == '1024'
+    assert args[args.index('--ws-max-queue') + 1] == '4'

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import ipaddress
 import os
 import re
 import secrets
@@ -16,7 +15,7 @@ import time
 
 from fastapi import APIRouter, Header, HTTPException, Request
 
-from hold_back_a_flood import limit_address
+from hold_back_a_flood import limit_address, network_address as address_key
 
 router = APIRouter()
 ISSUES_PER_HOUR = 120  # includes a workshop's browsers on a shared address
@@ -27,16 +26,6 @@ def required() -> bool:
     # Local tools can retain unsigned fixtures. Deployed services and any Postgres always require proofs.
     return bool(os.environ.get("K_SERVICE") or os.environ.get("EXIT12N_DATABASE_URL")
                 or os.environ.get("EXIT12N_ENV") == "prod" or os.environ.get("EXIT12N_DEVICE_PROOFS") == "on")
-
-
-def address_key(address: str) -> str:
-    try:
-        ip = ipaddress.ip_address(address)
-        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
-            ip = ip.ipv4_mapped
-        return str(ipaddress.ip_network(f"{ip}/64", strict=False)) if ip.version == 6 else str(ip)
-    except ValueError:
-        return "unknown"  # malformed addresses never open a fresh budget
 
 
 def credential(device: str, nonce: str) -> str:

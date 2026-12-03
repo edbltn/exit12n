@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FAMILIES, OTHER_COLOUR, OTHER_FAMILY, familyOf, hslHex, resolveType, typeColor } from "./12-group-the-types";
 import { GROUP_COLOURS, serving } from "./13-serve-by-persona";
 import { CUSTOM_TYPE_ID, PROPOSAL_TYPES } from "./10-define-proposal-types";
@@ -64,4 +64,15 @@ describe("proposal families", () => {
     const failing = (async () => new Response("no", { status: 500 })) as typeof fetch;
     await expect(resolveType("/api", "x", "", "point", failing)).rejects.toThrow(/HTTP 500/);
   });
+});
+
+
+it("sends the kept account session to the type model gate", async () => {
+  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "exit12n.session" ? "local-session-fixture" : null });
+  let sent: HeadersInit | undefined;
+  const fetchImpl = (async (_url: string, init: RequestInit) => { sent=init.headers; return new Response("{}", { status: 500 }); }) as typeof fetch;
+  try {
+    await expect(resolveType("/api", "garden", "", "point", fetchImpl)).rejects.toThrow("500");
+    expect(new Headers(sent).get("Authorization")).toBe("Bearer local-session-fixture");
+  } finally { vi.unstubAllGlobals(); }
 });

@@ -1,3 +1,4 @@
+import { keptSession } from "@vote-on-proposals/30-identify-the-voter";
 // The proposal types in two levels, so the heat can find agreement: families (Greening,
 // Cycling, ...), each with one hue, 30° apart around the wheel and anchored on the bike-lane
 // green (#00a650, FHWA IA-14, City Edit's bike colour), and the types in each family. The families
@@ -83,12 +84,12 @@ export interface ResolvedType {
 /** Ask the API which type a create-your-own name is ("reading garden" → add-planter-boxes, Greening).
  *  Throws on a network or HTTP failure; the caller reports it and the drawing stays Other meanwhile. */
 export async function resolveType(apiBase: string, label: string, note = "", kind: "point" | "line" = "point", fetchImpl: typeof fetch = fetch): Promise<ResolvedType> {
-  const r = await fetchImpl(`${apiBase}/resolve-type`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label, note, kind }) });
+  const r = await fetchImpl(`${apiBase}/resolve-type`, { method: "POST", headers: { "Content-Type": "application/json", ...(keptSession() ? { Authorization: `Bearer ${keptSession()}` } : {}) }, body: JSON.stringify({ label, note, kind }) });
   if (!r.ok) throw new Error(`resolve-type: HTTP ${r.status}`);
   return resolvedTypeSchema.parse(await r.json());
 }
 
-export const resolvedTypeSchema: z.ZodType<ResolvedType, z.ZodTypeDef, unknown> = z.object({
+export const resolvedTypeSchema: z.ZodType<ResolvedType> = z.object({
   typeId: z.string(),
   familyId: z.string(),
   confidence: z.number(),

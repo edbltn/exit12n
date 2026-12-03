@@ -76,6 +76,24 @@ def test_existing_account_preserves_anonymous_rows_and_account_name(client):
     assert c.get("/api/me", headers=B).json() == anon_me
 
 
+def test_callback_only_issues_a_pending_code_until_the_right_browser_redeems(client):
+    """A transplanted ticket must not attach its sign-in identity to another browser's row."""
+    c, api = client
+    ticket = c.post("/api/auth/start", headers=A).json()["ticket"]
+    callback = c.get("/api/auth/fake", params={"ticket": ticket, "sub": "attacker-subject", "name": "Attacker name", "email": "attacker@example.org"}, follow_redirects=False)
+    code = parse_qs(urlsplit(callback.headers["location"]).fragment)["signed-in"][0]
+    device = api.hash_id(A["X-Voter-Id"])
+    with api.app.state.store._tx() as cur:
+        user = api.app.state.store._one(cur, "SELECT * FROM users WHERE id=?", (device,))
+        assert user["kind"] == "anon" and user["subject"] is None and user["email"] is None
+        assert api.app.state.store._one(cur, "SELECT * FROM people WHERE device_id=?", (device,)) is None
+    assert c.post("/api/auth/redeem", json={"code": code}, headers=B).status_code == 401
+    with api.app.state.store._tx() as cur:
+        user = api.app.state.store._one(cur, "SELECT * FROM users WHERE id=?", (device,))
+        assert user["kind"] == "anon" and user["subject"] is None and user["email"] is None
+    assert c.post("/api/auth/redeem", json={"code": code}, headers=A).status_code == 200
+
+
 def test_codes_expire_and_sessions_end_after_90_days(client):
     c, api = client
     signed, _ = sign_in(c, A)
@@ -147,3 +165,28 @@ def test_auth0_logout_return_to_is_origin_and_path_only(monkeypatch):
     assert sent("")["returnTo"] == ["https://exit12n.org/"]
     monkeypatch.setenv("AUTH0_LOGOUT_RETURN_URL", "https://exit12n.org/?from=config")
     assert sent("/")["returnTo"] == ["https://exit12n.org/"]
+
+
+def test_domain_membership_never_grants_admin_without_an_explicit_address(monkeypatch):
+    import sign_in_with_city_edit as auth
+    monkeypatch.setenv('EXIT12N_ADMIN_EMAILS','listed@example.org')
+    monkeypatch.setenv('EXIT12N_ADMIN_DOMAINS','example.org')
+    domain_only={'id':'domain-only','kind':'account','subject':'google-oauth2|security-domain','email':'unlisted@example.org'}
+    assert auth.is_admin(domain_only) is False
+    assert auth.is_admin({**domain_only,'email':'listed@example.org'}) is True
+
+
+def test_explicit_admin_sessions_expire_in_eight_hours_and_ordinary_sessions_remain(monkeypatch, tmp_path):
+    import sign_in_with_city_edit as auth
+    from keep_the_votes import SqliteStore
+    monkeypatch.setenv('EXIT12N_ADMIN_EMAILS','listed@example.org')
+    store=SqliteStore(tmp_path/'admin-age.sqlite')
+    created=1_000_000
+    for user,email in [('listed-admin','listed@example.org'),('ordinary-user','visitor@example.org')]:
+        with store._tx(write=True) as cur:
+            store._user(cur, user, created)
+            cur.execute(store._q("UPDATE users SET kind='account',subject=?,email=? WHERE id=?"),('google-oauth2|'+user,email,user))
+            cur.execute(store._q('INSERT INTO sessions(token_hash,user_id,created_at,last_seen) VALUES (?,?,?,?)'),(auth.secret_hash(user+'-token'),user,created,created))
+    assert auth.session_user(store,'listed-admin-token',created+8*3600*1000-1) is not None
+    assert auth.session_user(store,'listed-admin-token',created+8*3600*1000) is None
+    assert auth.session_user(store,'ordinary-user-token',created+8*3600*1000) is not None
