@@ -2,7 +2,7 @@
 // the root, the app is published under map/, the app's old root files stay until a later publish retires them, and results/, final/, CNAME, .nojekyll and
 // README.md are never touched.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, copyFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,11 +24,15 @@ function setup(site: Record<string, string>, build: Record<string, string>, fron
   const dir = join(tmp, `case-${++n}`);
   const bare = join(dir, "site.git"), seed = join(dir, "seed"), buildDir = join(dir, "build");
   mkdirSync(seed, { recursive: true });
-  sh(seed, "init", "-q", "-b", "main"); put(seed, site); sh(seed, "add", "-A"); sh(seed, "commit", "-q", "-m", "site");
+  const source = join(dir, "source"), script = join(source, "70-deploy-the-prototype/34-publish-the-root-site.sh");
+  mkdirSync(dirname(script), { recursive: true }); copyFileSync(SCRIPT, script);
+  sh(source, "init", "-q", "-b", "main"); sh(source, "add", "-A"); sh(source, "commit", "-q", "-m", "source baseline");
+  const baseline = sh(source, "rev-parse", "HEAD").stdout.trim();
+  sh(seed, "init", "-q", "-b", "main"); put(seed, site); sh(seed, "add", "-A"); sh(seed, "commit", "-q", "-m", `site\n\nBuilt from edbltn/exit12n ${baseline} by publisher.`);
   sh(dir, "clone", "-q", "--bare", seed, bare);
   put(buildDir, build);
   const frontDir = join(dir, "front"); put(frontDir, front);
-  return { dir, bare, buildDir, frontDir, head: () => sh(bare, "rev-parse", "main").stdout.trim() };
+  return { dir, bare, buildDir, frontDir, source, script, head: () => sh(bare, "rev-parse", "main").stdout.trim() };
 }
 const NEW_APP = { "index.html": '<link rel="canonical" href="https://exit12n.org/map/"> new app page #handoff=', "build.json": '{"build":"NEW-1"}', "assets/new.js": "new", "draco/d.js": "d", "10-fetch-the-ground/a.json": "2", "data-manifest.json": "{}" };
 const FRONT = { "index.html": "front page #handoff= location.replace(go) /map/", "404.html": "not found #handoff= location.replace(go) /map/", "logo.png": "png", "style/site.css": "css", "data/index.html": "data" };
@@ -36,10 +40,57 @@ function run(s: ReturnType<typeof setup>, ...args: string[]) {
   return runWithEnv(s, {}, ...args);
 }
 function runWithEnv(s: ReturnType<typeof setup>, extra: Record<string, string>, ...args: string[]) {
-  return spawnSync("bash", [SCRIPT, ...args], { encoding: "utf8", timeout: 120_000,
+  return spawnSync("bash", [s.script, ...args], { encoding: "utf8", timeout: 120_000,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, EXIT12N_ROOT_SITE_URL: `file://${s.bare}`, EXIT12N_ROOT_BUILD: s.buildDir, EXIT12N_ROOT_FRONT: s.frontDir, EXIT12N_ROOT_WORK: join(s.dir, "work"), GIT_CONFIG_GLOBAL: "/dev/null", ...extra } });
 }
 const checkout = (s: ReturnType<typeof setup>) => { const d = join(s.dir, "check"); sh(s.dir, "clone", "-q", s.bare, d); return d; };
+
+
+function changeSource(s: ReturnType<typeof setup>, path: string) {
+  put(s.source, { [path]: "changed" });
+  sh(s.source, "add", "-A"); sh(s.source, "commit", "-q", "-m", "change source");
+}
+function comparison(s: ReturnType<typeof setup>, name = "compare-poster-vs-local.png", fresh = true) {
+  const path = join(s.dir, name);
+  writeFileSync(path, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC", "base64"));
+  const time = fresh ? Date.now() / 1000 + 5 : 1; utimesSync(path, time, time);
+  return path;
+}
+describe("visual comparison guard", () => {
+  it("refuses a visual change without a comparison before cloning the site", () => {
+    const s = setup({ ...OLD_APP, ...PROTECTED }, NEW_APP); changeSource(s, "80-introduce-the-site/style/site.css");
+    const before = s.head(), r = run(s, "--push");
+    expect(r.status).not.toBe(0); expect(r.stderr).toMatch(/PUBLISH_COMPARE_IMAGE/);
+    expect(s.head()).toBe(before); expect(existsSync(join(s.dir, "work/site"))).toBe(false);
+  });
+  it("refuses an old image, a wrong name, and non-PNG content", () => {
+    for (const kind of ["old", "name", "content"]) {
+      const s = setup({ ...OLD_APP, ...PROTECTED }, NEW_APP); changeSource(s, "80-introduce-the-site/20-front-page.html");
+      const image = comparison(s, kind === "name" ? "wrong.png" : undefined, kind !== "old");
+      if (kind === "content") writeFileSync(image, "not a PNG");
+      const r = runWithEnv(s, { PUBLISH_COMPARE_IMAGE: image }, "--push");
+      expect(r.status, kind).not.toBe(0); expect(r.stderr).toMatch(/PUBLISH_COMPARE_IMAGE/);
+      expect(existsSync(join(s.dir, "work/site"))).toBe(false);
+    }
+  });
+  it("accepts and records a fresh comparison", () => {
+    const s = setup({ ...OLD_APP, ...PROTECTED }, NEW_APP); changeSource(s, "80-introduce-the-site/logo.png");
+    const image = comparison(s), r = runWithEnv(s, { PUBLISH_COMPARE_IMAGE: image }, "--push");
+    expect(r.status, r.stderr).toBe(0); expect(r.stdout).toContain(image);
+    expect(sh(s.bare, "log", "-1", "--format=%B").stdout).toContain(image);
+  });
+  it("passes a non-visual source change without a comparison", () => {
+    const s = setup({ ...OLD_APP, ...PROTECTED }, NEW_APP); changeSource(s, "README.md");
+    const r = run(s, "--push"); expect(r.status, r.stderr).toBe(0);
+  });
+  it("records a one-line no-reference reason and rejects a multiline reason", () => {
+    const s = setup({ ...OLD_APP, ...PROTECTED }, NEW_APP); changeSource(s, "80-introduce-the-site/20-front-page.html");
+    expect(runWithEnv(s, { PUBLISH_NO_REFERENCE: "first line\nsecond line" }).status).not.toBe(0);
+    const r = runWithEnv(s, { PUBLISH_NO_REFERENCE: "Original design" }, "--push");
+    expect(r.status, r.stderr).toBe(0); expect(r.stdout).toContain("Original design");
+    expect(sh(s.bare, "log", "-1", "--format=%B").stdout).toContain("Original design");
+  });
+});
 
 describe("the root publish of exit12n.org", () => {
   it("a dry run says what it would replace, add and delete, and pushes nothing", () => {

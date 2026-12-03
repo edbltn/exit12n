@@ -1,5 +1,3 @@
-// The masthead shows "Redesign Exit 12N", the name of the original Nov 4 event, beside the campaign logo (Eric, Slack ts
-// 1795625283.950919 on Nov 25 and ts 1796143004.816899 on Dec 1). The page frame is shared by every front-page page.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -11,18 +9,20 @@ const css = readFileSync(join(here, 'style', 'site.css'), 'utf8');
 describe('masthead title', () => {
   const masthead = frame.slice(frame.indexOf('<header class="masthead">'), frame.indexOf('</header>'));
 
-  it('shows the title as visible text in the h1, beside the campaign logo', () => {
-    expect(masthead).toContain('exit12n-logo-lockup-transparent.svg');
-    expect(masthead).toMatch(/<h1>[\s\S]*<span class="masthead-title">Redesign Exit 12N<\/span>[\s\S]*<\/h1>/);
-    expect(masthead).not.toContain('<span class="visually-hidden">Exit 12N</span>');
+  it('links the visible title home without the old logo or wording', () => {
+    expect(masthead).toMatch(/<h1>\s*<a href="\/">\s*<span class="masthead-title">REIMAGINE EXIT 12N<\/span>\s*<\/a>\s*<\/h1>/);
+    expect(masthead).not.toContain('exit12n-logo-lockup-transparent.svg');
+    expect(masthead).not.toContain('Redesign');
   });
 
-  it('keeps the tagline and changes nothing else in the masthead', () => {
+  it('keeps the tagline and theme toggle', () => {
     expect(masthead).toContain('The closed off-ramp at Riverside Park and West 125th Street');
     expect(masthead).toContain('id="theme-toggle"');
   });
 
-  it('styles the title in the event look', () => {
-    expect(css).toMatch(/\.masthead-title\s*\{[^}]*color:\s*var\(--sienna-deep\)/);
+  it('uses a white, orange outlined display title', () => {
+    expect(css).toMatch(/\.masthead-title\s*\{[^}]*color:\s*#fff/i);
+    expect(css).toMatch(/\.masthead-title\s*\{[^}]*-webkit-text-stroke:/);
+    expect(css).toMatch(/\.masthead-title\s*\{[^}]*paint-order:\s*stroke fill/);
   });
 });

@@ -23,7 +23,7 @@
 #
 # Without --push it stops after the commit is made in the clone and prints what it would replace, add and delete. The
 # clone is made over https from the public repository, which cannot push; --push points the push address at SSH (a 15 MB push over
-# HTTPS gets HTTP 400), pulls again, re-checks everything against the newest head and pushes. --push publishes a commit that
+# HTTPS gets HTTP 400), checks that the site head has not moved, and pushes. --push publishes a commit that
 # is on a branch of origin and a clean tree only. --wait waits until the site serves the build.
 # For tests and rehearsal: EXIT12N_ROOT_SITE_URL (the repository to clone and push to, both), EXIT12N_ROOT_BUILD (an app build
 # folder to publish instead of building one), EXIT12N_ROOT_FRONT (a front-page folder, likewise), EXIT12N_ROOT_WORK (the work folder).
@@ -52,9 +52,68 @@ WORK="${EXIT12N_ROOT_WORK:-$(mktemp -d -t exit12n-root)}"
 DIST="$WORK/build" FRONT="$WORK/front"
 fail() { echo "Refused: $*" >&2; exit 1; }
 
+# Read the site's history into a disposable, no-checkout repository before changing a site checkout.
+# Visual inputs: 80-introduce-the-site/**/*.{html,htm,css,svg,png,jpg,jpeg,webp,gif,avif,ico,woff,woff2,ttf,otf},
+# all files under posts/ (copied verbatim), and 40-build-the-front-page.mjs (generates the pages).
+COMMIT="$(git rev-parse HEAD)"
+mkdir -p "$WORK"
+HISTORY="$WORK/site-history"
+rm -rf "$HISTORY"
+git clone -q --no-checkout "$READ_URL" "$HISTORY" || fail "cannot read the site's publish history"
+BASE_HEAD="$(git -C "$HISTORY" rev-parse HEAD)"
+PUBLISHED="$(git -C "$HISTORY" log -1 --grep="Built from edbltn/exit12n [0-9a-f]" --format=%B | sed -n 's/.*Built from edbltn\/exit12n \([0-9a-f][0-9a-f]*\) by .*/\1/p')"
+[ -n "$PUBLISHED" ] && git cat-file -e "$PUBLISHED^{commit}" 2>/dev/null || fail "cannot find the site's last published source commit locally; fetch its source history before publishing"
+git diff --name-only -z --no-renames "$PUBLISHED" "$COMMIT" > "$WORK/source-changes"
+VISUAL="$(python3 - "$WORK/source-changes" <<'PYCODE'
+import sys
+paths = open(sys.argv[1], 'rb').read().split(b'\0')
+exts = (b'.html', b'.htm', b'.css', b'.svg', b'.png', b'.jpg', b'.jpeg', b'.webp', b'.gif', b'.avif', b'.ico', b'.woff', b'.woff2', b'.ttf', b'.otf')
+prefix = b'80-introduce-the-site/'
+print('1' if any(p.startswith(prefix) and (p.lower().endswith(exts) or p.startswith(prefix + b'posts/') or p == prefix + b'40-build-the-front-page.mjs') for p in paths) else '0')
+PYCODE
+)"
+COMPARE_RECORD=""
+if [ "$VISUAL" = 1 ]; then
+  if [ -n "${PUBLISH_COMPARE_IMAGE:-}" ]; then
+    IMAGE="$PUBLISH_COMPARE_IMAGE"
+    case "$(basename "$IMAGE")" in compare-*-vs-*.png) ;; *) fail "PUBLISH_COMPARE_IMAGE must be named compare-<reference>-vs-<local>.png" ;; esac
+    [[ "$(basename "$IMAGE")" =~ ^compare-.+-vs-.+\.png$ ]] || fail "PUBLISH_COMPARE_IMAGE must be named compare-<reference>-vs-<local>.png"
+    [ -f "$IMAGE" ] || fail "PUBLISH_COMPARE_IMAGE must name an existing PNG file"
+    python3 - "$IMAGE" "$(git show -s --format=%ct "$COMMIT")" <<'PYCODE' || fail "PUBLISH_COMPARE_IMAGE must be a PNG newer than HEAD's commit time"
+import os, sys, struct, zlib
+path, commit_time = sys.argv[1], int(sys.argv[2])
+try:
+    data = open(path, 'rb').read()
+    assert data[:8] == b'\x89PNG\r\n\x1a\n' and os.stat(path).st_mtime > commit_time
+    pos, types, compressed = 8, [], b''
+    while pos < len(data):
+        size = struct.unpack('>I', data[pos:pos+4])[0]
+        kind, body = data[pos+4:pos+8], data[pos+8:pos+8+size]
+        crc = struct.unpack('>I', data[pos+8+size:pos+12+size])[0]
+        assert len(body) == size and zlib.crc32(kind + body) == crc
+        types.append(kind)
+        if kind == b'IDAT': compressed += body
+        pos += size + 12
+        if kind == b'IEND': break
+    assert types[0] == b'IHDR' and types[-1] == b'IEND' and compressed and pos == len(data)
+    assert zlib.decompress(compressed)
+except (OSError, AssertionError, ValueError, IndexError, struct.error, zlib.error):
+    sys.exit(1)
+PYCODE
+    case "$IMAGE" in *$'\n'*|*$'\r'*) fail "PUBLISH_COMPARE_IMAGE path must be one line" ;; esac
+    COMPARE_RECORD="Visual comparison: $IMAGE"
+  elif [ -n "${PUBLISH_NO_REFERENCE:-}" ]; then
+    case "$PUBLISH_NO_REFERENCE" in *$'\n'*|*$'\r'*) fail "PUBLISH_NO_REFERENCE must be a one-line reason" ;; esac
+    [[ "$PUBLISH_NO_REFERENCE" =~ [^[:space:]] ]] || fail "PUBLISH_NO_REFERENCE must be a one-line reason"
+    COMPARE_RECORD="Visual comparison unavailable: $PUBLISH_NO_REFERENCE"
+  else
+    fail "visual front-page changes require PUBLISH_COMPARE_IMAGE=compare-<reference>-vs-<local>.png (a fresh PNG newer than HEAD), or PUBLISH_NO_REFERENCE=<one-line reason>"
+  fi
+  echo "== $COMPARE_RECORD"
+fi
+
 if [ -z "${EXIT12N_ROOT_BUILD:-}" ]; then
   [ -z "$(git status --porcelain)" ] || fail "the tree has changes; commit them (only a commit is published)"
-  COMMIT="$(git rev-parse HEAD)"
   if [ "$PUSH" = 1 ]; then
     git fetch -q origin
     [ -n "$(git branch -r --contains "$COMMIT" 2>/dev/null)" ] || fail "$COMMIT is on no branch of origin; push it first"
@@ -66,7 +125,7 @@ if [ -z "${EXIT12N_ROOT_BUILD:-}" ]; then
     bash "$ROOT/70-deploy-the-prototype/10-build-the-client.sh" --env production > "$WORK.build.log" 2>&1 || { tail -20 "$WORK.build.log"; exit 1; }
   rm -rf "$DIST"; mkdir -p "$DIST"; cp -R "$ROOT/dist/." "$DIST/"
 else
-  COMMIT="a prepared build"; rm -rf "$DIST"; mkdir -p "$DIST"; cp -R "$EXIT12N_ROOT_BUILD/." "$DIST/"
+  rm -rf "$DIST"; mkdir -p "$DIST"; cp -R "$EXIT12N_ROOT_BUILD/." "$DIST/"
 fi
 rm -rf "$FRONT"
 if [ -z "${EXIT12N_ROOT_FRONT:-}" ]; then
@@ -86,11 +145,12 @@ for p in "${PROTECTED[@]}"; do [ ! -e "$DIST/$p" ] || fail "the build has a top-
 
 SITE="$WORK/site"
 rm -rf "$SITE"
-git clone -q --depth 1 "$READ_URL" "$SITE"
+git clone -q "$HISTORY" "$SITE"
+git -C "$SITE" remote set-url origin "$READ_URL"
 git -C "$SITE" config user.name "$(git config user.name || echo exit12n)"
 git -C "$SITE" config user.email "$(git config user.email || echo exit12n@users.noreply.github.com)"
 BRANCH="$(git -C "$SITE" branch --show-current)"
-BASE_HEAD="$(git -C "$SITE" rev-parse HEAD)"
+[ "$(git -C "$SITE" rev-parse HEAD)" = "$BASE_HEAD" ] || fail "the site changed while checking its history; run again"
 
 # every protected path by its bytes (names, then sha256), as Pages will serve it
 guarded() { (cd "$SITE" && for p in "${PROTECTED[@]}"; do [ -e "$p" ] && find "$p" -type f -print0; done | LC_ALL=C sort -z | xargs -0 shasum -a 256 || true); }
@@ -138,7 +198,9 @@ echo "== protected, byte for byte the same ($(wc -l < "$WORK/protected-before.tx
 if git -C "$SITE" diff --cached --quiet; then echo "== nothing to publish: $PAGE already has this build"; exit 0; fi
 git -C "$SITE" commit -q -m "Publish the Exit 12N front page at the root and the app at ${MAP}, $BUILD_ID
 
-Built from edbltn/exit12n $COMMIT by 70-deploy-the-prototype/34-publish-the-root-site.sh. results/, final/, CNAME, .nojekyll and README.md are untouched."
+Built from edbltn/exit12n $COMMIT by 70-deploy-the-prototype/34-publish-the-root-site.sh.
+$COMPARE_RECORD
+results/, final/, CNAME, .nojekyll and README.md are untouched."
 [ -z "$(touches_protected "$BASE_HEAD")" ] || fail "the commit touches a protected path"
 if [ "$PUSH" != 1 ]; then echo "== not pushed (no --push): the commit waits in $SITE"; exit 0; fi
 
@@ -147,10 +209,7 @@ pushed=0
 for _ in 1 2 3; do
   git -C "$SITE" fetch -q origin
   if [ "$(git -C "$SITE" rev-parse "origin/$BRANCH")" != "$BASE_HEAD" ]; then
-    # the site moved meanwhile (results/ is someone else's): put this one commit on the newest head, then check again
-    git -C "$SITE" rebase -q "origin/$BRANCH" || { git -C "$SITE" rebase --abort; fail "the site's head moved and this commit does not rebase onto it; run again"; }
-    BASE_HEAD="$(git -C "$SITE" rev-parse HEAD~1)"
-    [ -z "$(touches_protected "$BASE_HEAD")" ] || fail "after the rebase the commit touches a protected path"
+    fail "the site changed after the visual comparison check; run again"
   fi
   if git -C "$SITE" push -q origin "HEAD:$BRANCH"; then pushed=1; break; fi
 done
