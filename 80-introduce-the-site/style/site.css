@@ -144,7 +144,12 @@ h1 { font-family: var(--display); letter-spacing: -0.01em; }
     -webkit-text-stroke: 0.08em #f86020;
     paint-order: stroke fill;
     text-shadow: 0.04em 0.06em 0 #603018;
+    white-space: nowrap;
 }
+/* The campaign mark on the event blue beside "REIMAGINE" (Eric, Dec 2 ts 1796268684.510529): its white letters as tall as
+   Titan One's capitals (0.710 em) and on their baseline. The lockup's letters run from y 88.12 to 301.86 of its 390, so it
+   is 390 x 0.710 / 213.74 em tall and goes down by the 88.14 under its letters at that scale. */
+.masthead-mark { display: inline; width: auto; height: 1.2955em; vertical-align: -0.2928em; background: #2d28ff; }
 .masthead-meta {
     display: flex; justify-content: center; text-align: center; flex-wrap: wrap; gap: 0.25rem 1.5rem;
     max-width: var(--page); margin: 0.55rem auto 0;
