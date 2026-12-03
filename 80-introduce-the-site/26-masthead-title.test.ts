@@ -9,10 +9,19 @@ const css = readFileSync(join(here, 'style', 'site.css'), 'utf8');
 describe('masthead title', () => {
   const masthead = frame.slice(frame.indexOf('<header class="masthead">'), frame.indexOf('</header>'));
 
-  it('links the visible title home without the old logo or wording', () => {
-    expect(masthead).toMatch(/<h1>\s*<a href="\/">\s*<span class="masthead-title">REIMAGINE EXIT 12N<\/span>\s*<\/a>\s*<\/h1>/);
-    expect(masthead).not.toContain('exit12n-logo-lockup-transparent.svg');
+  it('links "REIMAGINE" and the campaign mark beside it home (Eric, Dec 2 ts 1796268684.510529)', () => {
+    expect(masthead).toMatch(/<h1>\s*<a href="\/">\s*<span class="masthead-title">REIMAGINE <img src="\/style\/brand\/exit12n-logo-lockup-transparent\.svg" alt="Exit 12N" class="masthead-mark" width="1600" height="390"><\/span>\s*<\/a>\s*<\/h1>/);
     expect(masthead).not.toContain('Redesign');
+    expect(masthead).not.toContain('EXIT 12N</span>');
+  });
+
+  it('keeps the mark on the event blue, its letters as tall as the capitals and on their baseline', () => {
+    // Titan One's capitals stand 0.710 em on the baseline; the lockup's white letters run from y 88.12 to 301.86 of its 390.
+    const rule = /\.masthead-mark\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/background(-color)?:\s*#2d28ff/i);
+    expect(Number(/height:\s*([\d.]+)em/.exec(rule)?.[1])).toBeCloseTo((390 * 0.71) / 213.74, 3);
+    expect(Number(/vertical-align:\s*(-[\d.]+)em/.exec(rule)?.[1])).toBeCloseTo((-(390 - 301.86) * 0.71) / 213.74, 3);
+    expect(css).toMatch(/\.masthead-title\s*\{[^}]*white-space:\s*nowrap/);
   });
 
   it('keeps the tagline and theme toggle', () => {
