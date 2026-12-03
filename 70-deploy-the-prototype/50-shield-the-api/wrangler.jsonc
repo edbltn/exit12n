@@ -38,7 +38,7 @@
       "name": "exit12n-api-shield",
       "vars": {
         "ORIGIN": "https://exit12n-api-katze52zaq-uc.a.run.app",
-        "ALLOWED_ORIGINS": "https://sphericalharmonics.org"
+        "ALLOWED_ORIGINS": "https://exit12n.org,https://sphericalharmonics.org"
       },
       "ratelimits": [
         { "name": "PER_ADDRESS", "namespace_id": "12021", "simple": { "limit": 600, "period": 10 } },

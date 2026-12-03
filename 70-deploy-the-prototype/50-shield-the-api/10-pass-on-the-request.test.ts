@@ -133,6 +133,32 @@ describe("the shield in front of the votes API", () => {
   });
 });
 
+describe("network rate-limit keys", () => {
+  it("folds equivalent IPv6 addresses to the same /64 for both limits while forwarding the actual IP", async () => {
+    const calls = upstream();
+    const all = limiter(100), writes = limiter(100);
+    const e = env({ PER_ADDRESS: all, WRITES_PER_ADDRESS: writes });
+    for (const ip of ["2001:0DB8:0000:0001::1", "2001:db8:0:1:ffff::2", "2001:db8:0:2::1"]) {
+      await worker.fetch(at("/api/junk", { method: "POST", headers: { ...page, "CF-Connecting-IP": ip, "X-Forwarded-For": "1.2.3.4", "X-Exit12n-Client-Ip": "1.2.3.4" } }), e);
+    }
+    expect(all.seen[0]).toBe(all.seen[1]);
+    expect(all.seen[0]).not.toBe(all.seen[2]);
+    expect(writes.seen).toEqual(all.seen);
+    expect(calls[0]!.headers.get("x-exit12n-client-ip")).toBe("2001:0DB8:0000:0001::1");
+  });
+
+  it("folds IPv4-mapped IPv6 into the canonical IPv4 key", async () => {
+    upstream();
+    const all = limiter(100), writes = limiter(100);
+    const e = env({ PER_ADDRESS: all, WRITES_PER_ADDRESS: writes });
+    for (const ip of ["192.0.2.1", "::ffff:192.0.2.1", "0:0:0:0:0:ffff:c000:201"]) {
+      await worker.fetch(at("/api/junk", { method: "POST", headers: { ...page, "CF-Connecting-IP": ip } }), e);
+    }
+    expect(new Set(all.seen).size).toBe(1);
+    expect(writes.seen).toEqual(all.seen);
+  });
+});
+
 describe("after review", () => {
   it("does not count a CORS preflight: refused, it would read as a CORS failure, and its request is counted anyway", async () => {
     const calls = upstream(() => new Response(null, { status: 200, headers: { "Access-Control-Allow-Origin": "https://sphericalharmonics.org", "Access-Control-Allow-Methods": "GET, POST" } }));

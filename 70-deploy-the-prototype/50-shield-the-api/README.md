@@ -8,6 +8,8 @@ The API is public on Cloud Run (at most 3 instances, 80 requests each), and its 
 2. The Worker (`10-pass-on-the-request.ts`, config `wrangler.jsonc`): every request but a CORS preflight from one address counted against 600 per 10 s, and writes against 120 per 10 s (three times what 100 pages behind one venue address sent on staging), at Cloudflare's edge, before anything reaches Cloud Run; the rest forwarded with `X-Exit12n-Origin` (the secret) and `X-Exit12n-Client-Ip`. The origin's reply, CORS headers and a live socket's upgrade included, comes back unchanged.
 3. The origin lock (same Python file): with `EXIT12N_ORIGIN_SECRET` mounted, the API answers only requests carrying the secret, `/api/health` excepted, so the Worker cannot be gone round.
 
+Both edge limits use canonical IPv4 addresses (including IPv4-mapped IPv6) or IPv6 /64 networks. The original Cloudflare client address is forwarded to the API unchanged. Missing or invalid addresses share an unknown bucket; forwarded-for and caller-supplied origin headers do not choose the key. Production permits error responses to be read by both exit12n.org and sphericalharmonics.org.
+
 The Worker counts per Cloudflare location and eventually consistently (Cloudflare's words), so it is a brake, not an exact count; the API's limits sit behind it. Workers Free allows 100,000 requests a day, and one busy workshop can come close to that on its own (see `shield-plan.md` in the shepherd's state folder), so on the free plan this Worker is the fallback path and the zone (Cloudflare's proxy on `api.sphericalharmonics.org`) the recommended one; on Workers Paid it is fine as it is.
 
 ## Try it locally
