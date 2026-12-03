@@ -26,6 +26,7 @@ function setup(site: Record<string, string>, build: Record<string, string>, fron
   mkdirSync(seed, { recursive: true });
   const source = join(dir, "source"), script = join(source, "70-deploy-the-prototype/34-publish-the-root-site.sh");
   mkdirSync(dirname(script), { recursive: true }); copyFileSync(SCRIPT, script);
+  put(source, { "70-deploy-the-prototype/50-shield-the-api/production-endpoint.json": readFileSync(join(dirname(SCRIPT), "50-shield-the-api/production-endpoint.json"), "utf8") });
   sh(source, "init", "-q", "-b", "main"); sh(source, "add", "-A"); sh(source, "commit", "-q", "-m", "source baseline");
   const baseline = sh(source, "rev-parse", "HEAD").stdout.trim();
   sh(seed, "init", "-q", "-b", "main"); put(seed, site); sh(seed, "add", "-A"); sh(seed, "commit", "-q", "-m", `site\n\nBuilt from edbltn/exit12n ${baseline} by publisher.`);
