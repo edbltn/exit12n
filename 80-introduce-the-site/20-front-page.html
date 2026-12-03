@@ -226,7 +226,7 @@
 })();
 (function () {
   // How much the map holds so far; the line stays hidden if the count cannot be read.
-  var API = "https://exit12n-api-katze52zaq-uc.a.run.app/api";
+  var API = "https://exit12n-api-shield.eric-72c.workers.dev/api";
   fetch(API + "/submissions").then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (all) {
     if (!Array.isArray(all) || !all.length) return;
     var votes = all.reduce(function (n, s) { return n + (s.votes ? s.votes.length : 0); }, 0);

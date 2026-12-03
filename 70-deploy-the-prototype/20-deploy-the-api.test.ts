@@ -30,7 +30,7 @@ case "$1 $2" in
     case "$*" in *"value(status.url)"*) echo https://api.example.test ;; *"services describe"*) exit 1 ;; esac ;;   # no service before this one; its address after
 esac
 exit 0`);
-  fake("curl", `echo "curl $*" >> "${calls}"; echo '{"ok":true}'`);
+  fake("curl", `echo "curl $*" >> "${calls}"; echo '{"ok":true,"proxied":true}'`);
   const run = spawnSync("bash", [SCRIPT, "--env", env, "--deploy-only"], {
     env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME ?? root, ...vars },
     encoding: "utf8", timeout: 90_000,
@@ -82,6 +82,7 @@ describe("the session secret the API deploy mounts", () => {
     expect(prod.secrets).toEqual([
       "EXIT12N_DATABASE_URL=exit12n-database-url:latest", "VOTE_IDENTITY_SALT=exit12n-identity-salt:latest",
       "CLOUDFLARE_API_TOKEN=cloudflare-ai-token-prod:latest", "VOICE_LOG_READ_KEY=exit12n-voice-log-key:latest",
+      "EXIT12N_ORIGIN_SECRET=exit12n-origin-secret:latest",
     ]);
     // with Auth0 set, production and Riverside still mount none: an opt-in needs the secret named
     const auth = { AUTH0_DOMAIN: "city.example.auth0.com", AUTH0_CLIENT_ID: "abc" };
@@ -191,7 +192,7 @@ describe("a held-traffic canary", () => {
     expect(deployCall).toMatch(/--no-traffic/);
     expect(deployCall).toMatch(/--tag canary-/);
     expect(a.calls.some((call) => call.startsWith("run services update-traffic"))).toBe(false);
-    expect(a.calls.some((call) => /^curl -fsS https:\/\/canary-[^ ]+\/api\/health$/.test(call))).toBe(true);
+    expect(a.calls.some((call) => /https:\/\/canary-[^ ]+\/api\/health$/.test(call))).toBe(true);
   });
 
   it("keeps the ordinary deploy on latest traffic and its ordinary health address", () => {
@@ -199,4 +200,11 @@ describe("a held-traffic canary", () => {
     expect(script).toMatch(/if \[ "\$HOLD_TRAFFIC" = 0 \]; then\n    gcloud run services update-traffic .*--to-latest/);
     expect(script).toMatch(/local health_url="\$URL"/);
   });
+});
+
+it("keeps the production shield and origin lock on when a manual deploy omits overrides", () => {
+  const a = deploy("production");
+  expect(a.status, a.stderr).toBe(0);
+  expect(a.env.EXIT12N_ORIGIN_LOCK).toBe("on");
+  expect(a.secrets).toContain("EXIT12N_ORIGIN_SECRET=exit12n-origin-secret:latest");
 });

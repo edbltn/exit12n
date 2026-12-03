@@ -98,8 +98,15 @@ print(";".join(dict.fromkeys(found)), end="")' "$EXIT12N_ADMIN_EMAILS")" || { ec
   fi
 
 fi
-LOCK="${EXIT12N_ORIGIN_LOCK:-off}"
-SHIELD_URL="${EXIT12N_SHIELD_URL:-}"
+DEFAULT_LOCK=off
+DEFAULT_SHIELD=""
+if [ "$ENVIRONMENT" = production ]; then
+  DEFAULT_LOCK=on
+  DEFAULT_SHIELD="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["url"])' "$HERE/50-shield-the-api/production-endpoint.json")"
+fi
+LOCK="${EXIT12N_ORIGIN_LOCK:-$DEFAULT_LOCK}"
+# An explicitly empty URL with LOCK=off is the documented emergency rollback.
+SHIELD_URL="${EXIT12N_SHIELD_URL-$DEFAULT_SHIELD}"
 case "$LOCK" in on|off) ;; *) echo "EXIT12N_ORIGIN_LOCK is on or off, not '$LOCK'" >&2; exit 2 ;; esac
 HOLD_TRAFFIC="${EXIT12N_HOLD_TRAFFIC:-0}"
 case "$HOLD_TRAFFIC" in 0|1) ;; *) echo "EXIT12N_HOLD_TRAFFIC is 0 or 1, not '$HOLD_TRAFFIC'" >&2; exit 2 ;; esac
@@ -203,7 +210,7 @@ print(salt[0]["value"], end="")')" || { echo "Refusing to make a new salt for th
 ask() {
   local out
   for _ in 1 2 3 4 5 6; do
-    if out="$(curl -fsS "$1")"; then printf '%s' "$out"; return 0; fi
+    if out="$(curl -fsS --user-agent 'exit12n-deploy/1.0' "$1")"; then printf '%s' "$out"; return 0; fi
     sleep 5
   done
   return 1

@@ -34,3 +34,7 @@ The same with `_PRODUCTION`, `--env production` and `exit12n-origin-secret`. If 
 - `20-try-it-locally.mjs`: Run the locked API, today's API and the Worker under `wrangler dev` on this machine, check the lock, CORS, a live socket and one burst, and write the figures to `shield-local.json`.
 
 Also here: `wrangler.jsonc` (the Worker's name, origin per environment and its two rate-limit bindings).
+
+Production endpoint (X-03): `production-endpoint.json` is the shared public URL used by the map builder, front-page builder and root-site publisher. Production API deploys default to this shield with the origin lock on; an explicit `EXIT12N_ORIGIN_LOCK=off EXIT12N_SHIELD_URL=''` disables both for emergency rollback. Repository variables EXIT12N_SHIELD_URL_PRODUCTION and EXIT12N_ORIGIN_LOCK_PRODUCTION keep Actions aligned. Verify `/api/health` through the Worker reports `proxied:true` before enabling the lock. Use a descriptive User-Agent such as `exit12n-deploy/1.0` for automated workers.dev checks (Cloudflare Browser Integrity Check rejects default urllib signatures).
+
+Cloud Run ingress must remain `all` for this public Worker-to-run.app path: `internal` and `internal-and-cloud-load-balancing` do not admit an external Worker. The application secret lock rejects direct API requests before route/database work. A network-only perimeter would require a separate compatible load-balancer or authenticated-origin architecture. This rollout adds no zone routes and changes no DNS or proxy setting, including sphericalharmonics.org.

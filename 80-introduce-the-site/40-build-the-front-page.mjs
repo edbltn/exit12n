@@ -13,6 +13,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
+// Front-page reads and the map use one production API endpoint, with the same explicit build override.
+const api = process.env.EXIT12N_API_URL || JSON.parse(readFileSync(join(root, "70-deploy-the-prototype/50-shield-the-api/production-endpoint.json"), "utf8")).api;
+const apiUrl = new URL(api);
+if (apiUrl.protocol !== "https:" && !(apiUrl.protocol === "http:" && ["localhost", "127.0.0.1"].includes(apiUrl.hostname))) throw new Error("API URL must use HTTPS (or local HTTP)");
 const args = process.argv.slice(2);
 const out = args.find((a) => !a.startsWith("--") && args[args.indexOf(a) - 1] !== "--map");
 const map = args.includes("--map") ? args[args.indexOf("--map") + 1] : "/map/";
@@ -36,6 +40,7 @@ const page = (name) => readFileSync(name.startsWith("/") ? name : join(here, nam
   .replace("<!--RECEIVER-->", () => inline(handoff.receiverSource()))
   .replace("<!--DISPATCHER-->", () => inline(find.dispatcherSource(map)))
   .replace(/<!--FRAME:(\w+)-->/g, (_, part) => { if (!(part in frame)) throw new Error(`${name}: no frame part ${part}`); return frame[part]; })
+  .replace(/^  var API = ".*";$/m, () => `  var API = ${JSON.stringify(apiUrl.href.replace(/\/$/, "")).replaceAll("<", "\\u003c")};`)
   .replaceAll('href="/map/"', `href="${map}"`);
 
 mkdirSync(join(out, "data"), { recursive: true });

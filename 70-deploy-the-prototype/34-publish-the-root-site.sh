@@ -41,6 +41,8 @@ while [ $# -gt 0 ]; do
 done
 PAGE=https://exit12n.org/
 MAP=/map/
+API_URL="${EXIT12N_API_URL:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["api"])' "$ROOT/70-deploy-the-prototype/50-shield-the-api/production-endpoint.json")}"
+export EXIT12N_API_URL="$API_URL"
 PROTECTED=(results final CNAME .nojekyll README.md)
 OWNED=(index.html 404.html logo.png style data map)
 LEGACY=(assets build.json data-manifest.json draco 10-fetch-the-ground 15-scan-the-structures)
@@ -60,7 +62,7 @@ if [ -z "${EXIT12N_ROOT_BUILD:-}" ]; then
   BUILD_ID="$("$ROOT/70-deploy-the-prototype/05-name-the-build.sh")"
   echo "== building the root site $BUILD_ID ($COMMIT) for $PAGE"
   EXIT12N_DOMAIN_EXPORT=1 EXIT12N_BASE_PATH="$MAP" EXIT12N_FAST_LANE=off \
-    EXIT12N_API_URL="${EXIT12N_API_URL:-https://exit12n-api-katze52zaq-uc.a.run.app/api}" \
+    EXIT12N_API_URL="$API_URL" \
     bash "$ROOT/70-deploy-the-prototype/10-build-the-client.sh" --env production > "$WORK.build.log" 2>&1 || { tail -20 "$WORK.build.log"; exit 1; }
   rm -rf "$DIST"; mkdir -p "$DIST"; cp -R "$ROOT/dist/." "$DIST/"
 else
