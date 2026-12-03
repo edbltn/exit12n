@@ -103,13 +103,15 @@ async function run(kind) {
     const words = /Someone proposed an? .* (right there|\d+ m away), with 3 votes for it\./.test(s.text);
     // the strip is directly under the bar, as wide as it, and not in the window (2026-11-21): the nearby proposal's answers
     // come one at a time, the first "Link your vote to the nearby proposal" with its button; its X closes it
-    const answers = /Link your vote to the nearby proposal/.test(s.text) && /Link my vote/.test(s.text) && /Downvote the nearby proposal/.test(s.text) && /Downvote it/.test(s.text) && s.link && s.take && s.nearby && s.close && !s.inRail;
+    const answers = /Link your vote to the nearby proposal/.test(s.text) && /Link my vote/.test(s.text) && !/Downvote the nearby proposal/.test(s.text) && s.link && !s.take && s.nearby && s.close && !s.inRail;   // one box at a time (Eric, 12/2): the link first, the downvote once it is closed
     const placed = Math.abs(s.stripLeft - s.barLeft) < 1.5 && Math.abs(s.stripWidth - s.barWidth) < 1.5 && s.stripTop >= s.barBottom - 1 && s.stripTop - s.barBottom <= 12 && (!s.railShown || phone || s.railTop >= s.stripBottom - 0.5);
-    const ok = s.shown && words && answers && s.suggestion?.target === target.id && s.suggestion?.mine === mineId && p1 === p0 + 1 && placed && s.scrollW <= s.w && s.boxes === 2 && !!s.second && s.second.top >= s.bottom - 1 && (!s.railShown || s.railTop >= s.second.bottom - 0.5);   // the offer is two boxes, one under the other, never more, and clear of the sheet
+    const ok = s.shown && words && answers && s.suggestion?.target === target.id && s.suggestion?.mine === mineId && p1 === p0 + 1 && placed && s.scrollW <= s.w && s.boxes === 1 && !s.second && (!s.railShown || s.railTop >= s.bottom - 0.5);   // the offer is one box, never more (Eric, 12/2), and clear of the sheet
     say(`${kind}: Suggestion`, ok, `the strip under the bar says "${s.text.split("\n").find((l) => /nearby|Someone/.test(l)) ?? s.text.split("\n")[0]}" with its button and its X (Keep mine), as wide as the bar, my phase ${p0} to ${p1}`, JSON.stringify({ s, p0, p1 }));
   });
 
   await step(`${kind}: Downvote`, async () => {
+    await page.evaluate(() => document.getElementById("suggest-close")?.click());   // close the link: the downvote is the one box now
+    await need(page, "the downvote box", () => !!document.querySelector("#suggest-downvote"), null, 20_000);
     await page.evaluate(() => document.querySelector("#suggest-downvote").click());   // in the page: a loaded machine can spend the 12 s on a click's actionability waits
     await need(page, "the other bench selected", (id) => window.exit12n.state.selectedSubmissionId === id, target.id, 20_000);
     await settled(page);

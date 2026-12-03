@@ -1,11 +1,11 @@
 // node check-it-works/86-tie-the-suggestions.mjs --url http://127.0.0.1:<vite>/ --api <own votes API> [--shots dir] [--gl swiftshader|metal] [--area riverside]
 // Eric, 11/23 (item 8): "new suggestions should replace old ones, not stack into a backlog he has to X out. Add a color link so each
 // suggestion is visually tied to what it suggests on the map." At 1280 and at 390 (touch):
-//   Tie: a bench placed beside another voter's shows two boxes; each box carries a tie colour (the rule at its left edge, `--tie`),
-//     the first the accent, the second a light grey, the two different.
+//   Tie: a bench placed beside another voter's shows one box (Eric, 12/2: one suggestion at a time), carrying the first tie colour
+//     (the rule at its left edge, `--tie`), the accent.
 //   Replace: a second bench placed beside a different proposal takes the first's offer away: the strip's offer is about the second pair only.
 //   Nothing near: a bench placed away from everything leaves no nearby offer (the old one does not stay).
-//   No backlog: a bench placed between two proposals gets the nearest one's two boxes; closing both leaves no other offer behind.
+//   No backlog: a bench placed between two proposals gets the nearest one's offer, one box at a time; closing its two answers leaves no other offer behind.
 // Screenshots go to --shots (look at them: the dotted rings on the map are drawn, and read, by eye). Benches go to your own API under
 // voters of their own and are deleted at the end. Refuses the shared API (:5112). Run it under the machine-wide lock.
 import { chromium, devices } from "playwright";
@@ -79,17 +79,17 @@ async function run(kind) {
   let m1 = null, m2 = null;
   await step(`${kind}: Tie`, async () => {
     m1 = await place(-97.1, -104);
-    await need(page, "the offer", (id) => window.exit12n.state.suggestion?.mineId === id && !!document.getElementById("suggestions-2"), m1);
+    await need(page, "the offer", (id) => window.exit12n.state.suggestion?.mineId === id && !!document.getElementById("suggest-link"), m1);
     const s = await strip();
-    const ok = s.boxes === 2 && s.ties[0] === TIES[0].toLowerCase() && s.ties[1] === TIES[1] && s.ties[0] !== s.ties[1] && s.rule.every((r) => r === "3px") && s.offer.target === t1 && s.link && s.down && s.scrollW <= s.w;
-    say(`${kind}: Tie`, ok, `two boxes, rules ${s.ties.join(" and ")}, offer on the first proposal`, JSON.stringify(s));
+    const ok = s.boxes === 1 && s.ties[0] === TIES[0].toLowerCase() && s.rule.every((r) => r === "3px") && s.offer.target === t1 && s.link && !s.down && s.scrollW <= s.w;
+    say(`${kind}: Tie`, ok, `one box, rule ${s.ties[0]}, offer on the first proposal`, JSON.stringify(s));
     await shot(page, tag("1-pair-with-ties"));
   });
   await step(`${kind}: Replace`, async () => {
     m2 = await place(-97.1, -55);
-    await need(page, "the new offer", (id) => window.exit12n.state.suggestion?.mineId === id && !!document.getElementById("suggestions-2"), m2);
+    await need(page, "the new offer", (id) => window.exit12n.state.suggestion?.mineId === id && !!document.getElementById("suggest-link"), m2);
     const s = await strip();
-    say(`${kind}: Replace`, s.boxes === 2 && s.offer.target === t2 && s.offer.mine === m2 && s.ties[0] === TIES[0].toLowerCase(), "the second bench's pair took the first's place: one offer, about the second proposal", JSON.stringify(s));
+    say(`${kind}: Replace`, s.boxes === 1 && s.offer.target === t2 && s.offer.mine === m2 && s.ties[0] === TIES[0].toLowerCase(), "the second bench's pair took the first's place: one offer, about the second proposal", JSON.stringify(s));
     await shot(page, tag("2-replaced"));
   });
   await step(`${kind}: Nothing near`, async () => {
