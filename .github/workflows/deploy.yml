@@ -91,7 +91,12 @@ jobs:
           LOCK_PRODUCTION: ${{ vars.EXIT12N_ORIGIN_LOCK_PRODUCTION }}
           LOCK_STAGING: ${{ vars.EXIT12N_ORIGIN_LOCK_STAGING }}
         run: |
-          if [ "$ENVIRONMENT" = production ]; then url="$SHIELD_PRODUCTION" lock="$LOCK_PRODUCTION"; else url="$SHIELD_STAGING" lock="$LOCK_STAGING"; fi
+          if [ "$ENVIRONMENT" = production ]; then
+            url="${SHIELD_PRODUCTION:-$(python3 -c 'import json; print(json.load(open("70-deploy-the-prototype/50-shield-the-api/production-endpoint.json"))["url"])')}"
+            lock="${LOCK_PRODUCTION:-on}"
+          else
+            url="$SHIELD_STAGING" lock="$LOCK_STAGING"
+          fi
           echo "shield '${url:-none}', origin lock '${lock:-off}'"
           echo "url=${url%/}" >> "$GITHUB_OUTPUT"
           echo "lock=${lock:-off}" >> "$GITHUB_OUTPUT"

@@ -265,9 +265,9 @@ deploy() {
   if [ "$ACCOUNTS" = on ]; then
     local callback="${AUTH0_REDIRECT_URI:-}"
     if [ -z "$callback" ]; then
-      # where the page sends a login: the shield when there is one, else the service's own address (it has one once deployed)
-      local base="$SHIELD_URL"
-      [ -n "$base" ] || base="$(gcloud run services describe "$SERVICE" --region "$REGION" "${G[@]}" --format='value(status.url)' 2>/dev/null || true)"
+      # OAuth's exact GET login/callback handshakes stay on their registered origin and host-only cookie.
+      # The Worker redirects those two navigations; all data and code redemption remain shielded.
+      local base="$(gcloud run services describe "$SERVICE" --region "$REGION" "${G[@]}" --format='value(status.url)' 2>/dev/null || true)"
       if [ -z "$base" ]; then
         echo "accounts are on but $SERVICE has no address yet: deploy it once without the tenant, or set AUTH0_REDIRECT_URI" >&2; exit 2
       fi

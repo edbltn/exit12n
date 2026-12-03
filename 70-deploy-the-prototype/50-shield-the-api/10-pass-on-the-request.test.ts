@@ -171,3 +171,18 @@ describe("after review", () => {
     expect((await worker.fetch(at("/api/submissions", { method: "POST", body: "{}", headers: page }), e)).status).toBe(429);
   });
 });
+
+it("keeps only browser OAuth handshakes on the existing registered origin", async () => {
+  const calls = upstream();
+  const e = env();
+  const query = "?ticket=signed-ticket&returnTo=https%3A%2F%2Fexit12n.org%2Fmap%2F";
+  for (const path of ["/api/auth/login", "/api/auth/callback"]) {
+    const r = await worker.fetch(at(path + query, { headers: page }), e);
+    expect(r.status).toBe(302);
+    expect(r.headers.get("location")).toBe(e.ORIGIN + path + query);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+  }
+  expect(calls).toHaveLength(0);
+  await worker.fetch(at("/api/auth/redeem", { method: "POST", body: "{}", headers: page }), e);
+  expect(calls).toHaveLength(1);
+});

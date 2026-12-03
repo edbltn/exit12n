@@ -128,7 +128,11 @@ class OriginLock:
         if any(hmac.compare_digest(sent, s) for s in self.secrets):
             scope[PROXIED] = True
             return await self.app(scope, receive, send)
-        if not self.enforce or (scope["type"] == "http" and scope.get("path") in OPEN_PATHS):
+        # The browser's OAuth transaction stays on its existing registered origin and host-only cookie.
+        # These handlers still require their signed ticket / tx cookie, state and PKCE; redemption stays shielded.
+        oauth_handshake = scope["type"] == "http" and scope.get("method") == "GET" and scope.get("path") in (
+            "/api/auth/login", "/api/auth/callback")
+        if not self.enforce or oauth_handshake or (scope["type"] == "http" and scope.get("path") in OPEN_PATHS):
             return await self.app(scope, receive, send)
         if scope["type"] == "websocket":  # the socket's handshake has to be read before it can be refused
             await receive()

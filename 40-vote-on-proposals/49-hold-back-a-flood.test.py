@@ -333,3 +333,16 @@ def test_global_write_capacity_is_well_above_one_network():
     by_name = {r.name:r for r in hb.DEFAULT_RULES}
     assert by_name['writes from everyone'].limit >= 50 * by_name['writes from one address'].limit
     assert by_name['new drawings from everyone'].limit >= 50 * by_name['new drawings from one address'].limit
+
+
+def test_only_exact_get_oauth_handshakes_bypass_the_origin_secret(tmp_path, monkeypatch):
+    api = make_api(tmp_path, monkeypatch, SECRET)
+    c = TestClient(api.app)
+    for path in ['/api/auth/login', '/api/auth/callback']:
+        assert c.get(path).status_code != 403  # existing ticket/state handlers still validate the handshake
+        assert c.post(path).status_code == 403
+        assert c.get(path + '/').status_code == 403
+        assert c.get(path + '-other').status_code == 403
+    for path in ['/api/auth/start', '/api/auth/redeem', '/api/auth/logout', '/api/auth/fake', '/api/me', '/api/submissions']:
+        assert c.get(path).status_code == 403
+        assert c.post(path).status_code == 403
