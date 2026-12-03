@@ -644,12 +644,12 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   path), else "Move to a hotspot X m away" (X to 10 m under a km, "1.2 km" above; Eric, 11/21) with one button that flies there; for twelve seconds after I place an object near someone's (any
   kind; the gap between the two footprints no more than `LINK_NEAR_M` = 10 m or my larger side if that is more, whatever
   their shapes and turns; only what my turn lets me see; Eric, 11/21: "I never get a suggestion to link a vote"), that
-  proposal's two answers at once, two boxes one under the other, the offer to link my vote above "Downvote the nearby
-  proposal", both ahead of any vote in view and each with its own X (it stays until taken or closed; Eric, 11/21: "two
+  proposal's two answers one box at a time (Eric, 12/2: "only one suggestion modal at a time"), the offer to link my vote first, then "Downvote the nearby
+  proposal" once it is closed, both ahead of any vote in view and each with its own X (it stays until taken or closed; Eric, 11/21: "two
   suggestion boxes: one to downvote the thing I placed it on top of, another to link what I just placed to it"); the
   downvote casts my − on that proposal (one Undo step) and selects it, which opens its view; the X on the last box
   closes the offer ("keep mine"), then the next nearest such proposal's comes. Taking my + to the other instead is no
-  longer offered. Everywhere else the strip has one suggestion. Only ever one suggestion on screen: a new one replaces the one showing, and the
+  longer offered. Only ever one suggestion on screen, the nearby offer included: a new one replaces the one showing, and the
   replaced one may come back where it still applies. Verify: `check-it-works/86-suggest-instead.mjs`.
   A vote suggestion also has an Open proposal button after its + (Eric, 11/21: "instead of "go to proposal" ... a button to "open proposal""; id `suggest-open`, title and label "Open <name>", the arrow-leaving-a-box glyph, the bar's square size): it takes the Top list row's own path (`visit` in `30-draw-proposals/86-visit-the-proposals.ts`), so the proposal's view opens, the object is selected and the camera goes to it by the usual centring rule. The go-elsewhere and nearby-proposal suggestions have none. Once the view is open the proposal is the view's own and the suggestion leaves the strip (the next may come). Not run in a browser by the worker. Verify: `check-it-works/93-keep-the-strip.mjs` (its presence).
   The map outlines what the suggestion is about. Its words are the panes' sentence type, its quiet line their hint, its
@@ -660,7 +660,7 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses): a proposal in view I have not voted on, drawn at
   random (every eligible one equally likely whatever its votes; the draw holds still while it is eligible, also through a
   reload: `67-hold-the-pick.ts`), else another area with proposals, and for twelve seconds after I place near someone's object only that
-  proposal's two boxes (link my vote, downvote it; each with its X, "keep mine" when both are closed). The first is drawn whole, the rest a row each; the
+  proposal's two answers, one box at a time (link my vote, then downvote it; each with its X, "keep mine" when both are closed). The one box is drawn whole; the
   map outlines what they are about; a phone's peek shows the first on one line.
 - A newcomer at turn 0 is shown nothing of anyone else's anywhere: the list of every proposal holds only what the
   visitor's turn allows (40's `eligibleRows`), and each empty list says what to do (Top, My votes).

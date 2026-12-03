@@ -168,23 +168,23 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
     expect(html).not.toContain("suggest-link");
     expect(html.match(/id="suggestions"/g)).toHaveLength(1);
   });
-  it("draws a nearby offer as two boxes, one under the other, each with its own X, label and words, and no id twice", () => {
+  it("draws a nearby offer as one box, its first answer, with its X, label and words (Eric, 12/2: one suggestion at a time)", () => {
     const html = suggestionsHtml([link, instead]);
-    expect(html.match(/class="strip-suggest pair"/g)).toHaveLength(2);
-    expect(html.indexOf("suggest-link")).toBeLessThan(html.indexOf("suggest-downvote"));
-    for (const id of ["suggestions", "suggestions-2", "suggest-close", "suggest-close-2", "suggest-words", "suggest-words-2", "suggest-label", "suggest-label-2", "suggest-link", "suggest-downvote"]) expect(html.match(new RegExp(`id="${id}"`, "g")), id).toHaveLength(1);
-    expect(html).toMatch(/id="suggest-close-2" data-suggest="1"/);
-    expect(html).toMatch(/id="suggest-downvote" data-suggest="1">Downvote it</);
-    expect(suggestionsHtml([link, instead, s({})]).match(/class="strip-suggest/g), "never a third").toHaveLength(2);
+    expect(html.match(/class="strip-suggest"/g)).toHaveLength(1);
+    expect(html).toContain("suggest-link");
+    expect(html).not.toContain("suggest-downvote");
+    for (const id of ["suggestions", "suggest-close", "suggest-words", "suggest-label", "suggest-link"]) expect(html.match(new RegExp(`id="${id}"`, "g")), id).toHaveLength(1);
+    expect(html).not.toMatch(/-2"/);
+    expect(suggestionsHtml([link, instead, s({})]).match(/class="strip-suggest/g), "never a second").toHaveLength(1);
     expect(suggestionsHtml([s({}), link, instead]).match(/class="strip-suggest"/g), "a vote in view stands alone").toHaveLength(1);
   });
-  it("answers for the box pressed: the link box's button runs the link, the downvote box's the downvote", () => {
+  it("answers for the one box shown: the link box's button runs the link, and there is no second box to press", () => {
     const runLink = vi.fn(), runDown = vi.fn(), list = [{ ...link, run: runLink }, { ...instead, run: runDown }];
-    actionOf(list, "suggest-downvote", 1)?.();
-    expect(runDown).toHaveBeenCalledOnce(); expect(runLink).not.toHaveBeenCalled();
+    expect(actionOf(list, "suggest-downvote", 1)).toBeNull();
     actionOf(list, "suggest-link", 0)?.();
-    expect(runLink).toHaveBeenCalledOnce();
-    expect(actionOf(list, "suggest-close-2", 1)).toBeNull();
+    expect(runLink).toHaveBeenCalledOnce(); expect(runDown).not.toHaveBeenCalled();
+    actionOf([{ ...instead, run: runDown }], "suggest-downvote", 0)?.();   // once the link is closed, the downvote is the one box
+    expect(runDown).toHaveBeenCalledOnce();
   });
   it("has no Suggested label, no Keep mine and no panel row: the strip has the one line", () => {
     const html = suggestionsHtml([instead]);
@@ -279,18 +279,31 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
   const link = sug({ id: "link:m:b", kind: "link-my-vote", title: "Link your vote to the nearby proposal", actionLabel: "Link my vote", against: undefined, proposalIds: ["m", "b"] });
   const all = [vote, vote2, move, instead, link];
 
+  it("leaves exactly one box after two suggestions in a row, the newest (Eric, 12/2: \"only one suggestion modal at a time; when a new suggestion appears, auto-dismiss the previous one\")", () => {
+    const { mounted, shown, outlined } = strip();
+    const link2 = { ...link, id: "link:n:c", proposalIds: ["n", "c"] }, instead2 = { ...instead, id: "downvote:n:c", proposalIds: ["c"] };
+    mounted.show([vote]);
+    expect(shown()).toMatchObject({ boxes: 1, labels: 1, words: "Vote on Tree" });
+    mounted.show([link, instead]);     // a placement's offer appears: the vote's box goes, and the offer is one box
+    expect(shown()).toMatchObject({ boxes: 1, labels: 1, words: "Link your vote to the nearby proposal" });
+    expect(outlined.at(-1)).toEqual([{ ids: ["m", "b"], tie: 0 }]);
+    mounted.show([link2, instead2]);   // a second placement's offer appears: the first offer's box goes
+    expect(shown()).toMatchObject({ boxes: 1, labels: 1, words: "Link your vote to the nearby proposal" });
+    expect(outlined.at(-1)).toEqual([{ ids: ["n", "c"], tie: 0 }]);
+    expect(suggestionsHtml([link, instead]).match(/class="strip-suggest/g)).toHaveLength(1);
+  });
   it("shows one box for one suggestion, none for none, and a new one replaces the one showing", () => {
     const { mounted, shown } = strip();
     mounted.show([]);
     expect(shown()).toMatchObject({ boxes: 0, hidden: true });
     mounted.show([vote]);
     expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree", hidden: false });
-    mounted.show([link, instead]);   // a placement's offer arrives: it takes the place of the vote, as two boxes, one under the other
-    expect(shown()).toMatchObject({ boxes: 2, labels: 2, words: "Link your vote to the nearby proposal" });
+    mounted.show([link, instead]);   // a placement's offer arrives: it takes the place of the vote, as one box
+    expect(shown()).toMatchObject({ boxes: 1, labels: 1, words: "Link your vote to the nearby proposal" });
     mounted.show([vote]);            // the offer is over: the replaced one comes back, where it still applies
     expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree" });
   });
-  it("never shows more than one, but for a placement's offer, which is two, whatever the sequence of events and however long the list the chooser gives", () => {
+  it("never shows more than one, a placement's offer included, whatever the sequence of events and however long the list the chooser gives", () => {
     const { mounted, shown, outlined } = strip();
     let seed = 7;
     const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
@@ -298,7 +311,7 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
       const list = all.filter(() => next() < 0.45).sort(() => next() - 0.5);
       mounted.show(list);
       const now = shown();
-      const want = !list.length ? 0 : list[0]!.kind === "link-my-vote" || list[0]!.kind === "downvote-nearby" ? Math.min(2, list.filter((x) => x.kind === "link-my-vote" || x.kind === "downvote-nearby").length) : 1;
+      const want = list.length ? 1 : 0;
       expect(now.boxes, `after ${i} events, showing ${list.map((x) => x.id)}`).toBe(want);
       expect(now.labels).toBe(want);
       expect(now.hidden).toBe(!list.length);
@@ -306,10 +319,10 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
     }
     expect(outlined.length).toBeGreaterThan(0);
   });
-  it("outlines on the map only what the one shown is about, each box with its own tie", () => {
+  it("outlines on the map only what the one shown is about, with its tie", () => {
     const { mounted, outlined } = strip();
     mounted.show([link, instead]);
-    expect(outlined.at(-1)).toEqual([{ ids: ["m", "b"], tie: 0 }, { ids: ["b"], tie: 1 }]);
+    expect(outlined.at(-1)).toEqual([{ ids: ["m", "b"], tie: 0 }]);
     mounted.show([vote, vote2]);
     expect(outlined.at(-1)).toEqual([{ ids: ["t"], tie: 0 }]);
     mounted.show([move]);
@@ -317,14 +330,13 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
     mounted.show([]);
     expect(outlined.at(-1)).toEqual([]);
   });
-  it("marks each box of the strip with its tie colour, the one its ring on the map has; two boxes, two colours", () => {
-    const one = suggestionsHtml([vote]), two = suggestionsHtml([link, instead]);
+  it("marks the box of the strip with its tie colour, the one its ring on the map has", () => {
+    const one = suggestionsHtml([vote]), offer = suggestionsHtml([link, instead]);
     expect(one).toContain(`--tie:${TIE_COLOURS[0]}`);
-    expect(two).toContain(`--tie:${TIE_COLOURS[0]}`);
-    expect(two).toContain(`--tie:${TIE_COLOURS[1]}`);
-    expect(TIE_COLOURS[0]).not.toBe(TIE_COLOURS[1]);
+    expect(offer).toContain(`--tie:${TIE_COLOURS[0]}`);
+    expect(offer).not.toContain(`--tie:${TIE_COLOURS[1]}`);
   });
-  it("is one at a time, but the offer's two boxes, all the way from the map: a vote in view, then a placement's offers nearest first, then the vote again", () => {
+  it("is one at a time all the way from the map: a vote in view, then a placement's offers nearest first, then the vote again", () => {
     const proposals = [{ id: "t", name: "Tree", votes: 3, voted: false, at: { x: 800, y: 300 } }];
     const { mounted, shown } = strip();
     const draw = (f: Partial<MapFacts>, dismissed: string[] = []) => mounted.show(chooseSuggestions({ ...inputFrom(facts({ proposals, ...f, dismissed })), ...noop }));
@@ -332,12 +344,11 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
     expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree" });
     const nearby = { mineId: "m", targetId: "b1", targetName: "Add pedestrian bridge", distanceM: 4, targetVotes: 2 };
     draw({ nearby });
-    expect(shown()).toMatchObject({ boxes: 2, words: "Link your vote to the nearby proposal" });   // the offer to link outranks the vote in view
-    expect(shown().boxes).toBe(2);   // with the downvote under it
+    expect(shown()).toMatchObject({ boxes: 1, words: "Link your vote to the nearby proposal" });   // the offer to link outranks the vote in view, alone
     draw({ nearby }, ["link:m:b1"]);
     expect(shown()).toMatchObject({ boxes: 1, words: "Downvote the nearby proposal" });   // each closes on its own
     draw({ nearby: { ...nearby, targetId: "b2", distanceM: 9 } }, ["downvote:m:b1", "link:m:b1", "vote:b1"]);   // Keep mine: the next one, nearest first
-    expect(shown()).toMatchObject({ boxes: 2, words: "Link your vote to the nearby proposal" });
+    expect(shown()).toMatchObject({ boxes: 1, words: "Link your vote to the nearby proposal" });
     draw({ nearby: null }, ["downvote:m:b1", "link:m:b1", "vote:b1", "downvote:m:b2", "link:m:b2", "vote:b2"]);
     expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree" });
   });
