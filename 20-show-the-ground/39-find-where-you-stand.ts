@@ -13,11 +13,9 @@
 // moves. Where the camera's own figure stands on the map (73: Exit 12N from 2026-11-20) this mark is a pin, so that
 // there is one person on the map and not two; an area without that figure keeps the standing person.
 //
-// A wide fix (Eric, 2026-11-22: "always go to his location"; an iPad without GPS often answers to within a kilometre):
-// the button centres the map on it all the same and says the position is approximate; only past VAGUE_FIX_M (2 km) does
-// it say the fix is too wide. A fix whose centre falls just off the drawn area but whose circle reaches it (Eric, 11/22,
-// refused at W 116th St and Riverside Drive, 70 m inside the edge) is centred on the nearest point inside, also said to
-// be approximate. The page's own question at opening still moves nothing on such a fix.
+// A fix outside the drawn area stays outside: its uncertainty must never move it onto the nearest park.
+// On a tap, fresh high-accuracy readings are collected briefly, with the first good reading shown immediately.
+// The translucent disk represents the reported accuracy, not a guarantee of the phone's true position.
 //
 // And which way the visitor faces (Eric, 2026-11-16): a double tap on the same button turns the compass on. The map
 // then turns so that what is ahead of the phone is up, and keeps turning with the phone, until the button is tapped
@@ -335,7 +333,7 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
     if (!following || asked || document.hidden) return;
     asked = true;
     void askWhereYouAre(undefined, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 }).then((r) => {
-      if ("error" in r) return; // no answer this time: the figure stays where it was last seen
+      if ("error" in r || !averageFixes([r.fix])) return; // retain the last good position
       const s = standing(r);
       if (s.kind === "here") { figure.put(s.pose.x, s.pose.y, false); showAccuracy(r.fix, s.pose.x, s.pose.y); } else { figure.hide(); circle.visible = false; }
     }).finally(() => { asked = false; if (following && !document.hidden && next === null) next = setTimeout(follow, FOLLOW_EVERY_MS); });
@@ -362,7 +360,7 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
     else { if (mine && shownLine === mine) app.clearStatus(); mine = ""; } // found: the map and the figure say it
     figure.put(s.pose.x, s.pose.y, true);
     if ("fix" in r) showAccuracy(r.fix, s.pose.x, s.pose.y);
-    watch();
+    if (!asking) watch();
     flyTo(s.pose);
   };
   const find = (): void => {
@@ -374,7 +372,7 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
     const readings: Fix[] = [];
     if (next !== null) { clearTimeout(next); next = null; }
     let watchId: number | undefined, timer: ReturnType<typeof setTimeout> | undefined, got = false;
-    const finish = (): void => { if (watchId !== undefined) geo.clearWatch(watchId); if (timer) clearTimeout(timer); asking = false; button.removeAttribute("aria-busy"); if (following && !document.hidden && next === null) next = setTimeout(follow, FOLLOW_EVERY_MS); };
+    const finish = (): void => { if (watchId !== undefined) geo.clearWatch(watchId); if (timer) clearTimeout(timer); asking = false; button.removeAttribute("aria-busy"); if (got) watch(); if (following && !document.hidden && next === null) next = setTimeout(follow, FOLLOW_EVERY_MS); };
     try {
       watchId = geo.watchPosition(p => {
         const fix = { lat: p.coords.latitude, lon: p.coords.longitude, accuracyM: p.coords.accuracy };
