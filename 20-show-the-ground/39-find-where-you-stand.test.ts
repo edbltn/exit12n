@@ -239,16 +239,13 @@ describe("Eric at W 116th St and Riverside Drive (11/22, 40.8094, -73.9654): the
     expect(standingFrom({ fix: { lat: 40.80, lon: -73.99, accuracyM: 20 } }, toLocal, (x, y) => region.contains(x, y), START)).toEqual({ kind: "outside" });
     expect(standingFrom({ fix: { lat: 40.80, lon: -73.99, accuracyM: 1500 } }, toLocal, (x, y) => region.contains(x, y), START, (x, y) => region.nearestInside(x, y))).toEqual({ kind: "outside" });
   });
-  it("a fix whose centre falls just off the drawn area (100 m south-west of him, to within 150 m): centred on the nearest point inside, said to be approximate", () => {
+  it("a fix outside stays outside even when its accuracy circle reaches the area", () => {
     const [x, y] = toLocal(40.8094, -73.9654);
     const off = local.toLatLon(x! - 0.487 * 170, y! - 0.874 * 170);   // 170 m south-west: 100 m out past the edge
     const s = standingFrom({ fix: { lat: off.lat, lon: off.lon, accuracyM: 150 } }, toLocal, (px, py) => region.contains(px, py), START, (px, py) => region.nearestInside(px, py));
     const [ox, oy] = toLocal(off.lat, off.lon);
     expect(region.contains(ox!, oy!)).toBe(false);
-    expect(s.kind).toBe("here");
-    if (s.kind !== "here") return;
-    expect(region.contains(s.pose.x, s.pose.y)).toBe(true);
-    expect(s.approximateM).toBe(150);
+    expect(s).toEqual({ kind: "outside" });
     // its circle not reaching the drawn area (to within 20 m): outside, as before
     expect(standingFrom({ fix: { lat: off.lat, lon: off.lon, accuracyM: 20 } }, toLocal, (px, py) => region.contains(px, py), START, (px, py) => region.nearestInside(px, py))).toEqual({ kind: "outside" });
   });
@@ -256,5 +253,16 @@ describe("Eric at W 116th St and Riverside Drive (11/22, 40.8094, -73.9654): the
     const { pickWhereTheFigureStands } = await import("@draw-proposals/16-place-where-the-figure-stands");
     const [x, y] = toLocal(40.8094, -73.9654);
     expect(pickWhereTheFigureStands({ x: x!, y: y! }, { toLatLon: (a, b) => local.toLatLon(a, b), heightAt: () => 10, tierAt: (a, b) => region.tierAt(a, b) }).inRegion).toBe(true);
+  });
+});
+
+describe("location readings", () => {
+  it("weights precise readings and discards inaccurate readings", async () => {
+    const { averageFixes } = await import("./39-find-where-you-stand");
+    const fix = averageFixes([{ lat: 40.8, lon: -73.9, accuracyM: 10 }, { lat: 40.8001, lon: -73.9001, accuracyM: 20 }, { lat: 41, lon: -74, accuracyM: 500 }]);
+    expect(fix?.lat).toBeCloseTo(40.80002, 6);
+  });
+  it("does not snap an outside point to a nearby park", () => {
+    expect(standingFrom({ fix: { lat: 101, lon: 0, accuracyM: 20 } }, toLocal, inside, START, () => ({ x: 0, y: 100, outsideM: 1 }))).toEqual({ kind: "outside" });
   });
 });

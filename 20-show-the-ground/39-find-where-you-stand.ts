@@ -23,7 +23,7 @@
 // then turns so that what is ahead of the phone is up, and keeps turning with the phone, until the button is tapped
 // again or a hand turns the view (the rig's `follow`, 35). The first tap of a double tap acts at once like any single
 // tap, so nothing waits to see whether a second one comes.
-import { MathUtils } from "three";
+import { MathUtils, CircleGeometry, Mesh, MeshBasicMaterial } from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { Ground } from "./00-show-the-ground";
 import type { App } from "./05-keep-the-app-state";
@@ -49,6 +49,15 @@ export type Standing =
   | { kind: "denied" }
   | { kind: "unavailable" };
 
+/** Discard readings wider than 100 metres; weight by inverse variance. */
+export function averageFixes(readings: Fix[]): Fix | null {
+  const good = readings.filter(f => Number.isFinite(f.lat) && Number.isFinite(f.lon) && Number.isFinite(f.accuracyM) && f.accuracyM > 0 && f.accuracyM <= 100);
+  if (!good.length) return null;
+  const weights = good.map(f => 1 / f.accuracyM ** 2);
+  const total = weights.reduce((a, b) => a + b, 0);
+  return { lat: good.reduce((a, f, i) => a + f.lat * weights[i]!, 0) / total, lon: good.reduce((a, f, i) => a + f.lon * weights[i]!, 0) / total, accuracyM: Math.min(...good.map(f => f.accuracyM)) };
+}
+
 /** The part of `navigator.geolocation` this uses (so a test can stand in for it). */
 export interface GeoLike {
   getCurrentPosition(ok: (p: { coords: { latitude: number; longitude: number; accuracy: number } }) => void, fail: (e: { code: number }) => void, options?: object): void;
@@ -56,7 +65,7 @@ export interface GeoLike {
 
 /** The browser's answer as a fix, a refusal (the visitor or their settings said no) or a failure (no sensor, no
  *  answer in time, no geolocation in this browser). */
-export function askWhereYouAre(geo: GeoLike | undefined = typeof navigator === "undefined" ? undefined : navigator.geolocation, options: object = { enableHighAccuracy: true, timeout: 12_000, maximumAge: 30_000 }): Promise<GeoResult> {
+export function askWhereYouAre(geo: GeoLike | undefined = typeof navigator === "undefined" ? undefined : navigator.geolocation, options: object = { enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 }): Promise<GeoResult> {
   return new Promise<GeoResult>((resolve) => {
     if (!geo) { resolve({ error: "unavailable" }); return; }
     try {
@@ -72,20 +81,14 @@ export function askWhereYouAre(geo: GeoLike | undefined = typeof navigator === "
 /** What the answer means for the view: over the visitor inside the area (the area's first-view heading, at a walking
  *  distance), or why not. `toLocal` and `contains` are the ground's (lat/lon to local metres; whether a local point is on the board). */
 export function standingFrom(result: GeoResult, toLocal: (lat: number, lon: number) => readonly number[], contains: (x: number, y: number) => boolean, start: Pose,
-  nearestInside?: (x: number, y: number) => { x: number; y: number; outsideM: number } | null): Standing {
+  _nearestInside?: (x: number, y: number) => { x: number; y: number; outsideM: number } | null): Standing {
   if ("error" in result) return { kind: result.error };
   const { fix } = result;
   if (fix.accuracyM > VAGUE_FIX_M) return { kind: "vague", accuracyM: fix.accuracyM };
-  let [x = 0, y = 0] = toLocal(fix.lat, fix.lon), snapped = false;
-  if (!contains(x, y)) {
-    // the fix's centre is off the drawn area, but its circle reaches it (Eric, 11/22, at W 116th St and Riverside Drive,
-    // 70 m inside the edge): the nearest point inside, said to be approximate; a circle that does not reach is outside
-    const near = nearestInside?.(x, y);
-    if (!near || near.outsideM > fix.accuracyM) return { kind: "outside" };
-    [x, y, snapped] = [near.x, near.y, true];
-  }
+  const [x = 0, y = 0] = toLocal(fix.lat, fix.lon);
+  if (!contains(x, y)) return { kind: "outside" };
   const pose = { x, y, headingDeg: start.headingDeg, distance: Math.min(start.distance, STAND_DISTANCE_M) };
-  return fix.accuracyM > APPROXIMATE_FIX_M || snapped ? { kind: "here", pose, approximateM: fix.accuracyM } : { kind: "here", pose };
+  return fix.accuracyM > APPROXIMATE_FIX_M ? { kind: "here", pose, approximateM: fix.accuracyM } : { kind: "here", pose };
 }
 
 /** The status line for a fix the map was centred on although it is wide. */
@@ -314,6 +317,14 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
   const rig = ground.rig;
   const compass = followTheCompass(rig, (line) => app.status(line, "info"), (on) => button.setAttribute("aria-pressed", String(on)));
   const figure = standAFigure(ground, mark);
+  const circle = new Mesh(new CircleGeometry(1, 64), new MeshBasicMaterial({ color: 0x2878be, transparent: true, opacity: 0.18, depthWrite: false }));
+  circle.rotation.x = -Math.PI / 2;
+  circle.visible = false;
+  ground.scene.add(circle);
+  const showAccuracy = (fix: Fix, x: number, y: number): void => {
+    circle.position.set(x, ground.surfaceHeightAt(x, y) + 0.3, -y);
+    circle.scale.setScalar(fix.accuracyM); circle.visible = true; ground.requestRender();
+  };
   /** The figure follows the phone from the first position inside the area on (the camera does not: the view is the
    *  visitor's). It asks where the phone is every few seconds while the page is in sight, one question at a time,
    *  and never keeps a standing watch: a browser that is watching keeps every other question (a tap here, "put it
@@ -326,7 +337,7 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
     void askWhereYouAre(undefined, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 }).then((r) => {
       if ("error" in r) return; // no answer this time: the figure stays where it was last seen
       const s = standing(r);
-      if (s.kind === "here") figure.put(s.pose.x, s.pose.y, false); else figure.hide();
+      if (s.kind === "here") { figure.put(s.pose.x, s.pose.y, false); showAccuracy(r.fix, s.pose.x, s.pose.y); } else { figure.hide(); circle.visible = false; }
     }).finally(() => { asked = false; if (following && !document.hidden && next === null) next = setTimeout(follow, FOLLOW_EVERY_MS); });
   };
   const watch = (): void => { if (following) return; following = true; next = setTimeout(follow, FOLLOW_EVERY_MS); };
@@ -350,6 +361,7 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
     if (s.approximateM !== undefined) tell(sayApproximate(s.approximateM), "info");   // centred on all the same, and said so
     else { if (mine && shownLine === mine) app.clearStatus(); mine = ""; } // found: the map and the figure say it
     figure.put(s.pose.x, s.pose.y, true);
+    if ("fix" in r) showAccuracy(r.fix, s.pose.x, s.pose.y);
     watch();
     flyTo(s.pose);
   };
@@ -357,7 +369,24 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
     if (asking) return;
     asking = true; button.setAttribute("aria-busy", "true");
     tell(FINDING, "busy");
-    void askWhereYouAre(undefined, { enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 }).then(show).finally(() => { asking = false; button.removeAttribute("aria-busy"); });
+    const geo = navigator.geolocation;
+    if (!geo) { show({ error: "unavailable" }); asking = false; button.removeAttribute("aria-busy"); return; }
+    const readings: Fix[] = [];
+    if (next !== null) { clearTimeout(next); next = null; }
+    let watchId: number | undefined, timer: ReturnType<typeof setTimeout> | undefined, got = false;
+    const finish = (): void => { if (watchId !== undefined) geo.clearWatch(watchId); if (timer) clearTimeout(timer); asking = false; button.removeAttribute("aria-busy"); if (following && !document.hidden && next === null) next = setTimeout(follow, FOLLOW_EVERY_MS); };
+    try {
+      watchId = geo.watchPosition(p => {
+        const fix = { lat: p.coords.latitude, lon: p.coords.longitude, accuracyM: p.coords.accuracy };
+        if (fix.accuracyM > 100 || fix.accuracyM <= 0 || !Number.isFinite(fix.accuracyM)) return;
+        readings.push(fix);
+        const average = averageFixes(readings);
+        if (!average) return;
+        show({ fix: average });
+        if (!got) { got = true; if (timer) clearTimeout(timer); timer = setTimeout(finish, 4000); }
+      }, e => { if (!got) show({ error: e.code === 1 ? "denied" : "unavailable" }); finish(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 });
+      timer = setTimeout(() => { if (!got) show({ error: "unavailable" }); finish(); }, 12000);
+    } catch { show({ error: "unavailable" }); finish(); }
   };
 
   let lastTap: number | null = null, tapEndedCompass = false;
@@ -376,9 +405,11 @@ export function standWhereYouStand(app: App, ground: Ground, opening: Promise<Ge
 
   // Opening: the answer was asked for while the ground loaded; use it if it still helps.
   void opening.then((r) => {
+    if (asking) return;
     const s = standing(r);
     if (s.kind !== "here" || s.approximateM !== undefined) return;   // a wide fix moves nothing by itself: the button, asked, does
     figure.put(s.pose.x, s.pose.y, false);
+    if ("fix" in r) showAccuracy(r.fix, s.pose.x, s.pose.y);
     watch();
     if (willFlyOnOpen(location.search, rig.target, ground.start)) flyTo(s.pose);
   });
