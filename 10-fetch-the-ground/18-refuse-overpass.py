@@ -23,10 +23,10 @@ def is_overpass_host(host: str | None) -> bool:
 
 
 def is_overpass_url(url: str) -> bool:
-    """An Overpass host, or the shape every mirror shares: a path through `overpass` or ending in /api/interpreter."""
+    """An Overpass host, or the shape every mirror shares: a path ending in /api/interpreter (or .../tools/overpass/...)."""
     parts = urlsplit(str(url))
     path = parts.path.lower().rstrip("/")
-    return is_overpass_host(parts.hostname) or "/overpass" in path or path.endswith("/api/interpreter")
+    return is_overpass_host(parts.hostname) or "/tools/overpass" in path or path.endswith("/api/interpreter")
 
 
 def refuse(what: str) -> None:
@@ -66,7 +66,15 @@ def install() -> None:
             refuse(f"a request to {request.url}")
         return await real_async_send(self, request, *args, **kwargs)
 
-    socket.getaddrinfo, socket.create_connection = getaddrinfo, create_connection
+    real_connect = socket.socket.connect
+
+    @functools.wraps(real_connect)
+    def connect(self, address, *args, **kwargs):
+        if isinstance(address, tuple) and address and is_overpass_host(address[0] if isinstance(address[0], str) else None):
+            refuse(f"a connection to {address[0]!r}")
+        return real_connect(self, address, *args, **kwargs)
+
+    socket.getaddrinfo, socket.create_connection, socket.socket.connect = getaddrinfo, create_connection, connect
     httpx.Client.send, httpx.AsyncClient.send = send, async_send
     _wrap_hostname_layers()
 

@@ -23,15 +23,20 @@ from typing import Callable, NamedTuple
 
 import httpx
 
+import refuse_overpass
 from measure_in_local_metres import Box
+
+refuse_overpass.install()   # whoever reads OSM here is guarded against Overpass, in the pipeline as well as under pytest
 
 EXTRACT_URL = "https://download.geofabrik.de/north-america/us/new-york-latest.osm.pbf"
 EXTRACT_DIR = Path(os.environ.get("OSM_EXTRACT_DIR", "~/.local/state/osm-extracts")).expanduser()
 EXTRACT = EXTRACT_DIR / "new-york-latest.osm.pbf"
 #: names no person and no project: a download client's plain name
 USER_AGENT = "osm-extract-fetch/1.0"
-#: the clip reaches this far (degrees, ~500 m) past the box, so a way that only crosses the box is still in it
-CLIP_PAD_DEG = 0.005
+#: the clip reaches this far (degrees, ~2 km) past the box. osmium keeps a way only if one of its nodes is in the clip, so a way
+#: that crosses the box with no node within the pad is lost to the clip (the no-osmium full scan would find it): sparse long
+#: segments (coastline, big water outlines) are the only ones that long; 2 km covers every street, rail and bridge here.
+CLIP_PAD_DEG = 0.02
 
 
 class ExtractMissing(FileNotFoundError):
@@ -288,8 +293,11 @@ def ensure_extract(path: Path = EXTRACT, *, download: Callable[[str, Path], None
     """The extract, downloaded once (a plain User-Agent, a single request) and reused ever after; its date and md5 are
     written beside it as <name>.info.json."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    if not path.exists():
+    downloaded = not path.exists()
+    if downloaded:
         download(EXTRACT_URL, path)
+    if downloaded:
+        info_path(path).unlink(missing_ok=True)   # a new file gets a new date and md5, never the old file's
     if not info_path(path).exists():
         md5, remote = _md5(path), md5_of_remote(EXTRACT_URL)
         if remote and remote != md5:

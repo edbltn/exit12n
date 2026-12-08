@@ -139,3 +139,27 @@ def test_the_readers_output_feeds_the_real_callers(tmp_path):
     site = local.read_osm(BOX, [local.way({"railway": ("rail", "subway", "light_rail")}), local.node({"natural": "tree"})], extract=FIXTURE, clip_dir=tmp_path)
     rails = rails_from_osm(site, ORIGIN)
     assert [(r["id"], r["cover"], r["name"]) for r in rails] == [(105, "bridge", "Hudson Line")]
+
+
+def test_a_way_crossing_the_box_from_beyond_the_clip_pad_is_still_found_with_or_without_osmium(tmp_path, monkeypatch):
+    """One long segment, both nodes ~1.2 km out: inside the pad, so the clip keeps it and the answer matches the full scan."""
+    osm = tmp_path / "long.osm"
+    lat = ORIGIN[0]
+    osm.write_text(f'''<?xml version="1.0"?><osm version="0.6">
+<node id="1" lat="{lat}" lon="{ORIGIN[1] - 1200 / 84_300}"/><node id="2" lat="{lat}" lon="{ORIGIN[1] + 1200 / 84_300}"/>
+<way id="10"><nd ref="1"/><nd ref="2"/><tag k="highway" v="primary"/></way></osm>''')
+    clauses = [local.way({"highway": True})]
+    clipped = local.read_osm(BOX, clauses, extract=osm, clip_dir=tmp_path / "c")["elements"]
+    monkeypatch.setattr(local.shutil, "which", lambda name: None)
+    scanned = local.read_osm(BOX, clauses, extract=osm, clip_dir=tmp_path / "d")["elements"]
+    assert ids(clipped, "way") == ids(scanned, "way") == [10]
+
+
+def test_a_redownloaded_extract_gets_a_fresh_info_file(tmp_path):
+    target = tmp_path / "new-york-latest.osm.pbf"
+    local.ensure_extract(target, download=lambda url, dest: dest.write_bytes(b"old"), md5_of_remote=lambda url: None)
+    first = json.loads(local.info_path(target).read_text())
+    target.unlink()
+    local.ensure_extract(target, download=lambda url, dest: dest.write_bytes(b"newer bytes"), md5_of_remote=lambda url: None)
+    second = json.loads(local.info_path(target).read_text())
+    assert first["size"] == 3 and second["size"] == 11 and first["md5"] != second["md5"]

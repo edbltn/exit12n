@@ -274,7 +274,7 @@ def fetch_study_area_pieces(client: httpx.Client) -> tuple[dict, dict[str, str]]
     def state_line() -> list[dict]:
         d = local_osm.read_relation_ways(STATE_LINE_RELATION, STUDY_BOX)
         out = [{"osmWay": e["id"], "line": [[p["lon"], p["lat"]] for p in e["geometry"]]} for e in d["elements"] if e["type"] == "way"]
-        assert out, "no state-line ways"
+        assert len(out) >= len(copy["stateLine"]), f"only {len(out)} of the {len(copy['stateLine'])} state-line ways: the extract is partial"
         return out
 
     def landmarks() -> list[dict]:

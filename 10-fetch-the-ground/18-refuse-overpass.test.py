@@ -22,7 +22,13 @@ def guarded(monkeypatch):
     looked_up: list = []
     monkeypatch.setattr(socket, "getaddrinfo", lambda host, *a, **k: looked_up.append(host) or [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 9))])
     monkeypatch.setattr(socket.socket, "connect", lambda self, *a, **k: opened.append(a))
-    monkeypatch.setattr(httpx.Client, "send", httpx.Client.send)   # so teardown restores whatever install() wraps
+    import http.client
+    import requests.adapters
+    import urllib3.connection
+    for owner, name in ((httpx.Client, "send"), (httpx.AsyncClient, "send"), (socket, "gethostbyname"), (socket, "create_connection"),
+                        (socket.socket, "connect"), (http.client.HTTPConnection, "connect"), (urllib3.connection.HTTPConnection, "_new_conn"),
+                        (requests.adapters.HTTPAdapter, "send")):
+        monkeypatch.setattr(owner, name, getattr(owner, name))   # so teardown restores whatever install() wraps
     monkeypatch.setattr(refuse_overpass, "_installed", False)
     refuse_overpass.install()
     return opened, looked_up
@@ -57,10 +63,11 @@ def test_other_hosts_still_resolve(guarded):
 
 
 def test_install_twice_does_not_stack_wrappers(guarded):
+    import http.client
     refuse_overpass.install()
+    seen = (socket.getaddrinfo, socket.gethostbyname, http.client.HTTPConnection.connect, httpx.Client.send)
     refuse_overpass.install()
-    assert getattr(socket.getaddrinfo, "__wrapped__", None) is not None
-    assert not hasattr(socket.getaddrinfo.__wrapped__, "__wrapped__")
+    assert (socket.getaddrinfo, socket.gethostbyname, http.client.HTTPConnection.connect, httpx.Client.send) == seen
 
 
 def test_the_whole_test_session_is_guarded():
@@ -87,3 +94,23 @@ def test_a_library_that_swaps_the_hostname_for_an_ip_in_getaddrinfo_is_still_ref
     with pytest.raises(OverpassRefused):
         urllib.request.urlopen("https://lz4.overpass-api.de/api/status", timeout=1)
     assert opened == [] and "203.0.113.9" not in looked_up
+
+
+def test_a_raw_socket_connect_by_name_is_refused_and_a_github_page_about_overpass_is_not(guarded):
+    opened, _ = guarded
+    with pytest.raises(OverpassRefused):
+        socket.socket().connect(("overpass-api.de", 443))
+    assert opened == []
+    assert not refuse_overpass.is_overpass_url("https://github.com/drolbr/Overpass-API")
+    assert refuse_overpass.is_overpass_url("https://maps.mail.ru/osm/tools/overpass/api/interpreter")
+
+
+def test_importing_the_osm_reader_or_the_sources_installs_the_guard():
+    """The pipeline (not just pytest's conftest) must be guarded: whoever runs 00-fetch-the-ground imports these."""
+    import subprocess
+    import sys
+    code = ("import sys; sys.path.insert(0, '10-fetch-the-ground'); import read_the_sources, socket, httpx;"
+            "assert getattr(socket.getaddrinfo, '__wrapped__', None) is not None, 'guard missing';"
+            "import refuse_overpass; refuse_overpass.OverpassRefused")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=str(__import__("pathlib").Path(__file__).resolve().parents[1]))
+    assert r.returncode == 0, r.stderr
