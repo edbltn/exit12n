@@ -1,0 +1,70 @@
+"""Refuse every Overpass server. overpass-api.de answered "permanently banned" for this Mac on 2026-12-08, and the
+other public mirrors are not ours to lean on: OpenStreetMap is read from the local Geofabrik extract
+(21-read-the-local-osm.py) instead. `install()` makes any request to an Overpass host raise `OverpassRefused` before a
+name lookup or a socket opens, whichever library asks (httpx, requests, urllib, osmnx, a raw socket)."""
+from __future__ import annotations
+
+import functools
+import socket
+from urllib.parse import urlsplit
+
+import httpx
+
+WHERE_TO_LOOK = "Overpass is not used here: read OpenStreetMap from the local extract (read_the_local_osm.read_osm / ensure_extract)."
+_installed = False
+
+
+class OverpassRefused(RuntimeError):
+    """Not an OSError on purpose: a client library turns OSErrors into 'connection failed' and retries the next mirror."""
+
+
+def is_overpass_host(host: str | None) -> bool:
+    return bool(host) and "overpass" in host.lower().rstrip(".")
+
+
+def is_overpass_url(url: str) -> bool:
+    """An Overpass host, or the shape every mirror shares: a path through `overpass` or ending in /api/interpreter."""
+    parts = urlsplit(str(url))
+    path = parts.path.lower().rstrip("/")
+    return is_overpass_host(parts.hostname) or "/overpass" in path or path.endswith("/api/interpreter")
+
+
+def refuse(what: str) -> None:
+    raise OverpassRefused(f"refusing {what}. {WHERE_TO_LOOK}")
+
+
+def install() -> None:
+    """Idempotent: wrap name lookups, socket connections and httpx's send once."""
+    global _installed
+    if _installed:
+        return
+    _installed = True
+    real_getaddrinfo, real_create_connection = socket.getaddrinfo, socket.create_connection
+    real_send, real_async_send = httpx.Client.send, httpx.AsyncClient.send
+
+    @functools.wraps(real_getaddrinfo)
+    def getaddrinfo(host, *args, **kwargs):
+        if isinstance(host, (str, bytes)) and is_overpass_host(host.decode() if isinstance(host, bytes) else host):
+            refuse(f"a name lookup of {host!r}")
+        return real_getaddrinfo(host, *args, **kwargs)
+
+    @functools.wraps(real_create_connection)
+    def create_connection(address, *args, **kwargs):
+        if is_overpass_host(address[0] if isinstance(address[0], str) else None):
+            refuse(f"a connection to {address[0]!r}")
+        return real_create_connection(address, *args, **kwargs)
+
+    @functools.wraps(real_send)
+    def send(self, request, *args, **kwargs):
+        if is_overpass_url(str(request.url)):
+            refuse(f"a request to {request.url}")
+        return real_send(self, request, *args, **kwargs)
+
+    @functools.wraps(real_async_send)
+    async def async_send(self, request, *args, **kwargs):
+        if is_overpass_url(str(request.url)):
+            refuse(f"a request to {request.url}")
+        return await real_async_send(self, request, *args, **kwargs)
+
+    socket.getaddrinfo, socket.create_connection = getaddrinfo, create_connection
+    httpx.Client.send, httpx.AsyncClient.send = send, async_send

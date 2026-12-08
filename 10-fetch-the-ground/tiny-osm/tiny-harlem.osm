@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="hand-made for tests">
+<node id="1" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.81765" lon="-73.96163"/>
+<node id="2" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.81765" lon="-73.961274"><tag k="highway" v="crossing"/><tag k="crossing" v="marked"/></node>
+<node id="3" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.81765" lon="-73.960918"><tag k="highway" v="traffic_signals"/></node>
+<node id="4" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.81765" lon="-73.960563"/>
+<node id="5" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.817111" lon="-73.962223"/>
+<node id="6" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.817111" lon="-73.961037"/>
+<node id="7" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.817111" lon="-73.959851"/>
+<node id="8" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.818369" lon="-73.965782"/>
+<node id="9" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.818369" lon="-73.956292"/>
+<node id="10" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.825735" lon="-73.950361"/>
+<node id="11" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.825735" lon="-73.949175"/>
+<node id="12" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.818548" lon="-73.962223"/>
+<node id="13" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.818548" lon="-73.961749"/>
+<node id="14" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.816572" lon="-73.962698"/>
+<node id="15" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.816572" lon="-73.961037"/>
+<node id="16" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.816572" lon="-73.959376"/>
+<node id="17" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.817919" lon="-73.960681"><tag k="natural" v="tree"/><tag k="species" v="Quercus"/></node>
+<node id="18" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.835616" lon="-73.937312"><tag k="natural" v="tree"/></node>
+<node id="19" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.81783" lon="-73.960325"/>
+<node id="20" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.81783" lon="-73.959969"/>
+<node id="21" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.818099" lon="-73.959969"/>
+<node id="22" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.818099" lon="-73.960325"/>
+<node id="23" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.818458" lon="-73.9608"/>
+<node id="24" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.818458" lon="-73.959614"/>
+<node id="25" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.818908" lon="-73.959614"/>
+<node id="26" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.818908" lon="-73.9608"/>
+<node id="27" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.818593" lon="-73.960444"/>
+<node id="28" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.818593" lon="-73.960088"/>
+<node id="29" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.818773" lon="-73.960088"/>
+<node id="30" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.818773" lon="-73.960444"/>
+<node id="31" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.816392" lon="-73.962816"/>
+<node id="32" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.816392" lon="-73.962223"/>
+<node id="33" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.816392" lon="-73.96163"/>
+<node id="34" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.817381" lon="-73.960325"/>
+<node id="35" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.817381" lon="-73.959969"/>
+<node id="36" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.81756" lon="-73.959969"/>
+<node id="37" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.81756" lon="-73.960325"/>
+<node id="38" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.823938" lon="-73.952733"/>
+<node id="39" version="1" timestamp="2026-12-01T00:00:00Z" lat="40.823938" lon="-73.952022"/>
+<way id="100" version="1" timestamp="2026-12-01T00:00:00Z"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><tag k="highway" v="footway"/><tag k="footway" v="sidewalk"/></way>
+<way id="101" version="1" timestamp="2026-12-01T00:00:00Z"><nd ref="5"/><nd ref="6"/><nd ref="7"/><tag k="highway" v="primary"/><tag k="name" v="Riverside Drive"/><tag k="lanes" v="2"/><tag k="oneway" v="yes"/></way>
+<way id="102" version="1" timestamp="2026-12-01T00:00:00Z"><nd ref="8"/><nd ref="9"/><tag k="highway" v="residential"/><tag k="name" v="Crossing Street"/></way>
+<way id="103" version="1" timestamp="2026-12-01T00:00:00Z"><nd ref="10"/><nd ref="11"/><tag k="highway" v="primary"/><tag k="name" v="Far Away Avenue"/></way>
+<way id="104" version="1" timestamp="2026-12-01T00:00:00Z"><nd ref="12"/><nd ref="13"/><tag k="barrier" v="retaining_wall"/></way>
+<way id="105" version="1" timestamp="2026-12-01T00:00:00Z"><nd ref="14"/><nd ref="15"/><nd ref="16"/><tag k="railway" v="rail"/><tag k="bridge" v="viaduct"/><tag k="name" v="Hudson Line"/><tag k="operator" v="Amtrak"/></way>
+<way id="106" version="1" timestamp="2026-12-01T00:00:00Z"><nd ref="19"/><nd ref="20"/><nd ref="21"/><nd ref="22"/><nd ref="19"/><tag k="leisure" v="pitch"/><tag k="sport" v="basketball"/></way>
+<way id="107" version="1" timestamp="2026-12-01T00:00:00Z"><nd ref="23"/><nd ref="24"/><nd ref="25"/><nd ref="26"/><nd ref="23"/></way>
+<way id="108" version="1" timestamp="2026-12-01T00:00:00Z"><nd ref="27"/><nd ref="28"/><nd ref="29"/><nd ref="30"/><nd ref="27"/></way>
+<way id="109" version="1" timestamp="2026-12-01T00:00:00Z"><nd ref="31"/><nd ref="32"/></way>
+<way id="110" version="1" timestamp="2026-12-01T00:00:00Z"><nd ref="32"/><nd ref="33"/></way>
+<way id="111" version="1" timestamp="2026-12-01T00:00:00Z"><nd ref="34"/><nd ref="35"/><nd ref="36"/><nd ref="37"/><nd ref="34"/><tag k="building" v="yes"/><tag k="name" v="Tiny Hall"/></way>
+<way id="112" version="1" timestamp="2026-12-01T00:00:00Z"><nd ref="38"/><nd ref="39"/><tag k="highway" v="service"/></way>
+<relation id="200" version="1" timestamp="2026-12-01T00:00:00Z"><member type="way" ref="107" role="outer"/><member type="way" ref="108" role="inner"/><tag k="type" v="multipolygon"/><tag k="leisure" v="playground"/><tag k="name" v="Tiny Playground"/></relation>
+<relation id="201" version="1" timestamp="2026-12-01T00:00:00Z"><member type="way" ref="109" role=""/><member type="way" ref="110" role=""/><tag k="type" v="boundary"/><tag k="boundary" v="administrative"/><tag k="name" v="Tiny State Line"/></relation>
+</osm>

@@ -850,7 +850,7 @@ def play_kind(tags: dict) -> str | None:
 
 
 def play_areas_from_elements(elements: list[dict], frame: Frame) -> list[dict]:
-    """Overpass elements (closed ways, and multipolygons' outer and inner ways, with geometry) as play areas."""
+    """OSM elements (closed ways, and multipolygons' outer and inner ways, with geometry; Overpass's `out geom` shape) as play areas."""
     def ring_of(geometry: list[dict]) -> list[tuple[float, float]] | None:
         if len(geometry) < 4 or (geometry[0]["lat"], geometry[0]["lon"]) != (geometry[-1]["lat"], geometry[-1]["lon"]):
             return None
@@ -873,27 +873,24 @@ def play_areas_from_elements(elements: list[dict], frame: Frame) -> list[dict]:
     return out
 
 
+def play_clauses() -> list:
+    """What the play-areas query asks of OSM: pitches and playgrounds (ways and multipolygons), pedestrian areas and squares."""
+    import read_the_local_osm as local_osm
+    return [local_osm.way({"leisure": ("pitch", "playground")}), local_osm.relation({"leisure": ("pitch", "playground")}),
+            local_osm.way({"highway": "pedestrian", "area": "yes"}), local_osm.way({"area:highway": "pedestrian"}), local_osm.way({"place": "square"})]
+
+
 def play_areas(out: Path, ground: Path, frame: Frame) -> list[dict]:
     """OSM's courts, pitches, playgrounds and plazas over the streets' box, from data/play-areas.json, which the
-    first run fetches from Overpass (delete it to fetch again)."""
+    first run reads from the local OSM extract (delete it to read again)."""
     path = out / "play-areas.json"
     if not path.exists():
-        import httpx
-        from read_the_sources import overpass
+        import read_the_local_osm as local_osm
+        from measure_in_local_metres import Box
         w, s, e, n = json.loads((ground / "streets.json").read_text())["bboxLonLat"]
-        b = f"({s},{w},{n},{e})"
-        q = f"""[out:json][timeout:120];
-(
-  way["leisure"~"^(pitch|playground)$"]{b};
-  relation["leisure"~"^(pitch|playground)$"]{b};
-  way["highway"="pedestrian"]["area"="yes"]{b};
-  way["area:highway"="pedestrian"]{b};
-  way["place"="square"]{b};
-);
-out geom;"""
-        with httpx.Client(timeout=180, headers={"User-Agent": "exit12n (street surfaces)"}) as client:
-            areas = play_areas_from_elements(overpass(q, client)["elements"], frame)
-        data = {"origin": {"lat": frame.origin[0], "lon": frame.origin[1]}, "source": "OpenStreetMap via Overpass", "areas": areas}
+        osm = local_osm.read_osm(Box(w, s, e, n), play_clauses())
+        areas = play_areas_from_elements(osm["elements"], frame)
+        data = {"origin": {"lat": frame.origin[0], "lon": frame.origin[1]}, "source": osm["source"]["label"], "areas": areas}
         PlayAreasFile.model_validate(data)
         path.write_text(json.dumps(data, separators=(",", ":")))
     return PlayAreasFile.model_validate_json(path.read_text()).model_dump()["areas"]
@@ -954,7 +951,7 @@ def street_names(streets: dict, frame: Frame) -> dict:
             pts = simplify(np.asarray(chain, float), 2.0)
             if len(pts) > 1 and np.hypot(*np.diff(pts, axis=0).T).sum() > 20:
                 out.append({"name": name, "kind": kind, "pts": [(round(float(x), 1), round(float(y), 1)) for x, y in pts]})
-    return {"origin": {"lat": frame.origin[0], "lon": frame.origin[1]}, "source": "OpenStreetMap via Overpass (10-fetch-the-ground/data/streets.json)",
+    return {"origin": {"lat": frame.origin[0], "lon": frame.origin[1]}, "source": "OpenStreetMap, from 10-fetch-the-ground/data/streets.json",
             "streets": out}
 
 
@@ -1017,7 +1014,7 @@ def lay_streets(out: Path, ground: Path, frame: Frame, lines_only: bool = False)
     sources = {"roadbed, median, sidewalk": "NYC Planimetrics in 10-fetch-the-ground/data/planimetrics.json",
                "footway, markings": "OpenStreetMap in 10-fetch-the-ground/data/streets.json",
                "lawn, water": f"step 65's {wide['file']} (OSM lawns off the LiDAR canopy; the river)",
-               "tennis, basketball, pitch, playground, plaza": "OpenStreetMap via Overpass in play-areas.json",
+               "tennis, basketball, pitch, playground, plaza": "OpenStreetMap (local extract) in play-areas.json",
                "heights": "10-fetch-the-ground's heights.json and heights-middle.json (bilinear)",
                "board": "region.json's neighbourhood outline"}
 

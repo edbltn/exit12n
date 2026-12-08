@@ -27,7 +27,7 @@ These are in `data/`, which is gitignored:
 - `surfaces.json`, `surfaces.png`, `surfaces-middle.png` (each `.png` with a `.gz`): the ground's surface classes, see below (the streets read the lawns and the river from them; the viewer no longer does).
 - `surfaces-ground.json` with `surfaces-ground.i16` and `.u16` and `surfaces-lines.json` with `surfaces-lines.i16` and `.u16` (each binary with a `.gz`): the streets' meshes and markings for the viewer, see "The streets".
 - `street-names.json`: OpenStreetMap's named streets as chained centrelines (local metres), for the names the viewer lays on the ground.
-- `play-areas.json`: OpenStreetMap's tennis and basketball courts, other pitches, playgrounds, pedestrian areas and squares as rings in local metres, fetched once from Overpass by `70-lay-the-streets.py` (delete it to fetch again).
+- `play-areas.json`: OpenStreetMap's tennis and basketball courts, other pitches, playgrounds, pedestrian areas and squares as rings in local metres, read once from the local OpenStreetMap extract by `70-lay-the-streets.py` (delete it to read again).
 - `scan.json`: counts, tiles, flight dates, timings, sanity numbers, sources and unit conversions.
 - `tiles/`: the per-tile rasters that make a rerun cheap.
 

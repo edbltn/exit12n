@@ -16,7 +16,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 
 from measure_in_local_metres import Box, LatLon, local_xy
-from read_the_sources import overpass
+import read_the_local_osm as local_osm
 
 PLANIMETRICS = {"roadbed": "i36f-5ih7", "sidewalk": "52n9-sdep", "median": "ees7-4ufv"}
 SOCRATA = "https://data.cityofnewyork.us/resource/{}.geojson"
@@ -118,7 +118,7 @@ def write_planimetrics(path: Path, data: dict) -> None:
 
 
 def streets_from_elements(elements: list[dict], box: Box, origin: LatLon) -> dict:
-    """Overpass elements (ways with geometry, nodes) as streets.json's shape."""
+    """OSM elements (ways with geometry, nodes; Overpass's `out geom` shape, which read_the_local_osm gives) as streets.json's shape."""
     ways, crossings, signals = [], [], []
     yes = lambda v: v in ("yes", "true", "1", "-1")
     for e in elements:
@@ -141,22 +141,21 @@ def streets_from_elements(elements: list[dict], box: Box, origin: LatLon) -> dic
                      "footway": t.get("footway"), "bridge": yes(t.get("bridge", "")), "tunnel": yes(t.get("tunnel", "")),
                      "pts": [tuple(round(v, 2) for v in local_xy(p["lat"], p["lon"], origin)) for p in e["geometry"]], "nodes": e.get("nodes", [])})
     return {"origin": {"lat": origin[0], "lon": origin[1]}, "bboxLonLat": [box.west, box.south, box.east, box.north],
-            "source": "OpenStreetMap via Overpass", "ways": ways, "crossings": crossings, "signals": signals}
+            "source": local_osm.source_label(), "ways": ways, "crossings": crossings, "signals": signals}
 
 
-def fetch_streets(box: Box, client: httpx.Client, origin: LatLon) -> dict:
-    """OSM's streets, paths, crossings, signals and retaining walls over the box (a few MB)."""
-    b = f"({box.south},{box.west},{box.north},{box.east})"
-    roads = "|".join(ROAD_KINDS + PATH_KINDS + ("service",))
-    q = f"""[out:json][timeout:180];
-(
-  way["highway"~"^({roads})$"]{b};
-  way["barrier"="retaining_wall"]{b};
-  node["highway"~"^(crossing|traffic_signals)$"]{b};
-  node["crossing"]{b};
-);
-out geom;"""
-    data = streets_from_elements(overpass(q, client)["elements"], box, origin)
+#: what the streets query asks of OSM: streets and paths, retaining walls, crossings and signals
+STREET_CLAUSES = [
+    local_osm.way({"highway": ROAD_KINDS + PATH_KINDS + ("service",)}),
+    local_osm.way({"barrier": "retaining_wall"}),
+    local_osm.node({"highway": ("crossing", "traffic_signals")}),
+    local_osm.node({"crossing": True}),
+]
+
+
+def fetch_streets(box: Box, origin: LatLon) -> dict:
+    """OSM's streets, paths, crossings, signals and retaining walls over the box (a few MB), from the local extract."""
+    data = streets_from_elements(local_osm.read_osm(box, STREET_CLAUSES)["elements"], box, origin)
     print(f"streets {len(data['ways'])} ways, {len(data['crossings'])} crossings, {len(data['signals'])} signals", flush=True)
     return data
 

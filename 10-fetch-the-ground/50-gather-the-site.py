@@ -6,6 +6,7 @@ railways as `rails`, with their tags and cover (open, tunnel or bridge).
 """
 from __future__ import annotations
 
+import read_the_local_osm as local_osm
 from measure_in_local_metres import FEET, local_xy
 from read_the_sources import polygons_of, rails_from_osm
 
@@ -94,5 +95,5 @@ def build_site(ramp: dict[int, list[list[float]]], ramp_source: str, buffer_m: f
             elif closed:
                 kind = t.get("natural") or t.get("landuse") or t.get("leisure")
                 site["features"].append({"kind": kind, "name": t.get("name"), "ring": pts})
-        site["sources"]["bridges"] = site["sources"]["features"] = site["sources"]["rails"] = "OpenStreetMap via Overpass"
+        site["sources"]["bridges"] = site["sources"]["features"] = site["sources"]["rails"] = local_osm.source_label()
     return site

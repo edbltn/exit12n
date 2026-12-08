@@ -19,6 +19,7 @@ from typing import Callable
 
 import httpx
 
+import read_the_local_osm as local_osm
 from measure_in_local_metres import Box, local_xy, point_in_polygons
 
 FEET = 0.3048
@@ -30,6 +31,10 @@ SOURCES = ("parks", "planimetrics", "osm")
 #: the outline to prefer when several sources saw one facility
 OUTLINE_ORDER = ("parks", "planimetrics", "osm")
 GENERIC = {"pitch", "court"}
+#: what the park query asks of OSM: sports ways and relations (with their geometry) and every building (for their names)
+SPORTS = ("pitch", "track", "sports_centre", "ice_rink", "swimming_pool", "stadium")
+PARK_CLAUSES = [local_osm.way({"leisure": SPORTS}), local_osm.relation({"leisure": SPORTS}), local_osm.way({"building": True}),
+                local_osm.way({"historic": True, "building": True})]
 
 LABELS = {
     "tennis": "Tennis court", "basketball": "Basketball court", "handball": "Handball court", "volleyball": "Volleyball court",
@@ -269,7 +274,7 @@ def _get_json(client: httpx.Client, url: str, params: dict, tries: int = 5, wait
 
 
 def find_what_is_in_the_park(box: Box, origin, park_rings: list, in_band: Callable[[float, float], bool], inside_board: Callable[[float, float], bool],
-                             client: httpx.Client, footprints: list[dict], overpass_fn: Callable[[str, httpx.Client], dict], cache: Path | None = None) -> dict:
+                             client: httpx.Client, footprints: list[dict], osm_fn: Callable[[Box, list], dict], cache: Path | None = None) -> dict:
     """in-the-park.json's content. Each source may fail (said, and the others carry on); the report says which answered."""
     wkt = f"POLYGON(({box.west} {box.south},{box.east} {box.south},{box.east} {box.north},{box.west} {box.north},{box.west} {box.south}))"
     answered: dict[str, str] = {}
@@ -293,13 +298,10 @@ def find_what_is_in_the_park(box: Box, origin, park_rings: list, in_band: Callab
             data = json.loads(cache.read_text())
             answered["osm"] = "cached"
         else:
-            b = f"{box.south},{box.west},{box.north},{box.east}"
-            q = (f'[out:json][timeout:120];(way["leisure"~"^(pitch|track|sports_centre|ice_rink|swimming_pool|stadium)$"]({b});'
-                 f'relation["leisure"~"^(pitch|track|sports_centre|ice_rink|swimming_pool|stadium)$"]({b});way["building"]({b});way["historic"]["building"]({b}););out geom tags;')
-            data = overpass_fn(q, client)
+            data = osm_fn(box, PARK_CLAUSES)
             if cache:
                 cache.write_text(json.dumps(data))
-            answered["osm"] = "live"
+            answered["osm"] = "local extract"
         osm_c, osm_buildings = osm_candidates(data["elements"], origin)
         cands += osm_c
     except Exception as e:  # noqa: BLE001

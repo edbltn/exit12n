@@ -23,6 +23,8 @@ _postgres_note = ""
 
 def pytest_configure(config) -> None:
     global _postgres, _postgres_note
+    from refuse_overpass import install as refuse_overpass   # no test may reach an Overpass server (10-fetch-the-ground/18-refuse-overpass.py)
+    refuse_overpass()
     if os.environ.get("EXIT12N_TEST_DATABASE_URL"):
         _postgres_note = "Postgres tests: against EXIT12N_TEST_DATABASE_URL"
         return
