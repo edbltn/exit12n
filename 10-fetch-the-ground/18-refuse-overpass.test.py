@@ -67,3 +67,23 @@ def test_the_whole_test_session_is_guarded():
     """conftest installs the guard, so a test that forgets to mock Overpass fails loudly instead of calling out."""
     with pytest.raises(OverpassRefused):
         httpx.Client().post("https://overpass-api.de/api/interpreter", data={"data": "x"})
+
+
+def test_a_library_that_swaps_the_hostname_for_an_ip_in_getaddrinfo_is_still_refused(guarded, monkeypatch):
+    """osmnx resolves the host with gethostbyname, then makes getaddrinfo answer with that IP: the lookup guard never sees the
+    name. The hostname layers (gethostbyname, http.client, urllib3, requests) must still refuse, with a tripwire under them."""
+    import http.client
+    import requests
+
+    opened, looked_up = guarded
+    real_getaddrinfo = socket.getaddrinfo                       # the guard's wrapper, as osmnx captures it
+    monkeypatch.setattr(socket, "getaddrinfo", lambda host, *a, **k: real_getaddrinfo("203.0.113.9" if host == "overpass-api.de" else host, *a, **k))
+    with pytest.raises(OverpassRefused):
+        socket.gethostbyname("overpass-api.de")
+    with pytest.raises(OverpassRefused):
+        requests.post("https://overpass-api.de/api/interpreter", data={"data": "x"}, timeout=1)
+    with pytest.raises(OverpassRefused):
+        http.client.HTTPSConnection("overpass-api.de", timeout=1).request("GET", "/api/status")
+    with pytest.raises(OverpassRefused):
+        urllib.request.urlopen("https://lz4.overpass-api.de/api/status", timeout=1)
+    assert opened == [] and "203.0.113.9" not in looked_up

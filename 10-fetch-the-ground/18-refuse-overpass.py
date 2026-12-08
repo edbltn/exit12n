@@ -68,3 +68,51 @@ def install() -> None:
 
     socket.getaddrinfo, socket.create_connection = getaddrinfo, create_connection
     httpx.Client.send, httpx.AsyncClient.send = send, async_send
+    _wrap_hostname_layers()
+
+
+def _wrap_hostname_layers() -> None:
+    """Layers that still hold the hostname after a library has swapped it for an IP in getaddrinfo (osmnx does: it resolves
+    the host with gethostbyname, then makes getaddrinfo answer with that IP, so a lookup guard alone never sees the name)."""
+    import http.client
+
+    real_gethostbyname = socket.gethostbyname
+
+    @functools.wraps(real_gethostbyname)
+    def gethostbyname(host):
+        if is_overpass_host(host):
+            refuse(f"a name lookup of {host!r}")
+        return real_gethostbyname(host)
+
+    socket.gethostbyname = gethostbyname
+
+    def guard_connect(cls, method: str) -> None:
+        real = getattr(cls, method)
+
+        @functools.wraps(real)
+        def connect(self, *args, **kwargs):
+            if is_overpass_host(getattr(self, "host", None)):
+                refuse(f"a connection to {self.host!r}")
+            return real(self, *args, **kwargs)
+
+        setattr(cls, method, connect)
+
+    guard_connect(http.client.HTTPConnection, "connect")
+    try:
+        import urllib3.connection
+        guard_connect(urllib3.connection.HTTPConnection, "_new_conn")
+    except ImportError:
+        pass
+    try:
+        import requests.adapters
+        real_adapter_send = requests.adapters.HTTPAdapter.send
+
+        @functools.wraps(real_adapter_send)
+        def adapter_send(self, request, *args, **kwargs):
+            if is_overpass_url(request.url):
+                refuse(f"a request to {request.url}")
+            return real_adapter_send(self, request, *args, **kwargs)
+
+        requests.adapters.HTTPAdapter.send = adapter_send
+    except ImportError:
+        pass
