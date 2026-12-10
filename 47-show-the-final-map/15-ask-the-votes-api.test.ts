@@ -59,6 +59,19 @@ describe("the final map's three routes, as production serves them", () => {
     expect(calls[1]!.headers).toEqual({ "X-Voter-Id": "device-9" });
   });
 
+  it("two calls at once enrol the browser once (the page asks /me and /submissions together)", async () => {
+    let enrolled = 0;
+    const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+      const headers = { ...(init?.headers as Record<string, string>) };
+      if ((init?.method ?? "GET") === "POST" && String(url).endsWith("/device")) { enrolled++; await new Promise((r) => setTimeout(r, 5)); return new Response(JSON.stringify({ token: "t-11" }), { status: 200 }); }
+      if (headers["X-Device-Token"] !== "t-11") return new Response(JSON.stringify({ detail: "device credential required" }), { status: 401 });
+      return new Response(JSON.stringify(String(url).endsWith("/me") ? { authorId: "a", countingId: "c" } : [row]), { status: 200 });
+    }) as typeof fetch;
+    const api = new FinalApi("https://api.test/api", "device-11", fetchImpl);
+    await Promise.all([api.list(), api.me()]);
+    expect(enrolled).toBe(1);
+  });
+
   it("says the status when the API still refuses after enrolling, and enrols no more than once a call", async () => {
     let enrolled = 0;
     const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {

@@ -23,6 +23,8 @@ function keepToken(key: string, token: string): void {
   try { localStorage.setItem(key, token); } catch { /* this page only, when storage is unavailable */ }
 }
 const tokenSchema = z.object({ token: z.string().min(1).max(256) });
+/** One enrolment at a time per API and voter: calls refused together wait on the same one. */
+const enrolling = new Map<string, Promise<string>>();
 
 export class FinalApi {
   constructor(private readonly base: string, private readonly voterId: string, private readonly fetchImpl: typeof fetch = (...a) => fetch(...a)) {}
@@ -39,11 +41,18 @@ export class FinalApi {
       };
       let r = await send(keptToken(key));
       if (r.status === 401 && (await r.clone().json().catch(() => null))?.detail === "device credential required") {
-        const e = await this.fetchImpl(this.base + "/device", { method: "POST", headers: { "X-Voter-Id": this.voterId }, signal: ctl.signal });
-        if (!e.ok) throw new HttpError("POST /device", e.status, await e.text());
-        const { token } = tokenSchema.parse(await e.json());
-        keepToken(key, token);
-        r = await send(token);
+        let pending = enrolling.get(key);
+        if (!pending) {
+          pending = (async () => {
+            const e = await this.fetchImpl(this.base + "/device", { method: "POST", headers: { "X-Voter-Id": this.voterId }, signal: ctl.signal });
+            if (!e.ok) throw new HttpError("POST /device", e.status, await e.text());
+            const { token } = tokenSchema.parse(await e.json());
+            keepToken(key, token);
+            return token;
+          })().finally(() => enrolling.delete(key));
+          enrolling.set(key, pending);
+        }
+        r = await send(await pending);
       }
       if (!r.ok) throw new HttpError(`${method} ${path}`, r.status, await r.text());
       return schema.parse(await r.json());
