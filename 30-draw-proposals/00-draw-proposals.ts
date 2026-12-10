@@ -38,7 +38,7 @@ import { storeTrueHeights } from "./05-store-true-heights";
 import { untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
-import { tacticalOnly } from "@vote-on-proposals/14-keep-it-tactical";
+import { TACTICAL, TACTICAL_LINE, tacticalOnly } from "@vote-on-proposals/14-keep-it-tactical";
 import { suggestedStyle } from "./59-group-the-presets";
 import { pressOnOf, releasedWithoutADrag, routeAPress, toggledByATap, waypointUnder, type PathOnScreen } from "./46-route-a-press";
 import { pressIs, tapDoes, type PressKind } from "./47-tell-a-tap";
@@ -1212,6 +1212,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   // time, a dropped connection) is the moment's trouble, and giving up on it was the whole start lost: "Failed to
   // start", no tools and no proposals until a reload. A refusal (a 4xx) or a reply that fails its schema still fails it.
   tool.absorb(await untilItAnswers(() => listShown(), { baseMs: 500, maxMs: 8000, onWake: (wake) => window.addEventListener("online", wake) }));
+  if (TACTICAL) app.status(TACTICAL_LINE);   // Exit 12N Tactical says which map this is (40/14)
   chrome.render();
   app.setSubmissions(tool.submissions());
   // what a reload took: the undo and redo stacks and the nearby proposal's offer come back with the drawings (20/06), before

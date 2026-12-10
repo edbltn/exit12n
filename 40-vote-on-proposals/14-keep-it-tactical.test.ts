@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import tactical from "./tactical-types.json";
-import { TACTICAL, TACTICAL_TYPES, howTactical, isTactical, tacticalMenu, tacticalOnly } from "./14-keep-it-tactical";
+import { TACTICAL, TACTICAL_LINE, TACTICAL_TYPES, howTactical, isTactical, tacticalMenu, tacticalOnly } from "./14-keep-it-tactical";
 import { CUSTOM_TYPE_ID, PLACE_PRESETS, PROPOSAL_TYPES, TYPES_BY_ID, typesOfKind } from "./10-define-proposal-types";
 import { familyOf, CHANGES_FAMILY_ID } from "./12-group-the-types";
 
@@ -38,6 +38,9 @@ describe("Exit 12N Tactical: tactical urbanism changes only, paint or other low-
     for (const t of [...objects, ...paths]) expect(isTactical(t.id), t.id).toBe(true);
     expect(objects.some((t) => t.id === CUSTOM_TYPE_ID)).toBe(false);
     expect(tacticalMenu(PLACE_PRESETS, false)).toBe(PLACE_PRESETS);
+  });
+  it("names itself in one line when its proposals are in", () => {
+    expect(TACTICAL_LINE).toMatch(/^Exit 12N Tactical: .*paint/);
   });
   it("is off on every page but the one built with VITE_VIEW=tactical", () => {
     expect(TACTICAL).toBe(false);

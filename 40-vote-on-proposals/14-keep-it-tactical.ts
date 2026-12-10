@@ -9,6 +9,9 @@ import data from "./tactical-types.json";
 /** Whether this page is Exit 12N Tactical. */
 export const TACTICAL: boolean = ((import.meta.env.VITE_VIEW as string | undefined) ?? "").trim() === "tactical";
 
+/** What the page says once its proposals are in, so whoever opens it knows which map this is (the bar shows City Edit's mark). */
+export const TACTICAL_LINE = "Exit 12N Tactical: only what paint or other low-touch changes can do";
+
 /** The tactical types, by id. */
 export const TACTICAL_TYPES: ReadonlySet<string> = new Set(data.types.map((t) => t.id));
 const HOW = new Map(data.types.map((t) => [t.id, t.how]));
