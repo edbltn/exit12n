@@ -39,10 +39,40 @@ describe("the final map's three routes, as production serves them", () => {
     await expect(api.vote("zz", "d", 1)).rejects.toThrow(/POST \/submissions\/zz\/vote: 404/);
   });
 
-  it("names no other route in its source (no joints, phases, people, session, presence, photos, decide)", () => {
+  it("enrols this browser once when the API asks for its device credential, and sends the token from then on (the shield, 12/1)", async () => {
+    const calls: { method: string; url: string; headers: Record<string, string> }[] = [];
+    const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+      const method = init?.method ?? "GET", headers = { ...(init?.headers as Record<string, string>) };
+      calls.push({ method, url: String(url), headers });
+      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      if (method === "POST" && String(url) === "https://api.test/api/device") return headers["X-Voter-Id"] === "device-9" ? json({ token: "t-9" }) : json({ detail: "no voter" }, 400);
+      if (headers["X-Device-Token"] !== "t-9") return json({ detail: "device credential required" }, 401);
+      if (String(url) === "https://api.test/api/submissions") return json([row]);
+      if (String(url) === "https://api.test/api/me") return json({ authorId: "h1", countingId: "h2" });
+      return json({ detail: "not here" }, 404);
+    }) as typeof fetch;
+    const api = new FinalApi("https://api.test/api", "device-9", fetchImpl);
+    expect((await api.list()).map((s) => s.id)).toEqual(["a"]);
+    expect(await api.me()).toEqual({ authorId: "h1", countingId: "h2" });
+    expect(calls.map((c) => `${c.method} ${c.url.replace("https://api.test/api", "")} ${c.headers["X-Device-Token"] ?? "-"}`))
+      .toEqual(["GET /submissions -", "POST /device -", "GET /submissions t-9", "GET /me t-9"]);
+    expect(calls[1]!.headers).toEqual({ "X-Voter-Id": "device-9" });
+  });
+
+  it("says the status when the API still refuses after enrolling, and enrols no more than once a call", async () => {
+    let enrolled = 0;
+    const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "POST" && String(url).endsWith("/device")) { enrolled++; return new Response(JSON.stringify({ token: "t-x" }), { status: 200 }); }
+      return new Response(JSON.stringify({ detail: "device credential required" }), { status: 401 });
+    }) as typeof fetch;
+    await expect(new FinalApi("https://api.test/api", "device-10", fetchImpl).list()).rejects.toThrow(/GET \/submissions: 401/);
+    expect(enrolled).toBe(1);
+  });
+
+  it("names no other route in its source (no joints, phases, people, session, presence, photos, decide; /device only to enrol)", () => {
     const src = readFileSync("47-show-the-final-map/15-ask-the-votes-api.ts", "utf8") + readFileSync("47-show-the-final-map/00-show-the-final-map.ts", "utf8");
     const routes = [...src.matchAll(/["'`]\/(\w[\w/${}().-]*)/g)].map((m) => m[1]!).filter((r) => !r.startsWith("final"));
-    expect(new Set(routes)).toEqual(new Set(["submissions", "me", "submissions/${encodeURIComponent(id)}/vote"]));
+    expect(new Set(routes)).toEqual(new Set(["submissions", "me", "submissions/${encodeURIComponent(id)}/vote", "device"]));
     expect(src).not.toMatch(/ApiStore|callTheApi|WebSocket|Authorization/);
   });
 });
