@@ -1,20 +1,20 @@
 """Read the sources the ground is built from, all free and keyless: the USGS 3DEP DEM
 (ImageServer exportImage), the NYS leaf-off orthoimagery (WMS, in tiles under its 4,096-pixel
 limit), NYC Open Data (building footprints, Parks tree points, NTAs, parks properties; Socrata,
-paged through $limit), and OpenStreetMap through the Overpass mirrors (tried in turn). The
-study-area pieces and the Exit 12N ramps fall back to the copies kept here when a source is down.
+paged through $limit), and OpenStreetMap from the local Geofabrik extract (21-read-the-local-osm.py; no Overpass
+server is ever asked). The study-area pieces and the Exit 12N ramps fall back to the copies kept here when a source is down.
 """
 from __future__ import annotations
 
 import io
 import json
 import math
-import time
 from pathlib import Path
 
 import httpx
 import numpy as np
 
+import read_the_local_osm as local_osm
 from measure_in_local_metres import M_PER_DEG_LAT, Box, grid_size_for, local_xy
 
 HERE = Path(__file__).resolve().parent
@@ -28,15 +28,9 @@ PARKS = "https://data.cityofnewyork.us/resource/enfh-gkve.geojson"
 SOCRATA_PAGE = 20000
 ORTHO_WMS = "https://orthos.its.ny.gov/arcgis/services/wms/Latest/MapServer/WMSServer"
 ORTHO_MAX_PX = 4096
-OVERPASS_MIRRORS = [
-    "https://lz4.overpass-api.de/api/interpreter",
-    "https://z.overpass-api.de/api/interpreter",
-    "https://overpass.private.coffee/api/interpreter",
-    "https://overpass-api.de/api/interpreter",
-]
 
 # The Exit 12N easement: OSM way ids and their geometry as read on 2026-10-19, so the
-# region is the same with or without Overpass. Lat/lon, south to north along each ramp.
+# region is the same with or without the OSM extract. Lat/lon, south to north along each ramp.
 RAMP_WAYS: dict[int, list[list[float]]] = {
     5669370: [  # off-ramp, Henry Hudson Pkwy northbound -> W 125th St
         [40.810562, -73.967223], [40.810996, -73.966857], [40.811433, -73.966476], [40.812613, -73.965475],
@@ -61,6 +55,8 @@ NEIGHBOURHOOD_NTAS = {"MN0901": "Morningside Heights", "MN0902": "Manhattanville
 FENCE_NTAS = ("MN0702", "MN0703", "MN0901", "MN0902", "MN0903", "MN1001")
 PARK_IDS = {"M071": "Riverside Park", "M376": "West Harlem Piers", "M087": "Sakura Park"}
 STATE_LINE_RELATION = 61320  # New York - New Jersey, through the Hudson
+#: where the state line and the landmarks are looked up in the extract (lon/lat); the query's box for the state line's ways
+STUDY_BOX = Box(-74.03, 40.77, -73.92, 40.86)
 LANDMARK_WAYS = {
     118528235: "West Harlem Piers Park", 118528233: "Sakura Park", 271922197: "General Grant National Memorial",
     732228095: "Columbia University, Morningside campus", 137318990: "Columbia University, Manhattanville campus",
@@ -157,54 +153,39 @@ def fetch_ortho(box: Box, width: int, height: int, client: httpx.Client) -> byte
     return buf.getvalue()
 
 
-def overpass(query: str, client: httpx.Client, attempts: int = 3) -> dict:
-    """Run an Overpass query, trying each public mirror a few times (they are often at capacity)."""
-    last = "no mirror answered"
-    for attempt in range(attempts):
-        for url in OVERPASS_MIRRORS:
-            try:
-                r = client.post(url, data={"data": query}, timeout=120)
-                if r.status_code == 200 and r.text.lstrip().startswith("{"):
-                    return r.json()
-                last = f"{url}: HTTP {r.status_code}"
-            except httpx.HTTPError as e:
-                last = f"{url}: {e}"
-        time.sleep(3 * (attempt + 1))
-    raise RuntimeError(f"Overpass unavailable ({last})")
-
-
-def fetch_ramp(client: httpx.Client) -> tuple[dict[int, list[list[float]]], str]:
-    """The two easement ways from OSM, or the copy above if Overpass is down."""
-    ids = ",".join(str(i) for i in RAMP_WAYS)
+def fetch_ramp() -> tuple[dict[int, list[list[float]]], str]:
+    """The two easement ways from the local OSM extract, or the copy above if the extract is missing."""
+    pts = [p for line in RAMP_WAYS.values() for p in line]
+    look_in = Box(min(p[1] for p in pts), min(p[0] for p in pts), max(p[1] for p in pts), max(p[0] for p in pts)).expanded(100)
     try:
-        d = overpass(f"[out:json][timeout:60];way(id:{ids});out geom;", client)
+        d = local_osm.read_ways_by_id(list(RAMP_WAYS), look_in)
         ways = {e["id"]: [[p["lat"], p["lon"]] for p in e["geometry"]] for e in d["elements"] if e["type"] == "way"}
         if set(ways) == set(RAMP_WAYS):
-            return ways, "OpenStreetMap (Overpass, live)"
-    except Exception as e:  # the region must not depend on a public mirror being up
+            return ways, d["source"]["label"]
+    except Exception as e:  # the region must not depend on the extract being there
         print(f"site ramp from OSM unavailable ({e}); using the built-in copy", flush=True)
     return RAMP_WAYS, "OpenStreetMap (copied 2026-10-19)"
 
 
-def fetch_osm_site(box: Box, client: httpx.Client) -> dict:
-    """Bridges, rail, parks, woods, water and mapped trees in the box, as raw Overpass elements."""
-    b = f"({box.south},{box.west},{box.north},{box.east})"
-    q = f"""[out:json][timeout:120];
-(
-  way["bridge"]{b};
-  way["man_made"="bridge"]{b};
-  way["railway"~"^(rail|subway|light_rail)$"]{b};
-  way["natural"~"^(wood|scrub|grassland|water|coastline)$"]{b};
-  way["landuse"~"^(grass|meadow|forest|recreation_ground)$"]{b};
-  way["leisure"~"^(park|garden|pitch|playground|dog_park|nature_reserve)$"]{b};
-  node["natural"="tree"]{b};
-);
-out geom;"""
-    return overpass(q, client)
+#: what the site query asks of OSM: bridges, rail, parks, woods, water and mapped trees
+SITE_CLAUSES = [
+    local_osm.way({"bridge": True}),
+    local_osm.way({"man_made": "bridge"}),
+    local_osm.way({"railway": ("rail", "subway", "light_rail")}),
+    local_osm.way({"natural": ("wood", "scrub", "grassland", "water", "coastline")}),
+    local_osm.way({"landuse": ("grass", "meadow", "forest", "recreation_ground")}),
+    local_osm.way({"leisure": ("park", "garden", "pitch", "playground", "dog_park", "nature_reserve")}),
+    local_osm.node({"natural": "tree"}),
+]
+
+
+def fetch_osm_site(box: Box) -> dict:
+    """Bridges, rail, parks, woods, water and mapped trees in the box, as OSM elements with geometry (Overpass's `out geom` shape)."""
+    return local_osm.read_osm(box, SITE_CLAUSES)
 
 
 def rails_from_osm(osm: dict | None, origin: tuple[float, float]) -> list[dict]:
-    """The railway=rail ways of an Overpass answer (the site query's rail clause: Amtrak's West Side Line, Metro-North's
+    """The railway=rail ways of an OSM answer (the site query's rail clause: Amtrak's West Side Line, Metro-North's
     Park Avenue viaduct; the subway stays in site.json's features) as local-metre polylines with their tags and a
     `cover`: "tunnel" (tunnel=*), "bridge" (bridge=*), else "open" (in a cutting or at grade)."""
     rails = []
@@ -291,13 +272,13 @@ def fetch_study_area_pieces(client: httpx.Client) -> tuple[dict, dict[str, str]]
         return out
 
     def state_line() -> list[dict]:
-        d = overpass(f"[out:json][timeout:90];rel({STATE_LINE_RELATION});way(r)(40.77,-74.03,40.86,-73.92);out geom;", client)
+        d = local_osm.read_relation_ways(STATE_LINE_RELATION, STUDY_BOX)
         out = [{"osmWay": e["id"], "line": [[p["lon"], p["lat"]] for p in e["geometry"]]} for e in d["elements"] if e["type"] == "way"]
-        assert out, "no state-line ways"
+        assert len(out) >= len(copy["stateLine"]), f"only {len(out)} of the {len(copy['stateLine'])} state-line ways: the extract is partial"
         return out
 
     def landmarks() -> list[dict]:
-        d = overpass(f"[out:json][timeout:60];way(id:{','.join(map(str, LANDMARK_WAYS))});out geom;", client)
+        d = local_osm.read_ways_by_id(list(LANDMARK_WAYS), STUDY_BOX)
         out = [{"osmWay": e["id"], "name": LANDMARK_WAYS[e["id"]], "ring": [[p["lon"], p["lat"]] for p in e["geometry"]]} for e in d["elements"] if e["type"] == "way"]
         assert len(out) == len(LANDMARK_WAYS), "missing landmark ways"
         return out

@@ -13,6 +13,9 @@ certifi==2026.10.18
     #   httpcore
     #   httpx
     #   pyproj
+    #   requests
+charset-normalizer==3.5.3
+    # via requests
 click==8.5.0
     # via uvicorn
 fastapi==0.149.0
@@ -31,6 +34,7 @@ idna==3.20
     # via
     #   anyio
     #   httpx
+    #   requests
 imagecodecs==2026.10.10
     # via -r 00-set-up/requirements.in
 imageio==2.38.1
@@ -60,6 +64,8 @@ numpy==2.5.4
     #   tifffile
 opentelemetry-api==1.45.1
     # via fastapi
+osmium==4.3.2
+    # via -r 00-set-up/requirements.in
 packaging==26.3
     # via
     #   lazy-loader
@@ -96,6 +102,8 @@ pytest==9.1.1
     # via -r 00-set-up/requirements.in
 python-multipart==0.0.32
     # via -r 00-set-up/requirements.in
+requests==2.34.2
+    # via osmium
 scikit-image==0.26.0
     # via -r 00-set-up/requirements.in
 scipy==1.18.1
@@ -125,6 +133,8 @@ typing-inspection==0.4.4
     # via
     #   fastapi
     #   pydantic
+urllib3==2.8.0
+    # via requests
 uvicorn==0.54.0
     # via -r 00-set-up/requirements.in
 websockets==17.3
