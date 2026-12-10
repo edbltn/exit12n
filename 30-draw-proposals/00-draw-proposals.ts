@@ -1212,7 +1212,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   // time, a dropped connection) is the moment's trouble, and giving up on it was the whole start lost: "Failed to
   // start", no tools and no proposals until a reload. A refusal (a 4xx) or a reply that fails its schema still fails it.
   tool.absorb(await untilItAnswers(() => listShown(), { baseMs: 500, maxMs: 8000, onWake: (wake) => window.addEventListener("online", wake) }));
-  if (TACTICAL) app.status(TACTICAL_LINE);   // Exit 12N Tactical says which map this is (40/14)
+  // Exit 12N Tactical says which map this is (40/14), once the map shows: the loading line would take the place of an earlier one
+  if (TACTICAL) { let said = false; const say = () => { if (!said) { said = true; app.status(TACTICAL_LINE); } }; if (app.state.phase === "ready") say(); else app.on("phase", (p) => { if (p === "ready") say(); }); }
   chrome.render();
   app.setSubmissions(tool.submissions());
   // what a reload took: the undo and redo stacks and the nearby proposal's offer come back with the drawings (20/06), before
