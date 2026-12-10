@@ -1,8 +1,9 @@
 """Read OpenStreetMap from a local extract instead of from an Overpass server.
 
-The extract is Geofabrik's New York state file (`ensure_extract()` downloads it once to ~/.local/state/osm-extracts/
-and records its replication date and md5 beside it). `read_osm(box, clauses)` clips it to the box with osmium-tool (the
-clip is cached; without osmium-tool the whole file is scanned) and reads the clip with pyosmium, answering the same tag
+The extracts are Geofabrik's New York and New Jersey state files (`ensure_extract(region.extract)` downloads one once to
+~/.local/state/osm-extracts/ and records its replication date and md5 beside it). `read_osm(box, clauses)` clips each
+state the box can reach (REGIONS) with osmium-tool (the clip is cached; without osmium-tool the whole file is scanned),
+reads the clips with pyosmium and merges them, an element both states hold coming once. It answers the same tag
 filters the Overpass queries asked, in Overpass's JSON element shape (`out geom`): nodes with lat/lon, ways with `nodes`
 and `geometry`, relations with `members` that carry their ways' geometry. The callers' parsers take it unchanged.
 
@@ -31,6 +32,7 @@ refuse_overpass.install()   # whoever reads OSM here is guarded against Overpass
 EXTRACT_URL = "https://download.geofabrik.de/north-america/us/new-york-latest.osm.pbf"
 EXTRACT_DIR = Path(os.environ.get("OSM_EXTRACT_DIR", "~/.local/state/osm-extracts")).expanduser()
 EXTRACT = EXTRACT_DIR / "new-york-latest.osm.pbf"
+NEW_JERSEY_URL = "https://download.geofabrik.de/north-america/us/new-jersey-latest.osm.pbf"
 #: names no person and no project: a download client's plain name
 USER_AGENT = "osm-extract-fetch/1.0"
 #: the clip reaches this far (degrees, ~2 km) past the box. osmium keeps a way only if one of its nodes is in the clip, so a way
@@ -51,6 +53,27 @@ class Clause(NamedTuple):
     tags: dict
     ids: tuple[int, ...] | None = None
     member_of: int | None = None
+
+
+class Region(NamedTuple):
+    """One state's extract. `covers` is the state's own box: a read box outside it does not open the file (None: always
+    read). The extracts' header boxes would not do, since New Jersey's takes in all of Manhattan and New York's most of
+    New Jersey's north."""
+    name: str
+    url: str
+    extract: Path
+    covers: Box | None
+
+
+REGIONS = (
+    Region("New York", EXTRACT_URL, EXTRACT, None),
+    Region("New Jersey", NEW_JERSEY_URL, EXTRACT_DIR / "new-jersey-latest.osm.pbf", Box(-75.57, 38.92, -73.89, 41.37)),
+)
+
+
+def _regions_for(box: Box) -> list[Region]:
+    return [r for r in REGIONS if r.covers is None or (box.west <= r.covers.east and box.east >= r.covers.west
+                                                       and box.south <= r.covers.north and box.north >= r.covers.south)]
 
 
 def way(tags: dict | None = None, *, ids=None, member_of: int | None = None) -> Clause:
@@ -212,19 +235,53 @@ def _scan(path: Path, box: Box, clauses: list[Clause]) -> dict:
     return {"elements": [nodes[i] for i in sorted(nodes)] + [ways[i] for i in sorted(ways)] + relations}
 
 
+def _bounds(pts: list[dict]) -> dict:
+    return {"minlat": min(p["lat"] for p in pts), "minlon": min(p["lon"] for p in pts),
+            "maxlat": max(p["lat"] for p in pts), "maxlon": max(p["lon"] for p in pts)}
+
+
+def _fill_members(rel: dict, other: dict) -> dict:
+    """The relation with each member that lacks a position taken from the other state's copy of it."""
+    found = {(m["type"], m["ref"]): m for m in other["members"] if "geometry" in m or "lat" in m}
+    members = [m if "geometry" in m or "lat" in m else found.get((m["type"], m["ref"]), m) for m in rel["members"]]
+    pts = [p for m in members for p in m.get("geometry", [])]
+    return {**rel, "members": members, **({"bounds": _bounds(pts)} if pts else {})}
+
+
+def _merge(results: list[list[dict]]) -> list[dict]:
+    """Each state's elements as one answer: one of each (type, id), the way with the fuller geometry, sorted as before."""
+    got: dict[tuple[str, int], dict] = {}
+    for elements in results:
+        for e in elements:
+            key = e["type"], e["id"]
+            have = got.get(key)
+            if have is None or (e["type"] == "way" and len(e["geometry"]) > len(have["geometry"])):
+                got[key] = e
+            elif e["type"] == "relation":
+                got[key] = _fill_members(have, e)
+    order = {"node": 0, "way": 1, "relation": 2}
+    return [got[k] for k in sorted(got, key=lambda k: (order[k[0]], k[1]))]
+
+
 def read_osm(box: Box, clauses: list[Clause], *, extract: Path | None = None, clip_dir: Path | None = None) -> dict:
-    """What the clauses select in the box, as `{"elements": [...]}` in Overpass's `out geom` shape (and no network)."""
-    extract = Path(extract) if extract else EXTRACT
-    if not extract.exists():
-        raise ExtractMissing(f"{extract} is missing: run read_the_local_osm.ensure_extract() once to download it (Geofabrik, {EXTRACT_URL})")
-    if shutil.which("osmium"):
-        source = clip_path(box, extract, Path(clip_dir) if clip_dir else extract.parent / "clips")
-    else:
-        print(f"osmium-tool is not installed: scanning all of {extract.name} (brew install osmium-tool clips it first)", flush=True)
-        source = extract
-    result = _scan(source, box, clauses)
-    result["source"] = {"extract": extract.name, "label": source_label(extract)}
-    return result
+    """What the clauses select in the box, as `{"elements": [...]}` in Overpass's `out geom` shape (and no network).
+    Reads every state the box can reach; `extract` reads that one file instead."""
+    extracts = [Path(extract)] if extract else [r.extract for r in _regions_for(box)]
+    for path in extracts:   # a missing state is an error, never a silently one-sided answer
+        if not path.exists():
+            url = _region_of(path).url
+            raise ExtractMissing(f"{path} is missing: run read_the_local_osm.ensure_extract(Path({str(path)!r})) once to download it (Geofabrik, {url})")
+    has_osmium = shutil.which("osmium")
+    results = []
+    for path in extracts:
+        if has_osmium:
+            source = clip_path(box, path, Path(clip_dir) if clip_dir else path.parent / "clips")
+        else:
+            print(f"osmium-tool is not installed: scanning all of {path.name} (brew install osmium-tool clips it first)", flush=True)
+            source = path
+        results.append(_scan(source, box, clauses)["elements"])
+    return {"elements": _merge(results),
+            "source": {"extract": ", ".join(p.name for p in extracts), "label": source_label(Path(extract)) if extract else source_label(box=box)}}
 
 
 def read_ways_by_id(ids, box: Box, *, extract: Path | None = None, clip_dir: Path | None = None) -> dict:
@@ -243,13 +300,23 @@ def info_path(extract: Path = EXTRACT) -> Path:
     return extract.with_name(extract.name + ".info.json")
 
 
-def source_label(extract: Path = EXTRACT) -> str:
-    """For the `source` fields the pipeline writes: where the OSM data came from and its date."""
-    try:
-        date = json.loads(info_path(extract).read_text()).get("replication_timestamp")
-    except (OSError, ValueError):
-        date = None
-    return f"OpenStreetMap (Geofabrik New York extract{', ' + date[:10] if date else ''})"
+def _region_of(path: Path) -> Region:
+    """The state a file is, by its name (new-jersey-latest...); anything else counts as New York."""
+    return next((r for r in REGIONS if path.name.startswith(r.url.rsplit("/", 1)[-1].split(".")[0])), REGIONS[0])
+
+
+def source_label(extract: Path | None = None, *, box: Box | None = None) -> str:
+    """For the `source` fields the pipeline writes: which extracts the OSM data came from and their dates. One file,
+    or the states a box reaches, or (neither given) all of them."""
+    paths = [extract] if extract else [r.extract for r in (_regions_for(box) if box else REGIONS)]
+    parts = []
+    for path in paths:
+        try:
+            date = json.loads(info_path(path).read_text()).get("replication_timestamp")
+        except (OSError, ValueError):
+            date = None
+        parts.append(f"{_region_of(path).name} extract{' ' + date[:10] if date else ''}")
+    return f"OpenStreetMap (Geofabrik {', '.join(parts)})"
 
 
 def _download(url: str, dest: Path) -> None:
@@ -290,19 +357,20 @@ def _replication_timestamp(path: Path) -> str | None:
 
 def ensure_extract(path: Path = EXTRACT, *, download: Callable[[str, Path], None] = _download,
                    md5_of_remote: Callable[[str], str | None] = _remote_md5) -> Path:
-    """The extract, downloaded once (a plain User-Agent, a single request) and reused ever after; its date and md5 are
+    """One state's extract (New York's by default; the file's name picks the state), downloaded once (a plain User-Agent, a single request) and reused ever after; its date and md5 are
     written beside it as <name>.info.json."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    url = _region_of(path).url
     downloaded = not path.exists()
     if downloaded:
-        download(EXTRACT_URL, path)
+        download(url, path)
     if downloaded:
         info_path(path).unlink(missing_ok=True)   # a new file gets a new date and md5, never the old file's
     if not info_path(path).exists():
-        md5, remote = _md5(path), md5_of_remote(EXTRACT_URL)
+        md5, remote = _md5(path), md5_of_remote(url)
         if remote and remote != md5:
             raise RuntimeError(f"{path.name}: md5 {md5} does not match Geofabrik's {remote}; delete it and run ensure_extract() again")
-        info = {"url": EXTRACT_URL, "file": path.name, "size": path.stat().st_size, "md5": md5, "geofabrik_md5": remote,
+        info = {"url": url, "file": path.name, "size": path.stat().st_size, "md5": md5, "geofabrik_md5": remote,
                 "replication_timestamp": _replication_timestamp(path), "user_agent": USER_AGENT,
                 "file_mtime": datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(timespec="seconds")}
         info_path(path).write_text(json.dumps(info, indent=1) + "\n")

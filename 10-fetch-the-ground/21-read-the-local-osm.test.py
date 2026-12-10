@@ -163,3 +163,109 @@ def test_a_redownloaded_extract_gets_a_fresh_info_file(tmp_path):
     local.ensure_extract(target, download=lambda url, dest: dest.write_bytes(b"newer bytes"), md5_of_remote=lambda url: None)
     second = json.loads(local.info_path(target).read_text())
     assert first["size"] == 3 and second["size"] == 11 and first["md5"] != second["md5"]
+
+
+# ---- New York and New Jersey: a box across the Hudson gets both sides
+
+NJ_LON = -73.978                       # the Edgewater side of the river, west of the fixture's Harlem
+RIVER = Box(-73.980, BOX.south, BOX.east, BOX.north)
+EAST_OF_NJ = Box(-73.852, 40.840, -73.848, 40.844)      # the Bronx: east of anything New Jersey reaches
+
+
+def write_osm(path, body):
+    path.write_text(f'<?xml version="1.0"?><osm version="0.6">{body}</osm>')
+    return path
+
+
+def two_states(monkeypatch, ny, nj):
+    new_york, new_jersey = local.REGIONS
+    monkeypatch.setattr(local, "REGIONS", (new_york._replace(extract=ny), new_jersey._replace(extract=nj)))
+
+
+def read_both(box, clauses, tmp_path):
+    return local.read_osm(box, clauses, clip_dir=tmp_path / "clips")
+
+
+def jersey(tmp_path, extra=""):
+    lat = ORIGIN[0]
+    return write_osm(tmp_path / "new-jersey-latest.osm", f'''
+<node id="901" lat="{lat}" lon="{NJ_LON}"/><node id="902" lat="{lat + 0.0005}" lon="{NJ_LON}"/>
+<node id="903" lat="{lat}" lon="{NJ_LON + 0.0003}"><tag k="natural" v="tree"/></node>
+<way id="900" version="1"><nd ref="901"/><nd ref="902"/><tag k="highway" v="primary"/><tag k="name" v="River Road"/></way>{extra}''')
+
+
+def test_a_box_spanning_the_river_returns_features_from_both_files(tmp_path, monkeypatch):
+    two_states(monkeypatch, FIXTURE, jersey(tmp_path))
+    got = read_both(RIVER, [local.way({"highway": "primary"}), local.node({"natural": "tree"})], tmp_path)["elements"]
+    assert ids(got, "way") == [101, 900] and ids(got, "node") == [17, 903]
+    assert [e["type"] for e in got] == ["node", "node", "way", "way"]           # still nodes, then ways, each by id
+
+
+def test_a_box_fully_in_new_york_reads_only_new_york(tmp_path, monkeypatch):
+    ny = write_osm(tmp_path / "new-york-latest.osm", '''
+<node id="1" lat="40.842" lon="-73.851"/><node id="2" lat="40.842" lon="-73.849"/>
+<way id="10"><nd ref="1"/><nd ref="2"/><tag k="highway" v="primary"/></way>''')
+    two_states(monkeypatch, ny, tmp_path / "no-new-jersey-here.osm.pbf")       # opening it would raise
+    got = read_both(EAST_OF_NJ, [local.way({"highway": True})], tmp_path)
+    assert ids(got["elements"], "way") == [10]
+    assert got["source"]["extract"] == "new-york-latest.osm"
+    assert all(p.name.startswith("new-york") for p in (tmp_path / "clips").iterdir())
+
+
+def test_a_box_that_reaches_new_jersey_without_its_extract_fails_rather_than_dropping_a_side(tmp_path, monkeypatch):
+    two_states(monkeypatch, FIXTURE, tmp_path / "new-jersey-latest.osm.pbf")
+    with pytest.raises(local.ExtractMissing, match="new-jersey"):
+        read_both(RIVER, [local.way({"highway": True})], tmp_path)
+
+
+def test_what_both_files_hold_comes_once_with_the_fuller_geometry(tmp_path, monkeypatch):
+    nodes = ''.join(f'<node id="{i}" lat="{ORIGIN[0]}" lon="{lon}"/>' for i, lon in ((801, -73.979), (802, -73.970), (803, -73.962)))
+    tags = '<tag k="highway" v="trunk"/>'
+    ny = write_osm(tmp_path / "new-york-latest.osm", nodes[nodes.index('<node id="802"'):]       # New York lacks the western node
+                   + f'<way id="800"><nd ref="801"/><nd ref="802"/><nd ref="803"/>{tags}</way>')
+    nj = write_osm(tmp_path / "new-jersey-latest.osm", nodes + f'<way id="800"><nd ref="801"/><nd ref="802"/><nd ref="803"/>{tags}</way>')
+    two_states(monkeypatch, ny, nj)
+    got = read_both(RIVER, [local.way({"highway": "trunk"})], tmp_path)["elements"]
+    assert ids(got, "way") == [800]
+    assert got[0]["nodes"] == [801, 802, 803] and len(got[0]["geometry"]) == 3
+    assert got[0]["bounds"]["minlon"] == pytest.approx(-73.979)
+
+
+def test_a_relation_across_the_border_gets_each_member_from_the_file_that_has_it(tmp_path, monkeypatch):
+    lat = ORIGIN[0]
+    rel = ('<relation id="700"><member type="way" ref="701" role="outer"/><member type="way" ref="702" role="outer"/>'
+           '<tag k="leisure" v="park"/></relation>')
+
+    def half(path, way_id, first_node, lon):
+        return write_osm(path, f'<node id="{first_node}" lat="{lat}" lon="{lon}"/><node id="{first_node + 1}" lat="{lat + 0.0005}" lon="{lon}"/>'
+                               f'<way id="{way_id}"><nd ref="{first_node}"/><nd ref="{first_node + 1}"/></way>{rel}')
+
+    two_states(monkeypatch, half(tmp_path / "new-york-latest.osm", 701, 711, -73.961), half(tmp_path / "new-jersey-latest.osm", 702, 721, NJ_LON))
+    got = read_both(RIVER, [local.relation({"leisure": "park"})], tmp_path)["elements"]
+    assert ids(got, "relation") == [700]
+    assert [(m["ref"], len(m["geometry"])) for m in got[0]["members"]] == [(701, 2), (702, 2)]
+    assert got[0]["bounds"]["minlon"] == pytest.approx(NJ_LON) and got[0]["bounds"]["maxlon"] == pytest.approx(-73.961)
+
+
+def test_the_source_label_names_every_extract_that_was_read_with_its_date(tmp_path, monkeypatch):
+    nj = jersey(tmp_path)
+    ny = write_osm(tmp_path / "new-york-latest.osm", "")
+    for path, day in ((ny, "2026-12-07"), (nj, "2026-12-09")):
+        local.info_path(path).write_text(json.dumps({"replication_timestamp": day + "T21:21:00Z"}))
+    two_states(monkeypatch, ny, nj)
+    assert read_both(RIVER, [local.way({"highway": True})], tmp_path)["source"]["label"] == \
+        "OpenStreetMap (Geofabrik New York extract 2026-12-07, New Jersey extract 2026-12-09)"
+    assert local.source_label(box=EAST_OF_NJ) == "OpenStreetMap (Geofabrik New York extract 2026-12-07)"
+
+
+def test_ensure_extract_for_new_jersey_downloads_new_jerseys_file(tmp_path):
+    target = tmp_path / "new-jersey-latest.osm.pbf"
+    calls = []
+
+    def fake_download(url, dest):
+        calls.append(url)
+        dest.write_bytes(b"nj")
+
+    local.ensure_extract(target, download=fake_download, md5_of_remote=lambda url: None)
+    assert calls == ["https://download.geofabrik.de/north-america/us/new-jersey-latest.osm.pbf"]
+    assert json.loads(local.info_path(target).read_text())["url"] == calls[0]
