@@ -5,8 +5,8 @@
 #   34-publish-the-root-site.sh [--push] [--wait] [--retire-the-old-root]
 #
 # Since the front page (2026-11-23) the site is laid out as: the front page at the root (index.html, 404.html, logo.png, style/, data/ from
-# 80-introduce-the-site), the app under map/ (built with base /map/), and results/ and final/ as before. The root holds, besides
-# those, CNAME, .nojekyll and README.md. Never replaced or deleted here: results, final, CNAME, .nojekyll, README.md (every byte of
+# 80-introduce-the-site), the app under map/ (built with base /map/), and results/, final/ and tactical/ (36) as before. The root holds,
+# besides those, CNAME, .nojekyll and README.md. Never replaced or deleted here: results, final, tactical, CNAME, .nojekyll, README.md (every byte of
 # them is hashed before and after, and the commit's diff against the site's head is checked to touch none of them). Owned here:
 # index.html, 404.html, logo.png, style/, data/ and map/. The app's old home, the site's root itself (assets, build.json, data-manifest.json,
 # draco, 10-fetch-the-ground, 15-scan-the-structures), is legacy: the cutover leaves those entries where they are (a tab open on
@@ -45,7 +45,7 @@ PAGE=https://exit12n.org/
 MAP=/map/
 API_URL="${EXIT12N_API_URL:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["api"])' "$ROOT/70-deploy-the-prototype/50-shield-the-api/production-endpoint.json")}"
 export EXIT12N_API_URL="$API_URL"
-PROTECTED=(results final CNAME .nojekyll README.md)
+PROTECTED=(results final tactical CNAME .nojekyll README.md)
 OWNED=(index.html 404.html logo.png style data map)
 LEGACY=(assets build.json data-manifest.json draco 10-fetch-the-ground 15-scan-the-structures)
 READ_URL="${EXIT12N_ROOT_SITE_URL:-https://github.com/edbltn/exit12n-site.git}"

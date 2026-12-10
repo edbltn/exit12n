@@ -12,7 +12,8 @@
 // among siblings, Right opens a person and enters it, Left closes and goes back up). No create-your-own in the tree: since
 // 2026-11-04 a search offers what was typed instead. Area-neutral: a menu for another area (Harlem Esplanade's) is a call of
 // `presetTree` with its own types and its own `Serving`.
-import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, PLACE_PRESETS, typesOfKind, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { CUSTOM_TYPE_ID, MENU_IS_LIMITED, NO_OWN_TYPES, PLACE_PRESETS, typesOfKind, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { tacticalMenu } from "@vote-on-proposals/14-keep-it-tactical";
 import { OTHER_COLOUR } from "@vote-on-proposals/12-group-the-types";
 import { serving as thisSite, type Serving } from "@vote-on-proposals/13-serve-by-persona";
 
@@ -55,7 +56,7 @@ function personTree(types: ProposalType[], serve: Serving, chosen: readonly stri
  *  (people's ids) puts those people first. */
 export function presetTree(limited: boolean = MENU_IS_LIMITED, objects: ProposalType[] = PLACE_PRESETS, serve: Serving = thisSite, chosen: readonly string[] | null = null): PresetNode[] {
   // an area that lists what can be placed has objects only: no paths
-  return personTree(limited ? objects : [...objects, ...typesOfKind("line")], serve, chosen);
+  return personTree(limited ? objects : [...objects, ...tacticalMenu(typesOfKind("line"))], serve, chosen);   // Exit 12N Tactical: its paths only (40/14)
 }
 
 /** The rows of the tree that hold a type of one kind: a type of it, or a person with only those types (the card's type
@@ -101,7 +102,7 @@ const bare = (label: string) => label.toLowerCase().replace(/^add (an? )?/, "").
  *  finds the Dog walker's), across the tree, each with its trail (the person who serves it: "Cyclist"; a person's own types
  *  the person did not come first for, the matching person's name); then, unless one is exactly the query (case and a leading "Add" aside), the
  *  query itself in quotes as an object and as a path (trimmed, at most 60 characters), alone when nothing matches. */
-export function searchPresets(tree: PresetNode[], query: string, limited: boolean = MENU_IS_LIMITED, serve: Serving = thisSite): { node: PresetNode; trail: string }[] {
+export function searchPresets(tree: PresetNode[], query: string, limited: boolean = NO_OWN_TYPES, serve: Serving = thisSite): { node: PresetNode; trail: string }[] {
   const named = query.trim().slice(0, NAME_MAX);
   const q = named.toLowerCase();
   if (!q) return [];

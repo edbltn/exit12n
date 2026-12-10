@@ -15,7 +15,7 @@ afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 const sh = (cwd: string, ...args: string[]) => spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
 const put = (root: string, files: Record<string, string>) => { for (const [p, c] of Object.entries(files)) { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), c); } };
 
-const PROTECTED = { "results/index.html": "results r6d", "results/fonts/a.woff2": "font", "final/index.html": "final map", "final/assets/x.js": "x", "CNAME": "exit12n.org\n", ".nojekyll": "", "README.md": "site readme", "404.html": "not found" };
+const PROTECTED = { "results/index.html": "results r6d", "results/fonts/a.woff2": "font", "final/index.html": "final map", "final/assets/x.js": "x", "tactical/index.html": "tactical map", "tactical/assets/t.js": "t", "CNAME": "exit12n.org\n", ".nojekyll": "", "README.md": "site readme", "404.html": "not found" };
 const OLD_APP = { "index.html": "old app page #handoff=", "404.html": "old app 404", "build.json": '{"build":"OLD"}', "assets/old.js": "old", "draco/d.js": "d", "10-fetch-the-ground/a.json": "1", "15-scan-the-structures/s.json": "1", "data-manifest.json": "{}" };
 
 let n = 0;
@@ -123,7 +123,7 @@ describe("the root publish of exit12n.org", () => {
     for (const stays of ["assets/old.js", "build.json", "data-manifest.json", "draco/d.js", "10-fetch-the-ground/a.json", "15-scan-the-structures/s.json"]) expect(existsSync(join(c, stays)), stays).toBe(true);
     const touched = sh(s.bare, "diff", "--name-only", before, "main").stdout.split("\n").filter(Boolean);
     expect(touched.length).toBeGreaterThan(0);
-    expect(touched.filter((p) => /^(results|final)\//.test(p) || ["CNAME", ".nojekyll", "README.md"].includes(p))).toEqual([]);
+    expect(touched.filter((p) => /^(results|final|tactical)\//.test(p) || ["CNAME", ".nojekyll", "README.md"].includes(p))).toEqual([]);
   });
 
   it("can retain existing files while replacing the current map and front page", () => {

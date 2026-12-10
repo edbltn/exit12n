@@ -38,6 +38,7 @@ import { storeTrueHeights } from "./05-store-true-heights";
 import { untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
+import { tacticalOnly } from "@vote-on-proposals/14-keep-it-tactical";
 import { suggestedStyle } from "./59-group-the-presets";
 import { pressOnOf, releasedWithoutADrag, routeAPress, toggledByATap, waypointUnder, type PathOnScreen } from "./46-route-a-press";
 import { pressIs, tapDoes, type PressKind } from "./47-tell-a-tap";
@@ -230,6 +231,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
    *  drawn (05: the store keeps the measured ones). */
   const groundLift = EXAGGERATION.k === 1 ? null : (x: number, y: number) => EXAGGERATION.liftOnShown(grids.heightAtLocal(x, y));
   let store = storeTrueHeights(opts.store, groundLift);
+  /** The proposals this page reads: all of them, or on Exit 12N Tactical those of a tactical type (40/14). */
+  const listShown = async () => tacticalOnly(await store.list());
   // Drawing reaches the whole neighbourhood: route on the 1 m inner grid or the 2 m one around it.
   const router = new SurfaceRouter(grids.list.slice(0, 2), await loadSurfaceMap(region));
   const act = (p: Promise<unknown>, what: string) => { p.catch((e: unknown) => app.report(e, what)); };
@@ -1208,7 +1211,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   // The first read is asked until it answers. Who-am-I answered a moment ago, so an answer lost here (a 500, none in
   // time, a dropped connection) is the moment's trouble, and giving up on it was the whole start lost: "Failed to
   // start", no tools and no proposals until a reload. A refusal (a 4xx) or a reply that fails its schema still fails it.
-  tool.absorb(await untilItAnswers(() => store.list(), { baseMs: 500, maxMs: 8000, onWake: (wake) => window.addEventListener("online", wake) }));
+  tool.absorb(await untilItAnswers(() => listShown(), { baseMs: 500, maxMs: 8000, onWake: (wake) => window.addEventListener("online", wake) }));
   chrome.render();
   app.setSubmissions(tool.submissions());
   // what a reload took: the undo and redo stacks and the nearby proposal's offer come back with the drawings (20/06), before
@@ -1232,7 +1235,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   const editing = () => { const a = document.activeElement; return !!a && !!a.closest("#draw-card, #shape-popup") && a.matches("input, textarea, select"); };
   // when the list is read and taken in is 72's: one read at a time, the newest answer only, none while a hand is busy
   const { refresh, setPollMs } = keepInStep<Submission[]>({
-    list: () => store.list(),
+    list: () => listShown(),
     absorb: async (fresh) => {
       tool.absorb(fresh);
       await readJoints();
@@ -1259,7 +1262,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
       next = { ...next, store };
       void store.me().then((m) => { me = m; app.setMe(m); }, () => { /* an API without /me */ });
       await tool.setStore(next);
-      tool.absorb(await store.list());
+      tool.absorb(await listShown());
       app.setSubmissions(tool.submissions());
     },
     unsaved: () => tool.unsavedDrawings(), retrySaves: () => tool.retrySaves(),
@@ -1315,7 +1318,7 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     refreshMe: async () => { try { const asked = Date.now(); me = await store.me(); tool.absorbMe(me, asked); app.setMe(me); return me; } catch { return null; } },
     async adminDelete(id, name) {
       // the page reads the store again at once (the live channel says "deleted" too, a moment later)
-      const reread = async () => { tool.absorb(await store.list()); await readJoints(); };
+      const reread = async () => { tool.absorb(await listShown()); await readJoints(); };
       await store.adminDelete(id);
       const action = deleteAction(store, { id }, name, reread);
       tool.history.record(action);

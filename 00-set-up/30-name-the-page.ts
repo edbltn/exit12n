@@ -33,11 +33,20 @@ export function areaFile(key: string, root = fileURLToPath(new URL("../", import
   return JSON.parse(readFileSync(path, "utf8")) as { name: string; shortName?: string; description?: string };
 }
 
+/** Exit 12N Tactical's name (40-vote-on-proposals/14-keep-it-tactical.ts), for its page built with VITE_VIEW=tactical. */
+export const TACTICAL_PAGE = { name: "Exit 12N Tactical", shortName: "EXIT 12N TACTICAL", description: "Paint and other low-touch changes only: the Exit 12N proposals that can be done tactically, and a vote on each." };
+
+/** What names the page: the area's file, Exit 12N Tactical's name on its page, or null for Exit 12N's own shell. */
+export function pageOf(areaKey: string, view: string | undefined): { name: string; shortName?: string; description?: string } | null {
+  return areaFile(areaKey) ?? ((view ?? "").trim() === "tactical" ? TACTICAL_PAGE : null);
+}
+
 export function nameThePage(): Plugin {
   return { name: "exit12n-name-the-page", transformIndexHtml: (html) => {
-    const area = areaFile((process.env.EXIT12N_AREA ?? "").trim());
-    const named = namedHtml(html, area);
-    if (area || process.env.EXIT12N_DOMAIN_EXPORT !== "1") return named;
+    const key = (process.env.EXIT12N_AREA ?? "").trim();
+    const named = namedHtml(html, pageOf(key, process.env.VITE_VIEW));
+    // an area's page is not on exit12n.org; Exit 12N's and its Tactical page are, and take the domain's tags and receiver
+    if (areaFile(key) || process.env.EXIT12N_DOMAIN_EXPORT !== "1") return named;
     return rootMetadata(named, (process.env.EXIT12N_BASE_PATH || "/").replace(/\/?$/, "/")).replace("<head>", `<head><script>${receiverSource().replace(/<\/script/gi, "<\\/script")}</script>`);
   } };
 }

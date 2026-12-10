@@ -7,6 +7,7 @@ import hierarchy from "./nyc-proposal-types.json";
 import families from "./proposal-families.json";
 import sizes from "./proposal-sizes.json";
 import { CHANGES_FAMILY_ID, familyOf, typeColor } from "./12-group-the-types";
+import { TACTICAL, tacticalMenu } from "./14-keep-it-tactical";
 
 export type Kind = "point" | "line";
 export type Shape = "circle" | "square";
@@ -296,11 +297,17 @@ export const snapsToTree = (typeId: string): boolean => AREA_TYPES.some((t) => t
 /** Whether the page's area limits what can be placed to a list of its own: then there are no paths, and no types of one's own. */
 export const MENU_IS_LIMITED: boolean = !!AREA?.placeable;
 
-export const PLACE_PRESETS: ProposalType[] = AREA?.placeable ? placeMenuOf(AREA.placeable) : [
+/** Whether the menu offers no type of one's own: an area's own list (above), or Exit 12N Tactical (14), whose types are all named. */
+export const NO_OWN_TYPES: boolean = MENU_IS_LIMITED || TACTICAL;
+
+/** The place menu: the area's own list, or Exit 12N's order; on Exit 12N Tactical its tactical types only (14). */
+export const PLACE_PRESETS: ProposalType[] = tacticalMenu(AREA?.placeable ? placeMenuOf(AREA.placeable) : [
   ...PLACE_FIRST.map((id) => TYPES_BY_ID.get(id)!).filter(Boolean),
   ...typesOfKind("point").filter((t) => placeable(t) && !PLACE_FIRST.includes(t.id) && t.id !== CUSTOM_TYPE_ID),
   TYPES_BY_ID.get(CUSTOM_TYPE_ID)!,
-];
+]);
+/** The path types the menu offers: none where the area limits the menu; on Exit 12N Tactical its tactical paths only (14). */
+export const MENU_PATHS: ProposalType[] = MENU_IS_LIMITED ? [] : tacticalMenu(typesOfKind("line"));
 
 /** Whether a drawing was made with create-your-own: it has its own name (and, once 52-resolve-the-type.py has
  *  answered, the resolved type as its typeId), or it is still the unnamed create-your-own. */
@@ -316,7 +323,7 @@ export function nameOf(s: { typeId: string; label?: string | null }): string {
 
 /** The pre-selected type when switching to a drawing kind. */
 export function defaultTypeFor(kind: Kind): ProposalType {
-  if (MENU_IS_LIMITED && kind === "point") return PLACE_PRESETS[0]!; // an area's menu has no add-tree unless it lists it
+  if ((MENU_IS_LIMITED || TACTICAL) && kind === "point") return PLACE_PRESETS[0]!; // an area's menu has no add-tree unless it lists it, nor has Tactical's
   return TYPES_BY_ID.get(kind === "line" ? "add-bike-lane" : "add-tree") ?? typesOfKind(kind)[0]!;
 }
 
