@@ -54,6 +54,7 @@ from clean_the_bare_earth import clean_dem
 from draw_the_park_area import build_park_area
 from draw_the_study_areas import build_study_area
 from square_the_board import build as build_square_board
+from read_the_local_osm import read_osm
 from fetch_the_surfaces import fetch_streets, fetch_surfaces, write_planimetrics, write_streets
 from find_what_is_in_the_park import find_what_is_in_the_park
 from gather_the_site import build_site
@@ -61,7 +62,7 @@ from measure_in_local_metres import ORIGIN, Box, box_around, box_of, lon_lat_of,
 from pick_the_area import EXIT12N_ORIGIN, current_area, data_folder
 from read_the_sources import (
     ORTHO_MAX_PX, USER_AGENT, fetch_footprints, fetch_ortho, fetch_osm_site, fetch_park_pieces, fetch_ramp, fetch_study_area_pieces, fetch_trees,
-    ortho_px_for, overpass, read_dem,
+    ortho_px_for, read_dem,
 )
 from trim_view_data import write_view_data
 from pack_board_context import pack_board_context
@@ -108,9 +109,9 @@ def fetch_site_sources(middle: Box, client: httpx.Client) -> tuple[dict | None, 
     """OpenStreetMap's site features and the NYC Parks trees: each may be down, and then the site lacks it (said aloud)."""
     osm = trees = None
     try:
-        osm = fetch_osm_site(middle, client)
+        osm = fetch_osm_site(middle)
         print(f"site {len(osm['elements'])} OSM elements", flush=True)
-    except (httpx.HTTPError, RuntimeError, ValueError) as e:
+    except (httpx.HTTPError, OSError, RuntimeError, ValueError) as e:   # OSError: the extract is not downloaded yet
         print(f"site OSM unavailable ({e}); no bridges or park features this run", flush=True)
     try:
         trees = fetch_trees(middle, client)
@@ -134,7 +135,7 @@ def read_study_area_sources(client: httpx.Client) -> tuple[dict, str, dict, dict
     if AREA:
         pieces, used = fetch_park_pieces(client, AREA.definition["park"]["id"])
         return {}, "none (a park area has no ramp)", pieces, used
-    ramp, ramp_source = fetch_ramp(client)
+    ramp, ramp_source = fetch_ramp()
     pieces, used = fetch_study_area_pieces(client)
     return ramp, ramp_source, pieces, used
 
@@ -192,7 +193,7 @@ def write_in_the_park(out: Path, origin: tuple[float, float], client: httpx.Clie
     region = json.loads((out / "region.json").read_text())
     box = Box(*region["neighbourhood"]["bboxLonLat"])
     park, board = region["easement"]["outlines"], region["neighbourhood"]["outlines"]
-    found = find_what_is_in_the_park(box, origin, park, lambda x, y: True, lambda x, y: point_in_polygons((x, y), board), client, footprints, overpass,
+    found = find_what_is_in_the_park(box, origin, park, lambda x, y: True, lambda x, y: point_in_polygons((x, y), board), client, footprints, read_osm,
                                      cache=out / "osm-in-the-park.json")
     (out / "in-the-park.json").write_text(json.dumps(found, separators=(",", ":")))
     r = found["report"]
@@ -213,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
         w, s_, e, n = json.loads((a.out / "heights-middle.json").read_text())["bbox"]
         with httpx.Client(headers={"User-Agent": USER_AGENT}, follow_redirects=True) as client:
             surfaces = fetch_surfaces(Box(w, s_, e, n), client, origin)
-            streets = fetch_streets(Box(w, s_, e, n), client, origin)
+            streets = fetch_streets(Box(w, s_, e, n), origin)
         write_planimetrics(a.out / "planimetrics.json", surfaces)
         write_streets(a.out / "streets.json", streets)
         if not AREA:
@@ -259,7 +260,7 @@ def main(argv: list[str] | None = None) -> int:
         cjpg = fetch_ortho(cactual, *ortho_px_for(cactual, 1.0, max_px=2048), client)
         osm, trees = fetch_site_sources(middle, client)
         surfaces = fetch_surfaces(mactual, client, origin)
-        streets = fetch_streets(mactual, client, origin)
+        streets = fetch_streets(mactual, origin)
         region = study_areas(client, origin, a.margin_m, surfaces["polygons"], streets, ramp=(ramp, ramp_source), pieces=(pieces, used))
 
     write_region(a.out / "region.json", region)

@@ -16,3 +16,4 @@ psycopg[binary,pool]
 websockets
 pgserver
 shapely
+osmium
