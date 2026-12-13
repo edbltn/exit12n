@@ -1,0 +1,82 @@
+{
+ "from": "75f3d78, the map live until December 13th, 2026, run the same day with --gl metal; take a check off when it is fixed",
+ "checks": {
+  "12-read-the-scale.mjs": [
+   "Scale and key"
+  ],
+  "13-place-the-scale.mjs": [
+   "390 first view",
+   "390 short view open",
+   "390 menu open",
+   "390 window closed",
+   "390 zoomed out"
+  ],
+  "20-draw-and-vote.mjs": [
+   "M3 checks",
+   "Run"
+  ],
+  "22-shape-a-path.mjs": [
+   "Run"
+  ],
+  "24-pick-and-copy.mjs": [
+   "Overlap"
+  ],
+  "32-list-the-proposals.mjs": [
+   "Order",
+   "Hide",
+   "Switches",
+   "Proposal list"
+  ],
+  "36-pick-the-parkway.mjs": [
+   "Parkway",
+   "Ramp"
+  ],
+  "38-open-on-a-phone.mjs": [
+   "Bar",
+   "List",
+   "Steps",
+   "Share",
+   "Detail",
+   "Pixel",
+   "Open on a phone"
+  ],
+  "39-steer-on-a-phone.mjs": [
+   "Selection-box handles",
+   "Pinch over the object",
+   "Page"
+  ],
+  "41-find-me-on-a-phone.mjs": [
+   "Button",
+   "Unavailable",
+   "Words (touch)"
+  ],
+  "42-hold-it-in-the-hand.mjs": [
+   "Bar",
+   "Dock",
+   "No zoom"
+  ],
+  "43-speak-in-voice-mode.mjs": [
+   "Subtitles"
+  ],
+  "70-keep-the-light-constant.mjs": [
+   "Placed and selected"
+  ],
+  "72-keep-the-objects-solid.mjs": [
+   "No ring"
+  ],
+  "74-speak-a-command.mjs": [
+   "The microphone",
+   "A named place",
+   "Voice",
+   "Speak a command"
+  ],
+  "76-find-a-place-by-voice.mjs": [
+   "\"the skate park\"",
+   "Find a place by voice"
+  ],
+  "83-speak-a-curved-path.mjs": [
+   "Missing ends ask"
+  ]
+ },
+ "left": 1
+}

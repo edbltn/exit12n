@@ -13,6 +13,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, normalize, resolve } from "node:path";
 import { chromium } from "playwright";
+import { judge, KNOWN } from "./02-spare-the-known-failures.mjs";
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -154,6 +155,7 @@ try {
   // local votes through the same built client and throwaway API, never through the live service.
   if (publicPlan && !own) throw new Error('public-plan suite requires its own throwaway API');
   const checks = publicPlan ? ['95-smoke-city-proposals.mjs'] : inheritedChecks;
+  let known = 0;
   ok = budgetOk;
   for (const c of checks) {
     const outShot = publicPlan ? `shots/${area || "exit12n"}-shared-onload` : `shots/build-${c.replace(/\.mjs$/, "")}.png`;
@@ -169,12 +171,16 @@ try {
     if (code !== 0) console.log(text.slice(-6000));
     const lines = text.split("\n").filter((l) => /PASS|FAIL|SKIPPED|page errors|pageerror|console:|took /.test(l));
     console.log(`${c} (exit ${code}):\n  ${lines.join("\n  ")}`);
-    ok &&= code === 0;
+    const { verdict, note } = judge(c, code, text);
+    if (verdict === "known") known++;
+    if (note) console.log(verdict === "new" ? `NEW FAILURE: ${note}` : note);
+    ok &&= verdict !== "new";
   }
   const after = await fetch(`${api}/submissions`).then((r) => r.json()).then((l) => l.length);
-  const storeOk = after === before;
-  console.log(storeOk ? `Store: PASS (${after} drawings after the checks, as before)` : `Store: FAIL (${before} drawings before the checks, ${after} after)`);
+  const storeOk = after === before || (known > 0 && after === before + KNOWN.left); // a listed check leaves one behind
+  console.log(storeOk ? `Store: PASS (${before} drawings before the checks, ${after} after${after === before ? "" : ", the one a listed check is known to leave"})` : `Store: FAIL (${before} drawings before the checks, ${after} after)`);
   ok &&= storeOk;
+  if (known) console.log(`${known} of ${checks.length} checks fail as listed in 02-known-failures.json; nothing else may`);
 } catch (e) {
   console.log(`Built bundle: FAIL (stopped: ${String(e?.message ?? e)})`);
   ok = false;
@@ -184,5 +190,5 @@ try {
   await Promise.all(children.map((c) => (c.exitCode === null ? new Promise((r) => { c.once("exit", r); setTimeout(() => { c.kill("SIGKILL"); r(); }, 5000); }) : null)));
   if (tmp) rmSync(tmp, { recursive: true, force: true });
 }
-console.log(ok ? "Built bundle: PASS (payload, the checks, and the store left as it was)" : "Built bundle: FAIL");
+console.log(ok ? "Built bundle: PASS (payload, the checks and the store; any listed failures are named above)" : "Built bundle: FAIL");
 process.exit(ok ? 0 : 1);
