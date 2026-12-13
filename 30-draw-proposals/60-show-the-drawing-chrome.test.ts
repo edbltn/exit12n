@@ -92,6 +92,11 @@ describe("the selection card on one grid: a label cell and a control cell per ro
     existing: { kind: "tree", id: "tree-1", footprint: { x: 0, y: 0, radiusM: 3 } } };
   const mineFacts = { mine: true, editable: true, shapeable: true, myVote: 1 as const, provisional: false, unsaved: false };
   const theirFacts = { mine: false, editable: false, shapeable: true, myVote: 0 as const, provisional: false, unsaved: false };
+  it("keeps the voted-content explanation visible in the phone peek", () => {
+    const html = proposalCardHtml(bench, { ...mineFacts, othersVoted: true }, undefined, undefined, "pane");
+    expect(html).toMatch(/<p class="pane-hint peek-keep"[^>]*>Others have voted on this, so your changes make a new proposal\.<\/p>/);
+    expect(proposalCardHtml(bench, mineFacts)).not.toContain("Others have voted on this");
+  });
   /** Every grid row: its label and that a control cell follows it. */
   it("keeps zero-cast linked proposals out of Hidden and displays the selected linked count", () => {
     const zero = { ...bench, votes: [], conditionalVotes: 2 };

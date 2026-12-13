@@ -51,7 +51,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_serializer, model_validator
 
 from hold_back_a_flood import PROXIED, HoldBack, Limits, OriginLock, client_ip
-from keep_the_votes import Exists, Missing, NotYours, Conflict, DifferentType, StorageQuota, Store, open_store
+from keep_the_votes import Exists, Missing, NotYours, Voted, Conflict, DifferentType, StorageQuota, Store, open_store
 from share_the_presence import Hub, announce, bus_for, placed, router as live_router
 
 HERE = Path(__file__).resolve().parent
@@ -622,6 +622,8 @@ def update_submission(sid: str, sub: SubmissionIn, request: Request, x_voter_id:
         raise HTTPException(404, "unknown submission") from None
     except NotYours:
         raise HTTPException(403, "not yours") from None
+    except Voted:
+        raise HTTPException(409, "others have voted; save a new proposal") from None
     changed_here(request)
     announce(request, {"t": "changed", "kind": "submission", "id": sid})
     return saved

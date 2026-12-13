@@ -97,14 +97,16 @@ def test_ip_counting_collapses_devices_behind_one_address(tmp_path, monkeypatch)
     assert votes[0]["voterId"] == me["countingId"] != me["authorId"]
 
 
-def test_the_author_always_edits_and_others_fork(tmp_path, monkeypatch):
+def test_other_votes_lock_content_and_changes_fork(tmp_path, monkeypatch):
     c, _ = make_client(tmp_path, monkeypatch)
     a = {"X-Voter-Id": "voter-aaaaaaaa"}
     b = {"X-Voter-Id": "voter-bbbbbbbb"}
     c.post("/api/submissions", json=SUB, headers=a)
     assert c.post("/api/submissions/sub-000001/vote", json={"dir": 1}, headers=b).json()["othersVoted"] is True
-    # others voted: still the author's to change and delete
-    assert c.put("/api/submissions/sub-000001", json={**SUB, "widthM": 3}, headers=a).json()["widthM"] == 3
+    # others voted: content is locked, but an unchanged retry succeeds
+    refused = c.put("/api/submissions/sub-000001", json={**SUB, "widthM": 3}, headers=a)
+    assert refused.status_code == 409 and "others have voted" in refused.text
+    assert c.put("/api/submissions/sub-000001", json=SUB, headers=a).status_code == 200
     assert c.put("/api/submissions/sub-000001", json={**SUB, "widthM": 4}, headers=b).status_code == 403
     # b's change is a new drawing of b's, with b's +, that says where it came from
     fork = c.post("/api/submissions", json={**SUB, "id": "fork-000001", "widthM": 4, "forkedFrom": "sub-000001"}, headers=b)
@@ -113,7 +115,7 @@ def test_the_author_always_edits_and_others_fork(tmp_path, monkeypatch):
     assert f["forkedFrom"] == "sub-000001" and f["authorId"] != c.get("/api/submissions").json()[0]["authorId"] and len(f["votes"]) == 1
     assert c.post("/api/submissions", json={**SUB, "id": "fork-000002", "forkedFrom": "nope-0000"}, headers=b).status_code == 400
     orig = next(s for s in c.get("/api/submissions").json() if s["id"] == "sub-000001")
-    assert orig["widthM"] == 3 and len(orig["votes"]) == 2
+    assert orig["widthM"] == SUB["widthM"] and len(orig["votes"]) == 2
     assert c.delete("/api/submissions/sub-000001", headers=a).status_code == 204
 
 
@@ -155,8 +157,10 @@ def test_changes_to_what_is_there_carry_the_thing_and_are_checked(tmp_path, monk
     listed = {s["id"]: s for s in c.get("/api/submissions").json()}
     assert listed["mv-0000001"]["from"] == [10, 20, 7] and listed["mv-0000001"]["existing"]["id"] == TREE["id"]
     assert listed["rm-0000002"]["existing"]["footprint"]["ring"] == COURT["footprint"]["ring"]
-    # a second identity votes against the removal, as on any drawing; the author still edits it, the thing kept
+    # a second identity votes against the removal; the note is locked until that vote is withdrawn
     assert sum(v["dir"] for v in c.post("/api/submissions/rm-0000001/vote", json={"dir": -1}, headers=b).json()["votes"]) == 0
+    assert c.put("/api/submissions/rm-0000001", json={**REMOVE, "note": "it blocks the view"}, headers=a).status_code == 409
+    c.post("/api/submissions/rm-0000001/vote", json={"dir": 0}, headers=b)
     edited = c.put("/api/submissions/rm-0000001", json={**REMOVE, "note": "it blocks the view"}, headers=a).json()
     assert edited["note"] == "it blocks the view" and edited["existing"]["id"] == TREE["id"]
     assert c.put("/api/submissions/rm-0000001", json={**REMOVE, "existing": None}, headers=a).status_code == 400
@@ -752,6 +756,8 @@ def test_a_stored_size_outside_the_limits_stays_and_only_a_new_size_is_checked(t
         assert c.post("/api/submissions/old-tree-01/vote", json={"dir": -1}, headers=b).status_code == 200
         assert put(widthM=30).status_code == 422          # a new size, still outside
         assert put(typeId="public-art").status_code == 422  # another type takes its own limits: the old size is no pass for it
+        assert put(widthM=12).status_code == 409
+        assert c.post("/api/submissions/old-tree-01/vote", json={"dir": 0}, headers=b).status_code == 200
         assert put(widthM=12).status_code == 200 and put(widthM=40).status_code == 422  # once inside, 40 is a new size again
         # a fork that only moves an old oversize proposal keeps its size; one that sets another size is checked
         api.app.state.store.add_submission({**old, "id": "old-tree-02"}, api.hash_id("voter-aaaaaaaa"), "ip", 2000)

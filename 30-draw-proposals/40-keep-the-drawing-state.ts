@@ -35,10 +35,9 @@
 // `strength`). A placement that lands near someone else's of the same kind offers "Vote for this instead"
 // (`suggestionFor`, `takeInstead`), and the top map (step 45) filters what the map shows (`setTopFilter`, `topShows`).
 //
-// My drawings are always mine to change (`editable`), whoever has voted on them (`othersVoted` says so). Someone
-// else's drawing, once selected, can be shaped too (`shapeable`), but the change never touches theirs: it is saved as
-// a new drawing of mine with my + (`forkedFrom` names theirs), which is selected in its place. Their note and their
-// deletion stay theirs.
+// My drawings can be changed in place until someone else votes (`othersVoted`). Changes to a voted drawing
+// or someone else's selected drawing use the same fork path: a new drawing of mine with my + (`forkedFrom` names
+// the original), selected in its place. My own note comes along; someone else's note and deletion stay theirs.
 //
 // A line's grab points are its nodes: one every NODE_STEP_M along its path, and its waypoints
 // wherever they fall (nodeAt); a grab between them takes the nearest. A moved end snaps to the NODE_STEP_M grid.
@@ -597,7 +596,7 @@ export class DrawingTool {
   othersVoted(s: Submission): boolean { return !this.isProvisional(s) && votedByOthers(s, this.deps.voterId); }
   /** The drawing this one was forked from, if it is a fork. */
   forkedFrom(s: Submission): string | null { return s.forkedFrom ?? null; }
-  /** Mine to change in place (move, turn, resize, reshape, rename, note or delete): mine, whoever voted. */
+  /** Mine to rename, note or withdraw: voted content changes are saved as forks by `save`. */
   editable(s: Submission): boolean { return this.mine(s); }
   /** Whether someone else's drawing, selected, may be shaped (saved as a fork of mine): on a desk; a phone only votes
    *  on it (00 sets this; mobile-minimal, 2026-11-10). */
@@ -1130,9 +1129,9 @@ export class DrawingTool {
   }
   /** The store's word on a drawing: shown, and kept as it stands in the store. */
   private keep(s: Submission): void { this.subs.set(s.id, s); this.stored.set(s.id, s); }
-  /** Save a change to a drawing: mine in place, someone else's as a new drawing of mine (a fork); a change that leaves
+  /** Save a change to a drawing: mine with no other votes in place, otherwise as a new drawing of mine (a fork); a change that leaves
    *  it as the store has it writes nothing. */
-  async save(sub: Submission, record?: string | true): Promise<Submission> {
+  async save(sub: Submission, record?: string | true, kind: ActionKind = "edit"): Promise<Submission> {
     // a drawing still on its way to the store is shaped here, and saved once it lands
     if (this.pending.has(sub.id)) { this.subs.set(sub.id, sub); this.deps.onChange({ paint: true, handles: true, chrome: true }); return sub; }
     const was = this.stored.get(sub.id);
@@ -1140,18 +1139,24 @@ export class DrawingTool {
     // `record` (this viewer's own edit, by its words or `true` to word it from the change) puts one entry in the history
     const label = record && was ? (record === true ? editLabel(was, sub) : record) : null;
     const before = this.selNow();
-    if (!this.mine(sub)) {
+    if (!this.mine(sub) || this.othersVoted(this.stored.get(sub.id) ?? sub)) {
       const made = this.fork(sub);
-      // someone else's: Undo hides my version (my + taken back) and selects theirs; Redo shows mine again
+      // a fork: Undo hides my version (my + taken back) and selects theirs; Redo shows mine again
       if (label) this.rememberWrite(made, label, (f) => this.withSel<Extract<Recipe, { t: "show" }>>({ t: "show", id: f.id }, before), { kind: "place", ids: [sub.id] });
       return made;
     }
-    const done = this.writing(() => this.deps.store.update(sub)).then((saved) => {
-      this.keep(saved);
+    const done = this.writing(() => this.deps.store.update(sub)).catch(async (e: unknown) => {
+      // A vote arrived since our last poll (including during a gesture or a queued write).
+      if (!(e instanceof HttpError) || e.status !== 409 || !e.message.includes("others have voted")) throw e;
+      // Refresh the original's votes when possible; a failed read must not lose the proposed change.
+      try { const fresh = (await this.deps.store.list()).find(s => s.id === sub.id); if (fresh) this.keep(fresh); } catch { /* the fork can still be saved */ }
+      return this.fork(sub);
+    }).then((saved) => {
+      if (!this.pending.has(saved.id)) this.keep(saved);
       this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true });
       return saved;
     });
-    if (label && was) this.rememberWrite(done, label, (saved) => this.withSel<Extract<Recipe, { t: "edit" }>>({ t: "edit", id: saved.id, was: changedFields(was, saved), saved: changedFields(saved, was) }, before), { kind: "edit", ids: [sub.id] });
+    if (label && was) this.rememberWrite(done, label, (saved) => saved.id !== sub.id ? this.withSel<Extract<Recipe, { t: "show" }>>({ t: "show", id: saved.id }, before) : this.withSel<Extract<Recipe, { t: "edit" }>>({ t: "edit", id: saved.id, was: changedFields(was, saved), saved: changedFields(saved, was) }, before), { kind, ids: [sub.id] });
     return done;
   }
   /** Undo or redo an edit: the fields that differ between `from` and `to` set to `to`'s on the drawing as it stands,
@@ -1167,13 +1172,18 @@ export class DrawingTool {
     return "done";
   }
   /** Someone else's drawing, changed: theirs goes back as the store has it, and the change is saved as a new drawing
-   *  of mine with my + (no note: theirs stays theirs), selected in its place. A change made while that fork is on its
+   *  of mine with my + (my own note comes along; theirs stays theirs), selected in its place. A change made while that fork is on its
    *  way goes to the fork once it lands. */
   private async fork(changed: Submission): Promise<Submission> {
     const under = this.forking.get(changed.id);
     if (under) {
+      const original = this.stored.get(changed.id);
       const f = await under;
-      return this.save({ ...changed, id: f.id, authorId: f.authorId, authorName: f.authorName, votes: f.votes, createdAt: f.createdAt, note: f.note, othersVoted: f.othersVoted, forkedFrom: f.forkedFrom });
+      // Apply only this edit's fields: a note typed while a turn saves must keep both changes.
+      const next: Record<string, unknown> = { ...f };
+      for (const k of EDIT_FIELDS) if (!original || differs(changed, original, k)) next[k] = changed[k];
+      if (!this.mine(changed)) next.note = f.note;
+      return this.save(next as unknown as Submission);
     }
     const made = this.forkNow(changed);
     this.forking.set(changed.id, made);
@@ -1183,11 +1193,10 @@ export class DrawingTool {
     const original = this.stored.get(changed.id);
     if (original) this.subs.set(original.id, original);
     if (this.deps.votesOnly?.()) { this.deps.onChange({ paint: true, handles: true }); throw new Error(VOTES_ONLY); }
-    const copy: Submission = { ...changed, id: newId(), authorId: this.deps.authorId, authorName: undefined, votes: [], createdAt: Date.now(), note: null, othersVoted: undefined, forkedFrom: changed.id };
-    let saved: Submission;
-    try { saved = await this.writing(() => this.deps.store.add(copy)); } catch (e) { this.deps.onChange({ paint: true, handles: true }); throw e; }
-    this.keep(saved);
-    this.placed(saved);
+    const copy: Submission = { ...changed, id: newId(), authorId: this.deps.authorId, authorName: undefined, votes: [], createdAt: Date.now(), note: this.mine(changed) ? changed.note : null, othersVoted: undefined, forkedFrom: changed.id };
+    this.subs.set(copy.id, copy);
+    this.pending.add(copy.id);
+    const saved = await this.confirm(copy); // use the placement queue if the first save cannot reach the API
     this.selectedId = saved.id;
     this.deps.onForked?.(saved);
     this.deps.onChange({ paint: true, handles: true, chrome: true, submissions: true, selection: true });
@@ -1628,15 +1637,10 @@ export class DrawingTool {
     const note = text.trim().slice(0, 500) || null;
     if ((sel.note ?? null) === note) return;
     if (this.isProvisional(sel)) { this.subs.set(sel.id, { ...sel, note }); return; }
-    const was = sel.note ?? null, before = this.selNow();
-    const done = this.noteOn(sel, note);
-    // one entry per edit that reached a save (the card saves once typing rests), its undo the note before
-    this.rememberWrite(done, `edit the note on ${plainName(sel)}`, () => this.withSel<Extract<Recipe, { t: "note" }>>({ t: "note", id: sel.id, was, note }, before), { kind: "note", ids: [sel.id] });
-    await done;
+    await this.save({ ...sel, note }, `edit the note on ${plainName(sel)}`, "note");
   }
   private async noteOn(sel: Submission, note: string | null): Promise<void> {
-    this.keep(await this.writing(() => this.deps.store.update({ ...sel, note })));
-    this.deps.onChange({ submissions: true });
+    await this.save({ ...sel, note });
   }
   /** Vote on the selection (one proposal selected). */
   async vote(dir: 1 | -1 | 0): Promise<void> {

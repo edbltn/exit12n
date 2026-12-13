@@ -58,9 +58,9 @@ export interface Submission {
   /** A "create your own" proposal's name ("Reading garden"). */
   label?: string | null;
   /** Someone besides its author has voted on it: the API says so by device (absent from older APIs and the memory
-   *  store; see othersVoted). The author may still change it. */
+   *  store; see othersVoted). Content changes then make a new proposal. */
   othersVoted?: boolean;
-  /** The drawing this one was made from: someone else's, changed by this one's author and saved as theirs (a fork). */
+  /** The drawing this one was made from: a voted drawing or someone else's, changed and saved as a new proposal (a fork). */
   forkedFrom?: string;
   /** A change to what's there (`remove-<kind>`, `move-<kind>`): the thing it is about. A removal's coords are the thing's;
    *  a move's coords are where the thing would go. */

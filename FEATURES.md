@@ -103,9 +103,9 @@ The lead keeps this file; PLAN.md holds the reasoning and the phases.
   25 m); rebuild with `35-model-the-furniture/20-pack-the-models.sh`.
 - Nothing shows without a vote: + places it; zero-vote drawings hidden from map and finder (10/24). done, live.
   Verify: place without +, press Escape: nothing saved (check 20 asserts it).
-- Placing saves at once with your own + vote; your own drawings are always yours to edit, votes or not; editing
-  someone else's drawing forks a copy owned by you with your vote, the original untouched; selecting another's
-  drawing without editing shows + / − (10/28; replaces the 10/24 lock rule). done. Verify: check 20's Votes line;
+- Placing saves at once with your own + vote; your own drawings change in place until someone else votes; editing
+  a voted drawing or someone else's drawing forks a copy owned by you with your vote, the original untouched; selecting another's
+  drawing without editing shows + / − (12/13; other votes lock content until withdrawn). done. Verify: check 20's Votes line;
   schema change 80 (forked_from); drag another voter's bench: a second bench appears as yours.
 - "instead of delete have the standard −/+" (11/1): every drawing, mine or not, gets the same − / + row and nothing
   says Delete; on mine the + shows as cast and − takes it back; a drawing of mine left with no votes leaves the map

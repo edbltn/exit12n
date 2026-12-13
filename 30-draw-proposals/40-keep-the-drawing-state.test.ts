@@ -374,28 +374,176 @@ async function myLine(t: DrawingTool, to = at(40, 0)) {
   return t.selected()!;
 }
 
-describe("mine always, theirs forked: my drawings change whoever voted, a change to theirs is a new one of mine", () => {
+describe("voted drawings and other people’s drawings are forked", () => {
+  const row = async (store: MemoryStore, id: string) => (await store.list()).find(s => s.id === id);
   async function theirsIn(t: DrawingTool, store: MemoryStore, over: Partial<Submission>) {
     await store.add(theirs(over));
     t.absorb(await store.list());
     return t.subs.get(over.id ?? "theirs-1")!;
   }
-  it("keeps my drawing mine to change after others vote, and says they did", async () => {
+  it.each([1, -1] as const)("forks my voted drawing (%s), preserving my note and their votes", async (dir) => {
     const { t, store } = tool();
     t.setMode("place");
     const dot = await t.placeDot(at(10, 10));
-    await store.vote(dot.id, "them", -1);
+    await t.setNote("my note");
+    await store.vote(dot.id, "them", dir);
     t.absorb(await store.list());
-    const sel = t.selected()!;
-    expect([t.isMine(sel), t.othersVoted(sel), t.forkedFrom(sel), t.editable(sel)]).toEqual([true, true, null, true]);
+    const original = (await store.list())[0]!;
     expect(t.beginMove(dot.id)).toBe(true);
     t.moveTo(at(20, 20));
-    expect((await t.endMove())!.id).toBe(dot.id);
+    const fork = (await t.endMove())!;
+    expect(fork.id).not.toBe(dot.id);
+    expect(fork).toMatchObject({ forkedFrom: dot.id, note: "my note", authorId: "me", coords: [toXYZ(at(20, 20))] });
+    expect(await row(store, dot.id)).toEqual(original);
+    await t.history.undo();
+    expect((await row(store, fork.id))?.votes).toEqual([]);
+    await t.history.redo();
+    expect((await row(store, fork.id))?.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
+  });
+  it("forks a note edit and leaves the voted note alone", async () => {
+    const { t, store } = tool();
+    const dot = await t.placeDot(at(10, 10));
+    await store.vote(dot.id, "them", -1);
+    t.absorb(await store.list());
+    await t.setNote("new note");
+    expect(t.selected()).toMatchObject({ forkedFrom: dot.id, note: "new note" });
+    expect((await row(store, dot.id))?.note).toBeNull();
+  });
+  it("forks when a vote arrives after the edit starts, without losing the edit", async () => {
+    const { t, store } = tool();
+    const dot = await t.placeDot(at(10, 10));
+    expect(t.beginMove(dot.id)).toBe(true);
+    t.moveTo(at(20, 20));
+    await store.vote(dot.id, "them", -1); // no poll: the page still believes it can PUT
+    const update = store.update.bind(store);
+    store.update = async (s) => {
+      if (s.id === dot.id) throw new HttpError("PUT /submissions/" + s.id, 409, '"others have voted; save a new proposal"');
+      return update(s);
+    };
+    const fork = (await t.endMove())!;
+    expect(fork).toMatchObject({ forkedFrom: dot.id, coords: [toXYZ(at(20, 20))] });
+    expect((await row(store, dot.id))?.coords).toEqual(dot.coords);
+    expect((await row(store, dot.id))?.votes).toHaveLength(2);
+    await t.history.undo();
+    expect((await row(store, fork.id))?.votes).toEqual([]);
+    await t.history.redo();
+    expect((await row(store, fork.id))?.votes).toMatchObject([{ voterId: "me", dir: 1 }]);
+    expect((await row(store, dot.id))?.votes).toHaveLength(2);
+  });
+  it("edits in place again when every other vote is withdrawn", async () => {
+    const { t, store } = tool();
+    const dot = await t.placeDot(at(10, 10));
+    await store.vote(dot.id, "them", -1);
+    await store.vote(dot.id, "them", 0);
+    t.absorb(await store.list());
     await t.setRotation(90);
-    await t.setNote("changed");
-    expect((await store.list())[0]).toMatchObject({ id: dot.id, rotationDeg: 90, note: "changed", votes: [{ voterId: "me", dir: 1 }, { voterId: "them", dir: -1 }] });
-    await t.removeSelected();
-    expect(await store.list()).toEqual([]);
+    expect(t.selected()).toMatchObject({ id: dot.id, rotationDeg: 90 });
+    expect(await store.list()).toHaveLength(1);
+  });
+  it.each([
+    ["size", { widthM: 8, lengthM: 12 }],
+    ["shape", { shape: "square" }],
+    ["turn", { rotationDeg: 90 }],
+    ["type", { typeId: "add-bench" }],
+    ["name", { label: "Reading garden" }],
+    ["note", { note: "Keep the shade" }],
+  ] as const)("forks a locked %s change through the shared save path", async (_field, change) => {
+    const { t, store } = tool();
+    const dot = await t.placeDot(at(10, 10));
+    await store.vote(dot.id, "them", -1);
+    t.absorb(await store.list());
+    const original = (await row(store, dot.id))!;
+    const fork = await t.save({ ...original, ...change }, true);
+    expect(fork).toMatchObject({ ...change, forkedFrom: dot.id });
+    expect(await row(store, dot.id)).toEqual(original);
+  });
+  it("undo of an old edit forks if another person has voted since", async () => {
+    const { t, store } = tool();
+    const dot = await t.placeDot(at(10, 10));
+    await t.setRotation(90);
+    await store.vote(dot.id, "them", 1);
+    t.absorb(await store.list());
+    const original = await row(store, dot.id);
+    await t.history.undo();
+    expect(await row(store, dot.id)).toEqual(original);
+    expect((await store.list()).find(s => s.forkedFrom === dot.id)?.rotationDeg ?? 0).toBe(0);
+  });
+  it("keeps a fork in the save queue when its POST temporarily fails", async () => {
+    const { t, store } = tool();
+    const dot = await t.placeDot(at(10, 10));
+    await store.vote(dot.id, "them", -1);
+    t.absorb(await store.list());
+    const add = store.add.bind(store);
+    let first = true;
+    store.add = async s => { if (first) { first = false; throw new TypeError("offline"); } return add(s); };
+    t.beginMove(dot.id); t.moveTo(at(20, 20));
+    const fork = (await t.endMove())!;
+    expect(t.isUnsaved(fork)).toBe(true);
+    expect((await row(store, dot.id))?.coords).toEqual(dot.coords);
+    await t.retrySaves();
+    expect(t.isUnsaved(fork)).toBe(false);
+    expect(await row(store, fork.id)).toMatchObject({ forkedFrom: dot.id, coords: [toXYZ(at(20, 20))] });
+  });
+  it("a saved-for-later drawing edited before its first response forks when another vote arrives", async () => {
+    const { t, store } = tool();
+    const add = store.add.bind(store), update = store.update.bind(store);
+    let release!: () => void;
+    store.add = async s => { const saved = await add(s); return new Promise<Submission>(resolve => { release = () => resolve(saved); }); };
+    const placing = t.placeDot(at(10, 10));
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+    const id = t.selectedId!;
+    t.beginMove(id); t.moveTo(at(20, 20)); await t.endMove();
+    await store.vote(id, "them", -1);
+    store.update = async s => { if (s.id === id) throw new HttpError("PUT /submissions/" + id, 409, "others have voted; save a new proposal"); return update(s); };
+    store.add = add;
+    release();
+    const fork = await placing;
+    expect(fork).toMatchObject({ forkedFrom: id, coords: [toXYZ(at(20, 20))] });
+    expect((await row(store, id))?.coords).toEqual([toXYZ(at(10, 10))]);
+  });
+  it("keeps a note typed while the locked drawing's fork is saving", async () => {
+    const { t, store } = tool();
+    const dot = await t.placeDot(at(10, 10));
+    await t.setNote("before");
+    await store.vote(dot.id, "them", 1);
+    t.absorb(await store.list());
+    const add = store.add.bind(store);
+    let release!: () => void;
+    const pause = new Promise<void>(resolve => { release = resolve; });
+    store.add = async s => { await pause; return add(s); };
+    const turning = t.setRotation(45);
+    const noting = t.setNote("after");
+    release();
+    await Promise.all([turning, noting]);
+    expect(t.selected()).toMatchObject({ forkedFrom: dot.id, note: "after", rotationDeg: 45 });
+    expect((await row(store, dot.id))?.note).toBe("before");
+  });
+  it("does not fork an unchanged voted drawing or an unrelated refusal", async () => {
+    const { t, store } = tool();
+    const dot = await t.placeDot(at(10, 10));
+    await store.vote(dot.id, "them", 1);
+    t.absorb(await store.list());
+    await t.save(t.selected()!, true);
+    expect(await store.list()).toHaveLength(1);
+    await store.vote(dot.id, "them", 0);
+    t.absorb(await store.list());
+    store.update = async () => { throw new HttpError("PUT /submissions/" + dot.id, 409, "another conflict"); };
+    await expect(t.setRotation(45)).rejects.toThrow("another conflict");
+    expect(await store.list()).toHaveLength(1);
+  });
+  it("forks a voted path when its end is dragged, keeping its note and original geometry", async () => {
+    const { t, store } = tool();
+    t.setMode("path");
+    t.beginPath(at(0, 0)); await t.pathTo(at(40, 0));
+    const line = (await t.endPath())!;
+    await t.setNote("A shaded route");
+    await store.vote(line.id, "them", -1);
+    t.absorb(await store.list());
+    const original = await row(store, line.id);
+    const fork = await t.moveEnd(line.id, "start", at(-10, 0));
+    expect(fork).toMatchObject({ forkedFrom: line.id, note: "A shaded route" });
+    expect(um(fork.waypoints)).toEqual([[-10, 0, 0], [40, 0, 0]]);
+    expect(await row(store, line.id)).toEqual(original);
   });
   it("takes the API's word (othersVoted) over the votes' ids", () => {
     const { t } = tool();

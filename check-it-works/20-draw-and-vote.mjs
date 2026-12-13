@@ -494,7 +494,7 @@ try {
       `camera ${zoomed ? "zoomed" : "did not move"}; bench ${kept ? "kept" : `changed: ${JSON.stringify({ was: [b0.widthM, b0.rotationDeg], now: [now?.widthM, now?.rotationDeg], stored: [stored?.widthM, stored?.rotationDeg] })}`}`);
   });
 
-  // ── votes: a second voter's drag makes a drawing of theirs; the author's stays, and stays the author's to change ──
+  // ── votes: a second voter's drag makes a drawing of theirs; the original stays; another person's vote makes the author's next edit fork too ──
   const voteAs = (who, id, dir) => fetch(`${api}/submissions/${id}/vote`, { method: "POST", headers: { "Content-Type": "application/json", "X-Voter-Id": who }, body: JSON.stringify({ dir }) }).then((r) => r.status);
   const listAll = () => fetch(`${api}/submissions`).then((r) => r.json());
   await step("Votes", async () => {
@@ -526,7 +526,7 @@ try {
     votes.originalUnchanged = JSON.stringify(orig) === JSON.stringify(benchStored);
     votes.authorsVotes = [benchStored.votes.length, benchStored.votes[0]?.dir];
     votes.forkStored = !!fork && fork.forkedFrom === result.benchId && fork.votes.length === 1 && fork.votes[0].voterId !== benchStored.votes[0].voterId;
-    // someone else votes on the author's bench: the author still moves it, in place
+    // someone else votes on the author's bench: the author's move forks too
     secondVotedOn.add(result.benchId);
     votes.secondVote = await voteAs(second, result.benchId, 1);
     votes.authorMove = await page.evaluate(async (id) => {
@@ -534,16 +534,18 @@ try {
       await tools.refresh();
       tools.select(id);
       const s = tools.selected(), [x, y] = s.coords[0];
-      try { const m = await tools.moveShape(id, grid.local.toLatLon(x + 1, y)); return { sameId: m.id === id, movedM: +(m.coords[0][0] - x).toFixed(2), votes: m.votes.length }; } catch (e) { return { error: String(e.message) }; }
+      try { const m = await tools.moveShape(id, grid.local.toLatLon(x + 1, y)); return { sameId: m.id === id, forkedFrom: m.forkedFrom, movedM: +(m.coords[0][0] - x).toFixed(2), votes: m.votes.length }; } catch (e) { return { error: String(e.message) }; }
     }, result.benchId);
+    const votedOriginal = (await listAll()).find(s => s.id === result.benchId);
+    votes.votedOriginalUnchanged = JSON.stringify(votedOriginal.coords) === JSON.stringify(benchStored.coords) && votedOriginal.votes.length === 2;
     await voteAs(second, result.benchId, 0); // taken back
     votes.forkDeleted = await fetch(`${api}/submissions/${votes.fork.id}`, { method: "DELETE", headers: { "X-Voter-Id": second } }).then((r) => r.status);
     if (votes.forkDeleted === 204) created.delete(votes.fork.id);
     console.log("votes:", JSON.stringify(votes));
     const ok = result.auto.saved && JSON.stringify(result.auto.votes) === "[1]" && result.auto.mine && votes.authorsVotes[0] === 1 && votes.authorsVotes[1] === 1
       && votes.fork.forkedFrom === result.benchId && votes.fork.id !== result.benchId && votes.fork.votes.length === 1 && votes.fork.votes[0][1] === 1 && Math.abs(votes.fork.movedM - 2) < 0.05 && votes.selected
-      && votes.forkStored && votes.originalUnchanged && votes.secondVote === 200 && votes.authorMove.sameId && Math.abs(votes.authorMove.movedM - 1) < 0.05 && votes.authorMove.votes === 2 && votes.forkDeleted === 204;
-    say("Votes", ok, "placed with one vote, its author's; a second voter's drag makes a second drawing, theirs, with their vote, forked from the first, which is unchanged; the author still moves theirs after someone else voted");
+      && votes.forkStored && votes.originalUnchanged && votes.secondVote === 200 && !votes.authorMove.sameId && votes.authorMove.forkedFrom === result.benchId && votes.votedOriginalUnchanged && Math.abs(votes.authorMove.movedM - 1) < 0.05 && votes.authorMove.votes === 1 && votes.forkDeleted === 204;
+    say("Votes", ok, "placed with one vote, its author's; a second voter's drag makes a second drawing, theirs, with their vote, forked from the first, which is unchanged; the author's move after someone else votes makes a new proposal too");
   });
 
   console.log(JSON.stringify(result, null, 1));

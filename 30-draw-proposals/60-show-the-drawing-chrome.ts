@@ -151,6 +151,8 @@ export interface CardView {
   note: string;
   /** A row over the Cast row (hidden, "Show again"), or "". */
   hint: string;
+  /** What editing this drawing will do, visible even in the phone’s collapsed sheet. */
+  editHint?: string;
   /** A Copy button in the header (a drawing's card: place another like it). */
   copy?: boolean;
   /** Its group, a datum: the swatch and the group's name in the pane's quiet line. */
@@ -242,6 +244,7 @@ export function cardHtml(v: CardView): string {
         <div class="title">${v.name}${v.line ? `<div class="what">${v.line}</div>` : ""}</div>
         <button type="button" class="close" id="close" title="Close" aria-label="Close the selection">×</button>
       </div><!-- /head -->
+      ${v.editHint ? `<div class="caption peek-keep">${escapeHtml(v.editHint)}</div>` : ""}
       ${v.hint ? `<div class="group">${v.hint}</div>` : ""}
       ${vote}
       ${actions}
@@ -295,6 +298,7 @@ export function paneCardHtml(v: CardView): string {
     : "";
   return (v.line ? `<p class="pane-lead peek-keep" id="card-what">${v.line}</p>` : "")
     + (meta ? `<p class="pane-hint peek-keep" id="card-meta">${meta}</p>` : "")
+    + (v.editHint ? `<p class="pane-hint peek-keep" id="card-edit-hint">${escapeHtml(v.editHint)}</p>` : "")
     + (help ? `<p class="pane-hint" id="area-help">${help[1]}</p>` : "")
     + sectionHtml({ id: "card-hidden", rows: [hidden] })
     + vote + actions
@@ -335,7 +339,7 @@ export function thingCardHtml(t: Thing, removal: Submission | null, myVote: -1 |
  *  state). */
 export interface CardFacts {
   mine: boolean; editable: boolean; shapeable: boolean; myVote: -1 | 0 | 1; provisional: boolean; unsaved: boolean;
-  displayedScore?: number; inherited?: number;
+  displayedScore?: number; inherited?: number; othersVoted?: boolean;
   unsavedWhy?: string | null;
   /** The type switcher's tree shown, and which of its people is open. */
   typesShown?: boolean; popupOpen?: string | null;
@@ -450,6 +454,7 @@ export function proposalCardHtml(sel: Submission, f: CardFacts, icon: (typeId: s
     size: f.shapeable && !change ? sizeFields(sel, as) : "",
     note,
     copy: !change && !provisional,
+    editHint: f.othersVoted && mine ? "Others have voted on this, so your changes make a new proposal." : undefined,
     hint: (helpFor(sel.typeId) ? `<div class="caption help" id="area-help">${escapeHtml(helpFor(sel.typeId)!)}</div>` : "") + (mine && !provisional && !hasSupport(sel) ? fieldRow("Hidden", `<span class="grow">No + is left on it</span><button type="button" class="textbtn" id="show-again">Show again</button>`, { attrs: `id="hidden-hint"` }) : ""),
     // + is my upvote and − my downvote on every drawing, mine too (Eric, 2026-11-04); the pressed one takes my vote back
     // (on mine, with no + left it is hidden, Undo brings it back); one of mine not saved yet is dropped by its −
@@ -1034,7 +1039,7 @@ export class DrawingChrome {
   setOthersHere(fn: (id: string) => OtherHere[]): void { this.othersHere = fn; if (this.tool.selected()) this.renderCard(); }
   private cardHtml(sel: Submission): string {
     const t = this.tool;
-    return proposalCardHtml(sel, { mine: t.isMine(sel), editable: t.editable(sel), shapeable: t.shapeable(sel), myVote: t.myVoteOn(sel), provisional: t.isProvisional(sel),
+    return proposalCardHtml(sel, { mine: t.isMine(sel), othersVoted: t.othersVoted(sel), editable: t.editable(sel), shapeable: t.shapeable(sel), myVote: t.myVoteOn(sel), provisional: t.isProvisional(sel),
       displayedScore: this.app.state.topMap?.scores[sel.id], inherited: this.app.state.topMap?.inherited[sel.id],
       unsaved: t.isUnsaved(sel), unsavedWhy: t.unsavedWhy(sel), typesShown: this.typesShown, popupOpen: this.popupOpen, others: this.othersHere(sel.id),
       photo: takesPhoto(sel.typeId) ? { url: this.photos.urlOf(sel.id), canAdd: t.isMine(sel) && !t.isProvisional(sel) && !t.isUnsaved(sel), busy: this.photoBusy === sel.id } : undefined },
