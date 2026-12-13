@@ -52,7 +52,7 @@
     <details class="sec" id="ramp" open>
       <summary><span class="num">&sect;1</span><h2><span class="title">The ramp</span> <span class="gist">Where things stand</span></h2></summary>
       <div class="sec-body">
-        <p class="drop">Felipe Castillo Trujillo, Ira Gershenhorn and Transportation Alternatives&rsquo; Anna Berlanga had been organizing for it long before we arrived. Neighbors keep a website about it and a petition is open, and the community board's parks committee heard the neighbors' plan in February 2025.</p>
+        <p class="drop">Felipe Castillo Trujillo, Ira Gershenhorn, Allegra LeGrande and Transportation Alternatives&rsquo; Anna Berlanga had been organizing for it long before we arrived. Neighbors keep a website about it and a petition is open, and the community board's parks committee heard the neighbors' plan in February 2025.</p>
         <p>Not everyone wants the same thing: some neighbors would like to see the ramp reopened to cars, others would like it to stay closed to cars and open to people on foot and on bikes. The community board's parks committee has said it will not take a position until it has heard both sides.</p>
       </div>
     </details>
@@ -60,9 +60,9 @@
     <details class="sec" id="map">
       <summary><span class="num">&sect;2</span><h2><span class="title">The map</span> <span class="gist">Draw a proposal, vote on others</span></h2></summary>
       <div class="sec-body">
-        <p>Exit 12N is a map you can use on a phone or a laptop. It shows the ramp and the streets and the park around it in 3D, as they are today. You can place something on it, such as a garden, a bench, a ball court or a bike lane, or draw a path, and you can add your vote to what others have drawn. A drawing with many votes behind it is easy to see, and so is one that only a few people want.</p>
+        <p>Exit 12N is a map you can use on a phone or a laptop. It shows the ramp and the streets and the park around it in 3D, as they are today. You can place something on it, such as a garden, a bench, a ball court or a bike lane, or draw a path, and you can add your vote to what others have proposed. A proposal with many votes behind it is easy to see, and so is one that only a few people want.</p>
         <p>The map does not decide anything. It shows what people would like to see, so that the people who do decide, and everyone else, can look at it together.</p>
-        <p>To add your voice, open the map, find a drawing and press the plus or the minus. You do not need an account. If you want to draw something of your own, use the add button on the map and choose what to put down. You can take a vote back later.</p>
+        <p>To add your voice, open the map, find a proposal and press the plus or the minus. You do not need an account. If you want to draw something of your own, use the add button on the map and choose what to put down. You can take a vote back later.</p>
         <p><a href="/map/?mode=vote" class="btn btn-primary">Open the map and vote</a></p>
       </div>
     </details>
@@ -70,7 +70,7 @@
     <details class="sec" id="results">
       <summary><span class="num">&sect;3</span><h2><span class="title">Results</span> <span class="gist">What the map says so far</span></h2></summary>
       <div class="sec-body wide">
-        <p>The live votes, along the length of the ramp and ranked, for walkers, gardeners, kids and everyone else. It updates as people vote.</p>
+        <p>The live votes, along the length of the ramp and ranked, for walkers, gardeners, kids and everyone else. It updates as people vote. You can also read <a href="/proposals/">every proposal by itself</a>, in order along the ramp.</p>
         <div class="results-inline" id="results-inline"><p class="aside" id="results-loading">Loading the results.</p></div>
       </div>
     </details>
@@ -227,11 +227,17 @@
 (function () {
   // How much the map holds so far; the line stays hidden if the count cannot be read.
   var API = "https://exit12n-api-shield.eric-72c.workers.dev/api";
-  fetch(API + "/submissions").then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (all) {
-    if (!Array.isArray(all) || !all.length) return;
+  Promise.all([
+    fetch(API + "/submissions").then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }),
+    import("/results/has-support.js")
+  ]).then(function (got) {
+    var all = got[0], m = got[1];
+    if (!Array.isArray(all)) return;
+    all = all.filter(m.hasSupport);
+    if (!all.length) return;
     var votes = all.reduce(function (n, s) { return n + (s.votes ? s.votes.length : 0); }, 0);
     var el = document.getElementById("count");
-    el.textContent = all.length + " proposals drawn so far, and " + votes + " votes on them.";
+    el.innerHTML = '<a href="/proposals/">' + all.length + ' proposals</a> so far, and ' + votes + ' votes on them.';
     el.hidden = false;
   }).catch(function () {});
 })();
