@@ -8,10 +8,10 @@ recognised by its tables and columns, so its rows stay as they are.
 
 Votes come back collapsed onto the counting identity (`device` or `ip`, see 50-serve-the-votes.py).
 
-A drawing is saved with its author's + in the same write, and is always its author's to change or delete,
-whoever else has voted on it (others_voted only tells the page so). Someone else's change to it is a new drawing of
-theirs (a fork) that names the one it came from (`forkedFrom`). Writes to a drawing hold its row (SQLite: BEGIN
-IMMEDIATE, the database's write lock; Postgres: SELECT ... FOR UPDATE, which `cast_vote` takes too), so a vote and
+A drawing is saved with its author's + in the same write. Other people's votes lock its content until they
+withdraw them; an unchanged retry still succeeds. A change to a locked drawing, or someone else's, becomes a
+new drawing (a fork) that names the one it came from (`forkedFrom`). Deletion stays the author's.
+Writes to a drawing hold its row (SQLite: BEGIN IMMEDIATE, the database's write lock; Postgres: SELECT ... FOR UPDATE, which `cast_vote` takes too), so a vote and
 an edit never interleave; the same held row says who may change it (`NotYours` for anyone but its author), so an
 edit or a delete that waited behind a delete-and-recreate is refused, not written over the new owner. A create is one
 conflict-aware insert (`ON CONFLICT DO NOTHING`), so two creates of one id racing through a Postgres pool end as one
@@ -57,6 +57,10 @@ class Exists(Exception):
 
 class Missing(Exception):
     """No submission with that id."""
+
+
+class Voted(Exception):
+    """Other people have voted: save content changes as a new proposal."""
 
 
 class NotYours(Exception):
@@ -243,7 +247,7 @@ class SqlStore(Turns, Joints, Removals):
         return {r["device_id"] for r in self._all(cur, "SELECT device_id FROM votes WHERE submission_id = ?", (sid,))}
 
     def others_voted(self, sid: str, author_device: str) -> bool:
-        """Whether anyone besides the author has voted on it (the page says so; the author may still change it)."""
+        """Whether anyone besides the author has voted on it (the content stays locked until those votes are withdrawn)."""
         with self._tx() as cur:
             return bool(self._voters(cur, sid) - {author_device})
 
@@ -301,6 +305,14 @@ class SqlStore(Turns, Joints, Removals):
             self._lock_schema(cur)
             if self._hold_own(cur, sid, actor) is None:
                 raise Missing(sid)
+            saved = self._get(cur, sid)
+            fields = ("kind", "typeId", "widthM", "shape", "color", "coords", "waypoints", "note",
+                      "rotationDeg", "label", "existing", "from", "lengthM")
+            plain = lambda v: json.loads(json.dumps(v))  # noqa: E731 - tuples and lists describe the same drawing
+            if all(plain(saved.get(k)) == plain(sub.get(k)) for k in fields):
+                return saved  # a retry changes nothing, including when someone voted after the first PUT
+            if self._voters(cur, sid) - {actor}:
+                raise Voted(sid)
             cur.execute(self._q("UPDATE submissions SET kind=?, type_id=?, width_m=?, shape=?, color=?, coords=?, waypoints=?, updated_at=?, note=?,"
                                 " rotation_deg=?, label=?, existing=?, moved_from=?, length_m=? WHERE id=?"),
                         (sub["kind"], sub["typeId"], sub["widthM"], sub.get("shape"), sub["color"], json.dumps(sub["coords"]),

@@ -61,6 +61,7 @@ def contract(store) -> None:
     own_edits(store)
     forks(store)
     owner_in_the_write(store)
+    vote_before_edit(store)
     whole_snapshot(store)
     linked_support(store)
     duplicate_at_once(store, barrier=store.kind == "postgres")
@@ -69,14 +70,23 @@ def contract(store) -> None:
 
 
 def own_edits(store) -> None:
-    """A drawing is always its author's to change or delete, whoever else has voted on it; others_voted only says so."""
+    """Other votes lock content, retries succeed, and withdrawal unlocks; deletion stays unchanged."""
     sub = {**SUB, "id": "own-000001"}
     store.add_submission(sub, "author-a", "ip-1", 5000)
     assert not store.others_voted("own-000001", "author-a") and store.get_submission("own-000001")["othersVoted"] is False
     store.cast_vote("own-000001", "dev-b", "ip-2", -1, 5003)  # someone else votes (against counts too)
     assert store.others_voted("own-000001", "author-a") and store.get_submission("own-000001")["othersVoted"] is True
-    edited = store.update_submission("own-000001", {**sub, "widthM": 9.0}, 5004, "author-a")
-    assert edited["widthM"] == 9.0 and len(edited["votes"]) == 2  # their vote stays with it
+    for change in ({"widthM": 9.0}, {"lengthM": 12}, {"shape": "square"}, {"coords": [[3, 4, 5]]},
+                   {"rotationDeg": 45}, {"typeId": "add-bench"}, {"label": "Garden"}, {"note": "Shade"},
+                   {"kind": "line"}, {"color": "#000000"}, {"waypoints": [[1, 2, 3.5]]},
+                   {"existing": {"kind": "tree"}}, {"from": [1, 2, 3]}):
+        with pytest.raises(kv.Voted):
+            store.update_submission("own-000001", {**sub, **change}, 5004, "author-a")
+    assert store.update_submission("own-000001", sub, 5004, "author-a")["widthM"] == sub["widthM"]
+    store.cast_vote("own-000001", "dev-b", "ip-2", 0, 5005)
+    edited = store.update_submission("own-000001", {**sub, "widthM": 9.0}, 5006, "author-a")
+    assert edited["widthM"] == 9.0 and len(edited["votes"]) == 1  # their vote stays with it
+    store.cast_vote("own-000001", "dev-b", "ip-2", 1, 5007)
     store.delete_submission("own-000001", "author-a")  # and its votes go with it
     assert store.get_submission("own-000001") is None
     store.delete_submission("own-000001", "author-a")  # already gone: nothing to do
@@ -109,6 +119,56 @@ def owner_in_the_write(store) -> None:
     store.delete_submission("own-000002", "author-a")
     assert store.get_submission("own-000002") is None
     store.delete_submission("own-000002", "dev-b")  # gone: nothing to refuse
+
+
+def vote_before_edit(store) -> None:
+    """A PUT waiting behind a vote sees that vote under the held row and refuses the change."""
+    sid = "vote-first-01"
+    sub = {**SUB, "id": sid}
+    store.add_submission(sub, "author-a", "ip-a", 1)
+    voted, editing, release = threading.Event(), threading.Event(), threading.Event()
+    original = store._direct_vote
+    errors = []
+
+    def pause(cur, *args):
+        original(cur, *args)
+        if threading.current_thread().name == "vote-first":
+            voted.set()
+            assert release.wait(5)
+
+    def vote():
+        try:
+            store.cast_vote(sid, "dev-b", "ip-b", -1, 2)
+        except Exception as e:
+            errors.append(e)
+
+    def edit():
+        editing.set()
+        try:
+            store.update_submission(sid, {**sub, "note": "changed"}, 3, "author-a")
+        except Exception as e:
+            errors.append(e)
+
+    store._direct_vote = pause
+    a, b = threading.Thread(target=vote, name="vote-first"), threading.Thread(target=edit)
+    try:
+        a.start()
+        assert voted.wait(5)
+        b.start()
+        assert editing.wait(5)
+        release.set()
+        a.join(10); b.join(10)
+        assert not a.is_alive() and not b.is_alive()
+        assert len(errors) == 1 and isinstance(errors[0], kv.Voted), errors
+        saved = store.get_submission(sid)
+        assert saved["note"] is None and len(saved["votes"]) == 2
+    finally:
+        release.set()
+        a.join(10)
+        if b.ident is not None:
+            b.join(10)
+        store._direct_vote = original
+    store.delete_submission(sid, "author-a")
 
 
 def linked_support(store) -> None:
