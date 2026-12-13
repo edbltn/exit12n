@@ -44,7 +44,7 @@ export function renderKeepingFocus(container: HTMLElement, html: string): void {
   container.innerHTML = html;
   if (!id) return;
   const next = document.getElementById(id);
-  if (typed && next && (next instanceof HTMLInputElement || next instanceof HTMLTextAreaElement) && next.value !== typed.value) {
+  if (typed && next && (next instanceof HTMLInputElement || next instanceof HTMLTextAreaElement)) {
     next.value = typed.value;
     if (typed.start !== null && typed.end !== null) { try { next.setSelectionRange(typed.start, typed.end); } catch { /* a field with no caret (a range, a checkbox) */ } }
   }

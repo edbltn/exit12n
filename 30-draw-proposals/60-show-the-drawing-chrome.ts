@@ -1000,9 +1000,14 @@ export class DrawingChrome {
   // ── the selection's panel ──────────────────────────────────────────────
   private renderCard(): void {
     const sel = this.tool.selected(), thing = sel ? null : this.tool.selectedThing;
+    const active = document.activeElement;
+    const typing = sel?.forkedFrom === this.navFor && this.card.contains(active)
+      && (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)
+      && (active.id === "note" || active.id === "pop-name")
+      ? { id: active.id, value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
     this.ground.controls.windows.setPresent("drawing", !!(sel || thing), sel ? nameOf(sel) : thing ? thingName(thing) : undefined, sel?.id ?? (thing ? `thing:${thing.id}` : null));
     const showing = sel?.id ?? (thing ? `thing:${thing.id}` : null);
-    if (showing !== this.navFor) { this.navFor = showing; this.detailsOpen = null; }
+    if (showing !== this.navFor) { this.navFor = showing; this.detailsOpen = typing ? true : null; }
     if (thing) { this.popupFor = null; this.typesShown = false; this.renderThingCard(thing); return; }
     if (!sel) {
       this.popupFor = null; this.typesShown = false;
@@ -1017,6 +1022,14 @@ export class DrawingChrome {
     this.popupFor = sel.id;
     renderKeepingFocus(this.card, this.cardHtml(sel));
     this.bindCard(sel);
+    if (typing) {
+      const field = this.card.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${typing.id}`);
+      if (field) {
+        field.value = typing.value;
+        if (typing.start !== null && typing.end !== null) field.setSelectionRange(typing.start, typing.end);
+        field.focus({ preventScroll: true });
+      }
+    }
     if (fresh) this.keepInView(sel);
     // the usage tip, once: on the first selection I may shape (not a removal or a move, which keep the thing's size),
     // never over an error in the status line
@@ -1148,7 +1161,9 @@ export class DrawingChrome {
       });
     }
     const name = card.querySelector<HTMLInputElement>("#pop-name");
-    name?.addEventListener("change", () => this.act(t.setLabel(name.value), "Naming the proposal"));
+    let nameTimer: ReturnType<typeof setTimeout> | null = null;
+    name?.addEventListener("input", () => { if (nameTimer) clearTimeout(nameTimer); nameTimer = setTimeout(() => this.act(t.setLabel(name.value), "Naming the proposal"), 600); });
+    name?.addEventListener("change", () => { if (nameTimer) clearTimeout(nameTimer); this.act(t.setLabel(name.value), "Naming the proposal"); });
     name?.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });
   }
 }
