@@ -1161,9 +1161,7 @@ export class DrawingChrome {
       });
     }
     const name = card.querySelector<HTMLInputElement>("#pop-name");
-    let nameTimer: ReturnType<typeof setTimeout> | null = null;
-    name?.addEventListener("input", () => { if (nameTimer) clearTimeout(nameTimer); nameTimer = setTimeout(() => this.act(t.setLabel(name.value), "Naming the proposal"), 600); });
-    name?.addEventListener("change", () => { if (nameTimer) clearTimeout(nameTimer); this.act(t.setLabel(name.value), "Naming the proposal"); });
+    name?.addEventListener("change", () => this.act(t.setLabel(name.value), "Naming the proposal"));
     name?.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });
   }
 }
