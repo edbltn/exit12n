@@ -63,7 +63,8 @@ HISTORY="$WORK/site-history"
 rm -rf "$HISTORY"
 git clone -q --no-checkout "$READ_URL" "$HISTORY" || fail "cannot read the site's publish history"
 BASE_HEAD="$(git -C "$HISTORY" rev-parse HEAD)"
-PUBLISHED="$(git -C "$HISTORY" log -1 --grep="Built from edbltn/exit12n [0-9a-f]" --format=%B | sed -n 's/.*Built from edbltn\/exit12n \([0-9a-f][0-9a-f]*\) by .*/\1/p')"
+# The last root publish, not a later one of final/ or tactical/, whose commits say "Built from" in their own words.
+PUBLISHED="$(git -C "$HISTORY" log -1 --grep="Built from edbltn/exit12n [0-9a-f]* by 70-deploy-the-prototype/34-publish-the-root-site.sh" --format=%B | sed -n 's/.*Built from edbltn\/exit12n \([0-9a-f][0-9a-f]*\) by .*/\1/p')"
 [ -n "$PUBLISHED" ] && git cat-file -e "$PUBLISHED^{commit}" 2>/dev/null || fail "cannot find the site's last published source commit locally; fetch its source history before publishing"
 git diff --name-only -z --no-renames "$PUBLISHED" "$COMMIT" > "$WORK/source-changes"
 VISUAL="$(python3 - "$WORK/source-changes" <<'PYCODE'

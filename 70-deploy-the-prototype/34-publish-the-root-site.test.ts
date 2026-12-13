@@ -29,7 +29,7 @@ function setup(site: Record<string, string>, build: Record<string, string>, fron
   put(source, { "70-deploy-the-prototype/50-shield-the-api/production-endpoint.json": readFileSync(join(dirname(SCRIPT), "50-shield-the-api/production-endpoint.json"), "utf8") });
   sh(source, "init", "-q", "-b", "main"); sh(source, "add", "-A"); sh(source, "commit", "-q", "-m", "source baseline");
   const baseline = sh(source, "rev-parse", "HEAD").stdout.trim();
-  sh(seed, "init", "-q", "-b", "main"); put(seed, site); sh(seed, "add", "-A"); sh(seed, "commit", "-q", "-m", `site\n\nBuilt from edbltn/exit12n ${baseline} by publisher.`);
+  sh(seed, "init", "-q", "-b", "main"); put(seed, site); sh(seed, "add", "-A"); sh(seed, "commit", "-q", "-m", `site\n\nBuilt from edbltn/exit12n ${baseline} by 70-deploy-the-prototype/34-publish-the-root-site.sh.`);
   sh(dir, "clone", "-q", "--bare", seed, bare);
   put(buildDir, build);
   const frontDir = join(dir, "front"); put(frontDir, front);
@@ -200,6 +200,15 @@ describe("the root publish of exit12n.org", () => {
       expect(r.status).toBe(1);
       expect(r.stderr).toMatch(/front page has no/);
     }
+  });
+
+  it("looks past a later publish of the final map for the last root publish", () => {
+    const s = setup({ ...OLD_APP, ...PROTECTED }, NEW_APP);
+    const site = checkout(s), before = s.head();
+    put(site, { "final/later.txt": "x" }); sh(site, "add", "-A"); sh(site, "commit", "-q", "-m", `final\n\nBuilt from edbltn/exit12n ${"a".repeat(40)}.\nOnly final/ changes.`); sh(site, "push", "-q", "origin", "HEAD:main");
+    expect(s.head()).not.toBe(before);
+    const r = run(s, "--push");
+    expect(r.status, r.stderr).toBe(0);
   });
 
   it("says nothing to publish, and pushes nothing, when the site already has the builds", () => {
