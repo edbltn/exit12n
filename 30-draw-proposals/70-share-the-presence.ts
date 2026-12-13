@@ -226,7 +226,7 @@ export function sharePresence(app: App, ground: Ground, tools: LiveTools, opts: 
     if (refreshTimer) return;
     refreshTimer = setTimeout(() => {
       refreshTimer = null;
-      void (tools.refresh?.() ?? Promise.resolve()).then(settlePulses, (e: unknown) => app.report(e, "Refreshing the drawings"));
+      void (tools.refresh?.() ?? Promise.resolve()).then(settlePulses, (e: unknown) => app.report(e, "Refreshing the proposals"));
     }, refreshMs);
   };
   const effected = new Set<string>();

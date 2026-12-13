@@ -14,12 +14,12 @@ describe("the Undo and Redo buttons", () => {
     expect(undoneWords("undo", { did: "done", label: "place Bench" })).toBe("Undone: place Bench");
     expect(undoneWords("redo", { did: "done", label: "place Bench" })).toBe("Redone: place Bench");
     expect(undoneWords("undo", { did: "gone", label: "move Bench" })).toBe(GONE);
-    expect(GONE).toBe("Nothing to undo: that drawing is gone");
+    expect(GONE).toBe("Nothing to undo: that proposal is gone");
     expect(undoneWords("redo", { did: "empty" })).toBe("Nothing to redo");
   });
   it("say in words what an API refusal of an Undo or a Redo means, not the request and its status (Eric, 11/21)", () => {
     const refused = (status: number) => new HttpError("PUT /submissions/abc/placement", status, '{"detail":"not your placement"}');
-    expect(refusedWords("redo", refused(404))).toBe("Nothing to redo: that drawing is gone");
+    expect(refusedWords("redo", refused(404))).toBe("Nothing to redo: that proposal is gone");
     expect(refusedWords("undo", refused(404))).toBe(GONE);
     expect(refusedWords("redo", refused(409))).toMatch(/redo.*no longer possible/i);
     expect(refusedWords("redo", refused(403))).toMatch(/redo.*no longer possible/i);

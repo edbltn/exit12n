@@ -187,7 +187,7 @@ describe("a request that fails", () => {
     vi.useFakeTimers(); vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
     const app = new App(); const lines = seen(app);
     for (let t = 0; t < 120_000; t += 3_000) {
-      for (const what of ["Refreshing the drawings", "The live channel", "Photos", "What is there", "Connecting to the votes API"]) app.report(refused(), what);
+      for (const what of ["Refreshing the proposals", "The live channel", "Photos", "What is there", "Connecting to the votes API"]) app.report(refused(), what);
       vi.advanceTimersByTime(3_000);
     }
     expect(lines).toEqual([]);
@@ -196,8 +196,8 @@ describe("a request that fails", () => {
   it("tells what the visitor did that could not be sent, goes by itself when the server answers, and never says Offline", () => {
     vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
     const app = new App(); const lines = seen(app);
-    app.report(refused(), "Saving the drawing");
-    app.report(refused(), "Refreshing the drawings");
+    app.report(refused(), "Saving the proposal");
+    app.report(refused(), "Refreshing the proposals");
     expect(lines).toHaveLength(1);
     expect(lines[0]).not.toMatch(/offline|fetch/i);
     app.requestAnswered();
@@ -218,10 +218,10 @@ describe("a request that fails", () => {
   it("is worded for people when it was something they just did", () => {
     vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {});
     const app = new App(); const lines = seen(app);
-    app.report(refused(), "Saving the drawing");
+    app.report(refused(), "Saving the proposal");
     app.report(refused(), "Voting together");
     app.report(refused(), "Signing in");
-    expect(lines[0]).toMatch(/drawing.*kept.*saved when the server is back/i);
+    expect(lines[0]).toMatch(/proposal.*kept.*saved when the server is back/i);
     expect(lines[1]).toMatch(/vote.*try again/i);
     expect(lines[2]).toMatch(/sign.*try again/i);
     expect(lines.join(" ")).not.toMatch(/fetch/i);
@@ -240,12 +240,12 @@ describe("a request that fails", () => {
   it("says nothing when the server answers work nobody asked for with an error (Eric, 11/22: \"on coupe l'affichage des erreurs\"); the console and the state keep it", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {}); vi.spyOn(console, "error").mockImplementation(() => {});
     const app = new App(); const lines = seen(app);
-    app.report(new HttpError("GET /submissions", 500, "Internal Server Error"), "Refreshing the drawings");
-    app.report(new HttpError("GET /submissions", 429, "too many requests"), "Refreshing the drawings");
+    app.report(new HttpError("GET /submissions", 500, "Internal Server Error"), "Refreshing the proposals");
+    app.report(new HttpError("GET /submissions", 429, "too many requests"), "Refreshing the proposals");
     app.report(new HttpError("GET /me", 503, "busy"), "Connecting to the votes API");
-    app.report(new Error("GET /submissions does not match its schema: 3.shape: Invalid enum value"), "Refreshing the drawings");
+    app.report(new Error("GET /submissions does not match its schema: 3.shape: Invalid enum value"), "Refreshing the proposals");
     expect(lines).toEqual([]);
-    expect(app.state.error).toBe("Refreshing the drawings: GET /submissions does not match its schema: 3.shape: Invalid enum value");
+    expect(app.state.error).toBe("Refreshing the proposals: GET /submissions does not match its schema: 3.shape: Invalid enum value");
     expect(warn).toHaveBeenCalledTimes(4);
   });
 

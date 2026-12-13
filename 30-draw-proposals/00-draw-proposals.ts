@@ -1249,14 +1249,14 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     // the store answers: the line about what could not be sent goes, and the drawings whose save failed get another go
     answered: () => { app.requestAnswered(); if (tool.unsavedDrawings().length) void tool.retrySaves(); },
     // a failed poll is not said (nothing the visitor did is waiting on it): the app keeps it quiet (20/05)
-    report: (e) => app.report(e, "Refreshing the drawings"),
+    report: (e) => app.report(e, "Refreshing the proposals"),
     isNetworkFailure,
   });
   setPollMs(opts.pollMs ?? 0);
   // back online: the drawings not saved yet go now, not at the next backoff
   window.addEventListener("online", () => { if (tool.unsavedDrawings().length) void tool.retrySaves(); });
 
-  const gestureDone = (s: Submission | null): Submission => { if (!s) throw new Error("the drawing did not change (outside the editable area, or no route)"); return s; };
+  const gestureDone = (s: Submission | null): Submission => { if (!s) throw new Error("the proposal did not change (outside the editable area, or no route)"); return s; };
   return {
     get storeKind() { return app.state.storeKind; },
     async setStore(next) {

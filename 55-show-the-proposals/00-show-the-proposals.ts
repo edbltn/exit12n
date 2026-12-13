@@ -111,7 +111,7 @@ const NOTHING_SHOWN = "Nothing shown: turn Mine or Others' on";
 
 export function showTheProposals(app: App, ground: Ground, opts: ProposalViewOptions = {}): ProposalView {
   // "Download every proposal": the GeoJSON of them all, with their votes in lon/lat
-  const exportRow = ground.controls.addMoreRow("more-export", ground.controls.panel ? "Download every proposal: GeoJSON, with its votes" : "Export every drawing (GeoJSON)", () => {
+  const exportRow = ground.controls.addMoreRow("more-export", ground.controls.panel ? "Download every proposal: GeoJSON, with its votes" : "Export every proposal (GeoJSON)", () => {
     const a = document.createElement("a");
     a.href = `${API_BASE}/export.geojson`; a.download = "exit12n-drawings.geojson"; a.click();
   }, 6);

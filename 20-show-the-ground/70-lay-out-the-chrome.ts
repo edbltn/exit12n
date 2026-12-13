@@ -122,7 +122,7 @@ export function viewWindowHtml(layers: readonly { layer: string; label: string; 
   const group = (id: string, title: string, body: string, open = true) =>
     `<details class="view-group" id="view-${id}"${open ? " open" : ""}><summary class="eyebrow" id="view-${id}-title">${title}</summary>${body}</details>`;
   const layerList = () => `<div role="group" id="layers-list" ${layersAtBottom ? 'aria-label="Map layers"' : 'aria-labelledby="view-there-title"'}>${layers.map((l) => `<label class="layer"><input type="checkbox" data-layer="${l.layer}" ${l.on ? "checked" : ""}> ${l.label} <span class="muted" data-count="${l.count}">…</span></label>`).join("")}</div>`;
-  return `<div class="view-head"><div class="eyebrow" id="layers-title">More</div><div class="view-switches" role="group" aria-label="Whose drawings show"></div></div>`
+  return `<div class="view-head"><div class="eyebrow" id="layers-title">More</div><div class="view-switches" role="group" aria-label="Whose proposals show"></div></div>`
     + `<div id="more-actions-slot"></div>`
     + group("proposals", "Proposals", `<div id="view-proposals-list"></div>`, proposalsOpen)
     + (layersAtBottom ? "" : group("there", "What's there", layerList()))
@@ -376,7 +376,7 @@ function statusLine(app: App, chrome: HTMLElement, strip: Strip | null): (text: 
     if (ms !== null) cancelExpiry = expireAfter(ms, () => line.matches(":hover, :focus-within"), () => { if (shown === s) app.clearStatus(); });
   });
   // The fog of war refuses drawing: say so while a drawing tool hovers there, then restore the line.
-  app.on("cursor-tier", (tier) => render(tier === 2 ? { level: "info", text: "Outside the study area: drawing is off here" } : shown));
+  app.on("cursor-tier", (tier) => render(tier === 2 ? { level: "info", text: "Outside the study area: proposals cannot be added here" } : shown));
   render(shown);
   return (text) => { stats = text; render(last); };
 }

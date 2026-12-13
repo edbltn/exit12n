@@ -34,7 +34,7 @@ export interface Action {
 /** How many actions are remembered. */
 export const DEPTH = 50;
 /** Said when an entry's drawing has vanished since. */
-export const GONE = "Nothing to undo: that drawing is gone";
+export const GONE = "Nothing to undo: that proposal is gone";
 
 /** What undo() or redo() did: replayed an entry, skipped one whose drawing is gone, or had nothing to do. */
 export type Outcome = { did: "done" | "gone"; label: string; ids?: readonly string[]; fade?: { id: string; how: FadeHow } } | { did: "empty" };

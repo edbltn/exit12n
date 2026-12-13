@@ -123,10 +123,10 @@ export async function noticeFirst<T>(words: string, show: (words: string) => voi
 /** The standing notice: the drawings not saved yet, and that the votes API is not answering (the memory store is
  *  the buffer then); empty when everything is saved through the API. */
 export function noticeText(storeKind: "api" | "memory", unsaved: number): string {
-  const n = unsaved === 1 ? "1 drawing not saved yet" : `${unsaved} drawings not saved yet`;
+  const n = unsaved === 1 ? "1 proposal not saved yet" : `${unsaved} proposals not saved yet`;
   // nothing the visitor did is waiting: nothing is said (never "Offline")
   if (!unsaved) return "";
-  return storeKind === "memory" ? `${n} · they will be sent when the server is back` : `${n} · trying again`;
+  return storeKind === "memory" ? `${n} · ${unsaved === 1 ? "it" : "they"} will be sent when the server is back` : `${n} · trying again`;
 }
 
 /** What a card in the rail shows. The proposal card and the here-today card are this one shape, drawn by cardHtml
@@ -586,7 +586,7 @@ export class DrawingChrome {
     ground.rail.appendChild(this.card);
     // the drawing's card is a window (70's windows), on top of the stack, there while something is selected; opening, it
     // minimises the others and closing brings them back
-    ground.controls.windows.register("drawing", "Drawing", this.card, { present: false, modal: true, order: 1 });
+    ground.controls.windows.register("drawing", "Proposal", this.card, { present: false, modal: true, order: 1 });
     // the one bar: this line stands in the strip under the bar with the status line, the newest first (20/81)
     if (ground.controls.bar) ground.controls.bar.strip.adopt("draw-notice", this.notice); else (document.getElementById("chrome") ?? document.body).appendChild(this.notice);
     this.presets.hidden = true;
@@ -731,7 +731,7 @@ export class DrawingChrome {
     this.notice.querySelector("#copy-cancel")?.addEventListener("click", () => this.onCancelCopy?.());
     this.notice.querySelector("#prompt-cancel")?.addEventListener("click", () => this.promptLine?.cancel());
     this.notice.querySelector("#undo")?.addEventListener("click", () => this.act(this.undoWithdraw(), "Putting your + back"));
-    this.notice.querySelector("#retry-saves")?.addEventListener("click", () => this.act(this.tool.retrySaves(), "Saving the drawings"));
+    this.notice.querySelector("#retry-saves")?.addEventListener("click", () => this.act(this.tool.retrySaves(), "Saving the proposals"));
   }
   /** Take my + back from the selection of mine (`dir` 0: the "+" pressed again, Backspace, Delete) or switch it to my −
    *  (`dir` −1: the "−" while my + is on it): the tool hides it at once when no + is left (or drops one not saved yet),
@@ -774,7 +774,7 @@ export class DrawingChrome {
     const add = `<button type="button" class="tool add ${adding || open ? "active" : ""}" id="tool-add" aria-haspopup="tree" aria-expanded="${open}" aria-controls="presets" aria-pressed="${adding}"
         title="Add a proposal: an object to place${HAS_PATHS ? " or a path to draw" : ""}">
         <span class="glyph" aria-hidden="true">${PANE_ICONS.plus}</span><span class="word">Add</span><span class="armed">${named && armed ? `: ${this.icon(armed.id)}<span class="hint">${escapeHtml(own ? `“${own}”` : shortLabel(armed.label))}</span>` : ""}</span><span class="caret" aria-hidden="true">▾</span></button>`;
-    const select = `<button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape drawings">
+    const select = `<button type="button" class="tool ${t.mode === "select" ? "active" : ""}" id="tool-select" data-mode="select" aria-pressed="${t.mode === "select"}" title="Select, move and reshape proposals">
         <span class="glyph" aria-hidden="true">↖</span> Select</button>`;
     const here = t.mode === "place" && !this.copyLine ? `<button type="button" class="tool here" id="tool-here" title="Place it where the blue figure stands" aria-label="Place here"><span class="glyph" aria-hidden="true">${PANE_ICONS.here}</span> Place here</button>` : "";
     const tools = this.ground.controls.tools;
@@ -1110,7 +1110,7 @@ export class DrawingChrome {
     card.querySelectorAll<HTMLButtonElement>("#pop-types .row.type").forEach((b) => b.addEventListener("click", () => {
       this.typesShown = false; this.act(t.pickType(TYPES_BY_ID.get(b.dataset.type!)!), "Changing the type");
     }));
-    const style = (s: { widthM?: number; shape?: Shape }) => this.act(t.setStyle(s), "Shaping the drawing");
+    const style = (s: { widthM?: number; shape?: Shape }) => this.act(t.setStyle(s), "Shaping the proposal");
     card.querySelector("#pop-circle")?.addEventListener("click", () => style({ shape: "circle" }));
     card.querySelector("#pop-square")?.addEventListener("click", () => style({ shape: "square" }));
     // the slider widens the line on the map and its readout as it moves (a quiet change, so the panel is not redrawn
@@ -1119,7 +1119,7 @@ export class DrawingChrome {
     let widthTimer: ReturnType<typeof setTimeout> | null = null;
     width?.addEventListener("input", () => {
       if (widthOut) widthOut.innerHTML = `${(+width.value).toFixed(1)}&nbsp;m`;
-      this.act(t.setStyle({ widthM: +width.value }, true), "Shaping the drawing");
+      this.act(t.setStyle({ widthM: +width.value }, true), "Shaping the proposal");
       if (widthTimer) clearTimeout(widthTimer);
       widthTimer = setTimeout(() => style({ widthM: +width.value }), 400);
     });
@@ -1150,14 +1150,14 @@ export class DrawingChrome {
     };
     const val = (id: string) => +card.querySelector<HTMLInputElement>(`#${id}-n`)!.value;
     if (sel.shape === "square") {
-      const extent = (quiet: boolean) => this.act(t.setExtent({ widthM: val("pop-w"), lengthM: val("pop-l"), centre: null }, quiet), "Sizing the drawing");
+      const extent = (quiet: boolean) => this.act(t.setExtent({ widthM: val("pop-w"), lengthM: val("pop-l"), centre: null }, quiet), "Sizing the proposal");
       sized(card.querySelector("#pop-w"), extent); sized(card.querySelector("#pop-l"), extent);
     } else {
       // a circle: its Width and Length are one size, so the one moved sets the other too
       for (const [mine, other] of [["pop-w", "pop-l"], ["pop-l", "pop-w"]] as const) sized(card.querySelector(`#${mine}`), (quiet) => {
         const v = val(mine), o = card.querySelector<HTMLInputElement>(`#${other}`), on = card.querySelector<HTMLInputElement>(`#${other}-n`);
         if (o && on) { on.value = v.toFixed(1); o.value = String(sizeStops(+o.dataset.min!, +o.dataset.max!).reduce((at, x, i, a) => Math.abs(x - v) < Math.abs(a[at]! - v) ? i : at, 0)); }
-        this.act(t.setStyle({ widthM: v }, quiet), "Sizing the drawing");
+        this.act(t.setStyle({ widthM: v }, quiet), "Sizing the proposal");
       });
     }
     const name = card.querySelector<HTMLInputElement>("#pop-name");

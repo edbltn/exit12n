@@ -286,3 +286,10 @@ describe("server-issued anonymous device credentials", () => {
     expect(fetch.mock.calls[3]?.[1].headers).toMatchObject({ "X-Device-Token": token });
   });
 });
+
+it("calls proposals proposals in legacy API refusals without changing type names", () => {
+  expect(new HttpError("POST /submissions", 429, 'drawing storage limit reached; remove a drawing before adding more').message)
+    .toContain("proposal storage limit reached; remove a proposal before adding more");
+  expect(new HttpError("POST /submissions", 400, 'forkedFrom names no drawing').message).toContain("forkedFrom names no proposal");
+  expect(new HttpError("POST /submissions", 422, 'Drawing room is not a valid type').message).toContain("Drawing room");
+});

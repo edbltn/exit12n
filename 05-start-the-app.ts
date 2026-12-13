@@ -107,7 +107,7 @@ async function openTheStore(app: App): Promise<Opened> {
   if (signIn === "signed-in") sayWhenReady(app, "Signed in", "info");
   else if (signIn === "failed") sayWhenReady(app, "The sign-in did not finish: you are still signed out", "error");
   const voter = identifyTheVoter();
-  if (!voter.remembered) app.status("This browser cannot keep a voter id (storage is off): after a reload your drawings are no longer yours to edit", "error");
+  if (!voter.remembered) app.status("This browser cannot keep a voter id (storage is off): after a reload your proposals are no longer yours to edit", "error");
   const api = new ApiStore(voter.id);
   try {
     const { authorId, countingId } = await api.me();
@@ -116,7 +116,7 @@ async function openTheStore(app: App): Promise<Opened> {
     return { store: new NamedStore(api, people), authorId, voterId: countingId, people, api, later: null };
   } catch (e) {
     console.warn("The votes API did not answer", e);
-    sayWhenReady(app, "Can't reach the server. Your drawings are kept in this browser and will be sent when it's back.", "error");
+    sayWhenReady(app, "Can't reach the server. Your proposals are kept in this browser and will be sent when it's back.", "error");
     const people = new People(voter.id, voter.id, false);
     const later = untilItAnswers(() => api.me(), { onWake: (wake) => window.addEventListener("online", wake) });
     return { store: new NamedStore(new MemoryStore(voter.id), people), authorId: voter.id, voterId: voter.id, people, api, later };
@@ -212,7 +212,8 @@ async function main(app: App, debug: DebugHandle) {
     await tools.setStore({ store: new NamedStore(api, people), authorId: ids.authorId, voterId: ids.countingId });
     tools.setPollMs(3000);
     goLive();
-    app.status(tools.unsaved().length ? `The votes API answers: ${tools.unsaved().length} drawing(s) still to save` : "The votes API answers: your drawings are saved", "info");
+    const waiting = tools.unsaved().length;
+    app.status(waiting ? `The votes API answers: ${waiting} ${waiting === 1 ? "proposal" : "proposals"} still to save` : "The votes API answers: your proposals are saved", "info");
   }).catch((e: unknown) => app.report(e, "Connecting to the votes API"));
   app.setSubmissions(tools.submissions());
   Object.assign(debug, { tools, views });

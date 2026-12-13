@@ -435,7 +435,7 @@ export class DrawingTool {
   private selNow(): Sel { return { id: this.selectedId, thing: this.selectedThing }; }
   /** Put a remembered selection back: the thing, the drawing (none when it is gone), or nothing. */
   private reselect(s: Sel): void { if (s.thing) this.selectExisting(s.thing); else this.setSelection(s.id && this.subs.has(s.id) ? s.id : null); }
-  private nameOfId(id: string | null): string { const s = id ? this.subs.get(id) : undefined; return s ? plainName(s) : "the drawing"; }
+  private nameOfId(id: string | null): string { const s = id ? this.subs.get(id) : undefined; return s ? plainName(s) : "the proposal"; }
   /** Remember an action whose write `done` is on its way: forgotten if the write is refused; its undo and redo wait for
    *  that write first, then replay the recipe `make` builds from what it answered (`perform`: the one code a live entry
    *  and an entry read back after a reload both run). Nothing while a replay runs. */
@@ -1029,7 +1029,7 @@ export class DrawingTool {
       for (const id of [...this.unsaved.keys()]) {
         const local = this.subs.get(id);
         if (!local || !this.pending.has(id)) { this.unsaved.delete(id); continue; }
-        try { await this.confirm(local); } catch (e) { this.deps.onError(e, "Saving the drawing"); }
+        try { await this.confirm(local); } catch (e) { this.deps.onError(e, "Saving the proposal"); }
       }
     } finally { this.retryingNow = false; }
   }
@@ -1727,7 +1727,7 @@ export class DrawingTool {
       seen.add(s.id);
       const have = this.subs.get(s.id);
       if (this.pending.has(s.id)) {
-        if (have) { void this.landed(have, s).catch((e: unknown) => this.deps.onError(e, "Saving the drawing")); dirty = true; }
+        if (have) { void this.landed(have, s).catch((e: unknown) => this.deps.onError(e, "Saving the proposal")); dirty = true; }
         continue;
       }
       this.stored.set(s.id, s);

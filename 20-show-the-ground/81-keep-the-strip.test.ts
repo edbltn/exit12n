@@ -16,7 +16,7 @@ describe("the notices, newest first", () => {
   const none = new Map<string, Stamp>();
   it("stamps a row when it comes up, and orders the rows newest first", () => {
     let s = stampRows(none, [{ key: "status", shown: true, text: "Connecting" }, { key: "draw", shown: false, text: "" }], 100);
-    s = stampRows(s, [{ key: "status", shown: true, text: "Connecting" }, { key: "draw", shown: true, text: "1 drawing not saved yet" }], 200);
+    s = stampRows(s, [{ key: "status", shown: true, text: "Connecting" }, { key: "draw", shown: true, text: "1 proposal not saved yet" }], 200);
     expect(newestFirst(s)).toEqual(["draw", "status"]);
   });
   it("puts a row that says something new above the rest, and leaves one that says the same where it is", () => {

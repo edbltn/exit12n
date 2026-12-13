@@ -21,7 +21,9 @@ export const FETCH_TIMEOUT_MS = 8000;
 /** The API answered with an error status. */
 export class HttpError extends Error {
   constructor(readonly what: string, readonly status: number, body: string) {
-    super(`${what}: ${status} ${body.slice(0, 200)}`);
+    super(`${what}: ${status} ${body
+      .replace("drawing storage limit reached; remove a drawing before adding more", "proposal storage limit reached; remove a proposal before adding more")
+      .replace("forkedFrom names no drawing", "forkedFrom names no proposal").slice(0, 200)}`);
     this.name = "HttpError";
   }
 }

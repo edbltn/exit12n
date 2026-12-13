@@ -26,8 +26,8 @@ export function undoneWords(how: "undo" | "redo", out: Outcome): string {
 /** What the status line says when the API refused an undo or a redo: in words about what the visitor did, not the request
  *  and its status. It is left on the stack, so the same press can be tried again where trying again can help. */
 export function refusedWords(how: "undo" | "redo", e: HttpError): string {
-  if (e.status === 404) return how === "undo" ? GONE : "Nothing to redo: that drawing is gone";
-  if (e.status === 409 || e.status === 403) return `That ${how} is no longer possible: the drawing was changed somewhere else.`;
+  if (e.status === 404) return how === "undo" ? GONE : "Nothing to redo: that proposal is gone";
+  if (e.status === 409 || e.status === 403) return `That ${how} is no longer possible: the proposal was changed somewhere else.`;
   return `The ${how} did not go through. Please try again.`;
 }
 /** The two buttons' markup: toolbar icon buttons named by their labels (their titles say more once rendered); the ids
