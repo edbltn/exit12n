@@ -24,7 +24,7 @@ import { loadParkThings } from "@draw-proposals/66-find-the-park-things";
 import { identifyTheVoter } from "@vote-on-proposals/30-identify-the-voter";
 import { API_BASE, retrying } from "@vote-on-proposals/40-store-through-the-api";
 import { FinalApi } from "./15-ask-the-votes-api";
-import type { Submission, SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { hasSupport, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { OverlapTable, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { collisionsAmongSubmissions } from "@choose-the-top-map/40-find-the-collisions";
 import { chooseTheFinalMap, finalMapOf, type FinalMap } from "./10-choose-the-final-map";
@@ -169,7 +169,7 @@ export async function showTheFinalMap(app: App, debug: Record<string, unknown>):
   line.className = "plate final-line"; // in a plate of its own under the bar, like the bar's other windows
   document.body.appendChild(line);
   function setCount(): void {
-    const n = top?.selected.length ?? 0, of = tool.submissions().length;
+    const n = top?.selected.length ?? 0, of = tool.submissions().filter(hasSupport).length; // the count every page gives (Eric, 2026-12-13)
     line.textContent = `The final map: ${n} of ${of} proposals, every vote counted.`;
   }
 
