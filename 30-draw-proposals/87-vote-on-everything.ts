@@ -25,6 +25,7 @@ import type { App } from "@show-the-ground/05-keep-the-app-state";
 import { switchRow } from "@show-the-ground/78-build-a-pane";
 import type { TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { hasSupport, type Submission } from "@vote-on-proposals/20-describe-a-submission";
+import { FINAL } from "@vote-on-proposals/16-show-only-the-top";
 import { VOTES_ONLY, type Mode, type TopFilter } from "./40-keep-the-drawing-state";
 
 // ── the turn and the filter (30/00's recomputeTopMap asks both) ─────────────────────────────────────
@@ -78,8 +79,9 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 export function voteLineHtml(words: string): string {
   return `<span id="vote-mode-words">${esc(words)}</span> <button type="button" class="textbtn" id="vote-mode-leave" aria-label="Leave vote mode">Leave</button>`;
 }
-/** What shows' fifth row, after Others' proposals and Mine. */
-export function topOnlyRowHtml(on: boolean): string {
+/** What shows' fifth row, after Others' proposals and Mine. On the final map (40/16) it stands on and cannot be pressed. */
+export function topOnlyRowHtml(on: boolean, held: boolean = FINAL): string {
+  if (held) return switchRow({ id: "view-top-only", cls: "switch", label: "Top proposals only", hint: "Always on here: the most voted that fit together", on: true, attrs: `disabled title="The final map shows only the top proposals"` });
   return switchRow({ id: "view-top-only", cls: "switch", label: "Top proposals only", hint: "The most voted that fit together", on, attrs: `title="Show only the top proposals: the most voted that fit together"` });
 }
 
@@ -111,7 +113,7 @@ export function voteOnEverything(app: App, ground: Pick<Ground, "controls">, too
   };
 
   // the hamburger's row: a switch, under Add a proposal and Top proposals (68); pressed, the menu closes onto the map
-  const row = chrome.addMoreRow("menu-vote", "Vote mode: Every proposal, to vote on", () => {
+  const row = chrome.addMoreRow("menu-vote", FINAL ? "Vote mode: The top proposals, to vote on" : "Vote mode: Every proposal, to vote on", () => {
     if (on()) leave(); else enter();
     if (chrome.panel?.panel.current()?.kind === "menu") chrome.panel.panel.dismiss();
   }, 0, "switch");

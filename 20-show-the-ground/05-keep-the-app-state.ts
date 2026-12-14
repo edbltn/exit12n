@@ -4,6 +4,7 @@
 // drawing step announces that the submissions changed, and step 55 listens.
 import type { Me, Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { TopResult } from "@choose-the-top-map/00-choose-the-top-map";
+import { FINAL } from "@vote-on-proposals/16-show-only-the-top";
 import type { Tier } from "./25-mark-the-region";
 import type { CameraState } from "./35-rig-the-camera";
 
@@ -175,7 +176,8 @@ export class App {
   setGroupMode(on: boolean): void { if (on === this.state.groupMode) return; this.state.groupMode = on; this.emit("group-mode", on); }
   setMyPhase(n: number): void { if (n === this.state.myPhase) return; this.state.myPhase = n; this.emit("my-phase", n); }
   setMapPhase(n: number | null): void { if (n === this.state.mapPhase) return; this.state.mapPhase = n; this.emit("map-phase", n); }
-  setShowAll(on: boolean): void { if (on === this.state.showAll) return; this.state.showAll = on; this.emit("show-all", on); }
+  /** Every proposal, or the top map only; the final map (40/16) is always the top map. */
+  setShowAll(asked: boolean): void { const on = asked && !FINAL; if (on === this.state.showAll) return; this.state.showAll = on; this.emit("show-all", on); }
   setVoteMode(on: boolean): void { if (on === this.state.voteMode) return; this.state.voteMode = on; this.emit("vote-mode", on); }
   setTopMap(r: TopResult): void { if (r === this.state.topMap) return; this.state.topMap = r; this.emit("top-map", r); }
   setSuggestion(s: Suggestion | null): void {

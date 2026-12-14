@@ -32,13 +32,14 @@ import type { Session, Way } from "@show-the-ground/06-keep-the-session";
 import { AREA, FEATURES, topMapSwitchesOf } from "@show-the-ground/12-know-the-area";
 import { OverlapTable, chooseTopMap, finalTurnOf, topInputOf, type TopResult } from "@choose-the-top-map/00-choose-the-top-map";
 import { TYPES_BY_ID, isReportPin, nameOf, snapsToTree, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { changeOf, isChange, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
+import { hasSupport, changeOf, isChange, netVotes, type Joint, type Me, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { EXAGGERATION } from "@show-the-ground/19-exaggerate-the-heights";
 import { storeTrueHeights } from "./05-store-true-heights";
 import { untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
 import { TACTICAL, TACTICAL_LINE, tacticalOnly } from "@vote-on-proposals/14-keep-it-tactical";
+import { FINAL, finalLine } from "@vote-on-proposals/16-show-only-the-top";
 import { suggestedStyle } from "./59-group-the-presets";
 import { pressOnOf, releasedWithoutADrag, routeAPress, toggledByATap, waypointUnder, type PathOnScreen } from "./46-route-a-press";
 import { pressIs, tapDoes, type PressKind } from "./47-tell-a-tap";
@@ -1212,8 +1213,8 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
   // time, a dropped connection) is the moment's trouble, and giving up on it was the whole start lost: "Failed to
   // start", no tools and no proposals until a reload. A refusal (a 4xx) or a reply that fails its schema still fails it.
   tool.absorb(await untilItAnswers(() => listShown(), { baseMs: 500, maxMs: 8000, onWake: (wake) => window.addEventListener("online", wake) }));
-  // Exit 12N Tactical says which map this is (40/14), once the map shows: the loading line would take the place of an earlier one
-  if (TACTICAL) { let said = false; const say = () => { if (!said) { said = true; app.status(TACTICAL_LINE); } }; if (app.state.phase === "ready") say(); else app.on("phase", (p) => { if (p === "ready") say(); }); }
+  // Exit 12N Tactical and the final map say which map this is (40/14, 40/16), once the map shows: the loading line would take the place of an earlier one
+  if (TACTICAL || FINAL) { let said = false; const say = () => { if (!said) { said = true; app.status(TACTICAL ? TACTICAL_LINE : finalLine(app.state.topMap?.selected.length ?? 0, tool.submissions().filter(hasSupport).length)); } }; if (app.state.phase === "ready") say(); else app.on("phase", (p) => { if (p === "ready") say(); }); }
   chrome.render();
   app.setSubmissions(tool.submissions());
   // what a reload took: the undo and redo stacks and the nearby proposal's offer come back with the drawings (20/06), before

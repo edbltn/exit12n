@@ -61,4 +61,17 @@ describe("publishing Exit 12N Tactical at exit12n.org/tactical/", () => {
       expect(s.head()).toBe(before);
     }
   });
+  it("--final puts the final map in final/ alone and keeps the files the results pages read there", () => {
+    const page = '<title>Exit 12N: the final map</title><link rel="canonical" href="https://exit12n.org/final/"> #handoff=';
+    const s = setup({ ...TACTICAL, "index.html": page });
+    expect(run(s, "--final", "--push").stderr).toContain("which the results pages read");   // a site without them is refused
+    const work = files(s), kept = { "final/top-proposals.js": "js", "final/top-proposals.json": "{}", "final/final-ground.json": "{}" };
+    put(work, { ...kept, "final/assets/old.js": "old" }); git(work, "add", "-A"); git(work, "commit", "-q", "-m", "kept"); git(work, "push", "-q", "origin", "main");
+    const before = s.head(), r = run(s, "--final", "--push");
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(git(s.bare, "diff", "--name-only", "--no-renames", before, "main").stdout.trim().split("\n").sort()).toEqual(["final/assets/old.js", "final/assets/t.js", "final/build.json", "final/index.html"]);
+    const d = files(s);
+    for (const [p, body] of Object.entries(kept)) expect(readFileSync(join(d, p), "utf8"), p).toBe(body);
+    expect(run(setup(TACTICAL), "--final", "--push").stderr).toContain("Refused");
+  });
 });

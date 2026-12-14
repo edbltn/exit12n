@@ -3,6 +3,7 @@
 // full. Both on: everything. Only Mine: the drawings I made or voted on. Only Others': the same as both on with the
 // drawings I made hidden. Both off: nothing. The drawing step reads each drawing's look from this one filter.
 import { z } from "zod";
+import { FINAL } from "@vote-on-proposals/16-show-only-the-top";
 import type { Submission } from "@vote-on-proposals/20-describe-a-submission";
 
 /** The old single choice of the checks: "mine" is only Mine on, "others" both on. */
@@ -22,6 +23,7 @@ export const BOTH_ON: ViewPair = { mine: true, others: true };
  *  "mine" only Mine, "others" (the old default) both on. */
 const KeptPair = z.object({ mine: z.boolean(), others: z.boolean() });
 export function keptPair(): ViewPair {
+  if (FINAL) return { ...BOTH_ON };   // the final map opens with everything it shows, whatever /map/ kept (40/16)
   try {
     const v = localStorage.getItem(VIEW_KEY);
     if (v === "mine") return { mine: true, others: false };
@@ -32,6 +34,7 @@ export function keptPair(): ViewPair {
   return { ...BOTH_ON };
 }
 export function rememberPair(p: ViewPair): void {
+  if (FINAL) return;
   try { localStorage.setItem(VIEW_KEY, JSON.stringify({ mine: p.mine, others: p.others })); } catch { /* a private window */ }
 }
 

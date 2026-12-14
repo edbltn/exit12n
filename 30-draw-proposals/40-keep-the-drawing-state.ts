@@ -45,6 +45,7 @@ import { z } from "zod";
 import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID, WIDTH_LIMITS, clampSide, clampWidth, defaultTypeFor, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
+import { FINAL, chosenOnly } from "@vote-on-proposals/16-show-only-the-top";
 import { footprintGap } from "./41-measure-the-gap-between-footprints";
 import { changeOf, hasSupport, isChange, lengthOf, netVotes, newId, othersVoted as votedByOthers, type InsteadPair, type Joint, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { SUGGESTION_MS, type Suggestion } from "@show-the-ground/05-keep-the-app-state";
@@ -250,11 +251,13 @@ export interface ViewerHidden {
 /** What is kept under HIDDEN_KEY; anything else (nonsense, the wrong shape) is read as nothing hidden. */
 const HiddenIds = z.array(z.string()).catch([]);
 function keptHidden(): Set<string> {
+  if (FINAL) return new Set();   // what was hidden on /map/ shows on the final map (40/16)
   let raw: unknown = [];
   try { raw = JSON.parse(globalThis.localStorage?.getItem(HIDDEN_KEY) ?? "[]"); } catch { /* no storage, or nonsense kept */ }
   return new Set(HiddenIds.parse(raw));
 }
 function rememberHidden(ids: ReadonlySet<string>): void {
+  if (FINAL) return;
   try { if (ids.size) globalThis.localStorage?.setItem(HIDDEN_KEY, JSON.stringify([...ids])); else globalThis.localStorage?.removeItem(HIDDEN_KEY); } catch { /* a private window */ }
 }
 /** The waits between tries of a save that failed: doubling from the first to the last. */
@@ -386,6 +389,7 @@ export class DrawingTool {
   eligibleRows(): Submission[] {
     const f = this.topFilter;
     if (!f) return this.submissions();
+    if (FINAL) return chosenOnly(this.submissions(), f.selected);   // the final map lists what it shows (40/16)
     return this.submissions().filter((s) => s.authorId === this.deps.authorId || this.ownPlacedIds.has(s.id) || (s.phase ?? 0) < f.phase);
   }
   private get protectedIds(): ReadonlySet<string> { return new Set(this.suggestion ? [this.suggestion.targetId] : []); }

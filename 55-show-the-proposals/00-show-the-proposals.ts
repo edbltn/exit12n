@@ -19,6 +19,7 @@ import { nameOf } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, netVotes } from "@vote-on-proposals/20-describe-a-submission";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
 import { TYPES_BY_ID } from "@vote-on-proposals/10-define-proposal-types";
+import { FINAL } from "@vote-on-proposals/16-show-only-the-top";
 import { serving } from "@vote-on-proposals/13-serve-by-persona";
 import { linkParam, urlWith } from "@draw-proposals/82-link-to-a-proposal";
 import { csvFileName, proposalsCsv } from "./40-export-the-csv";
@@ -98,7 +99,7 @@ export function proposalsHeadHtml(count: number, hidden: number): string {
 export function proposalsPaneHtml(rows: readonly { id: string; name: string; author: string; net: number; color: string; hidden: boolean; on: boolean; typeId?: string }[]): string {
   if (!rows.length) return "";
   const hidden = rows.filter((r) => r.hidden).length;
-  return sectionHtml({ label: `All proposals · ${rows.length}`, id: "all-proposals", rows: [
+  return sectionHtml({ label: `${FINAL ? "On this map" : "All proposals"} · ${rows.length}`, id: "all-proposals", rows: [
     ...rows.map((o) => proposalRow({ id: `proposal-open-${o.id}`, cls: `proposal-open${o.hidden ? " hidden-for-me" : ""}`, attrs: `data-id="${escapeHtml(o.id)}" title="Select it and fly there"`,
       color: o.color, pinHtml: o.typeId ? rowPin(o.typeId) : undefined, name: o.name, by: o.author, count: `${o.net > 0 ? "+" : o.net < 0 ? "−" : ""}${Math.abs(o.net)}`, current: o.on,
       actionHtml: `<button type="button" class="icon-btn eye" id="proposal-eye-${escapeHtml(o.id)}" data-id="${escapeHtml(o.id)}" aria-pressed="${o.hidden}" aria-label="${o.hidden ? "Show" : "Hide"} ${escapeHtml(o.name)} for you" title="${o.hidden ? "Hidden for you: show it again" : "Hide it for you"}">${o.hidden ? EYE_SHUT : EYE}</button>` })),

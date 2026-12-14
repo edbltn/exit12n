@@ -36,9 +36,12 @@ export function areaFile(key: string, root = fileURLToPath(new URL("../", import
 /** Exit 12N Tactical's name (40-vote-on-proposals/14-keep-it-tactical.ts), for its page built with VITE_VIEW=tactical. */
 export const TACTICAL_PAGE = { name: "Exit 12N Tactical", shortName: "EXIT 12N TACTICAL", description: "Paint and other low-touch changes only: the Exit 12N proposals that can be done tactically, and a vote on each." };
 
-/** What names the page: the area's file, Exit 12N Tactical's name on its page, or null for Exit 12N's own shell. */
+/** The final map's name (40-vote-on-proposals/16-show-only-the-top.ts), for the map built with VITE_VIEW=final. */
+export const FINAL_PAGE = { name: "Exit 12N: the final map", shortName: "EXIT 12N", description: "The top Exit 12N proposals on one map: the most voted that fit together, and a vote on each." };
+
+/** What names the page: the area's file, Exit 12N Tactical's or the final map's name on its page, or null for Exit 12N's own shell. */
 export function pageOf(areaKey: string, view: string | undefined): { name: string; shortName?: string; description?: string } | null {
-  return areaFile(areaKey) ?? ((view ?? "").trim() === "tactical" ? TACTICAL_PAGE : null);
+  return areaFile(areaKey) ?? ({ tactical: TACTICAL_PAGE, final: FINAL_PAGE }[(view ?? "").trim()] ?? null);
 }
 
 export function nameThePage(): Plugin {

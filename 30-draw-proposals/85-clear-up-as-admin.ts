@@ -10,6 +10,7 @@ import type { App } from "@show-the-ground/05-keep-the-app-state";
 import { escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
 import type { OneBar } from "@show-the-ground/71-keep-one-bar";
 import { buildLine } from "@show-the-ground/13-know-the-build";
+import { FINAL } from "@vote-on-proposals/16-show-only-the-top";
 import { API_BASE } from "@vote-on-proposals/40-store-through-the-api";
 import type { Me, Submission, SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import type { Action, Replayed } from "./45-remember-the-actions";
@@ -58,11 +59,11 @@ export interface AdminSection { on: boolean; lines: readonly [string, string][];
 /** Admin as a section of the account view (Eric, 2026-11-21: "it's just my account panel if it's me"), in the panes' one
  *  system (78): the mode's switch, the turn stepper (changes only the view) and Show every proposal, always there for
  *  the admin; while the mode is on, Debug under it, each line a value row. */
-export function adminViewHtml(o: AdminSection): string {
+export function adminViewHtml(o: AdminSection, held: boolean = FINAL): string {
   return sectionHtml({ label: "Admin", id: "admin-mode", rows: [
     switchRow({ id: "admin-toggle", label: "Admin mode", hint: "A trash beside every proposal, and the debug lines", on: o.on, attrs: `title="Admin mode: the debug panel, and a trash beside every proposal"` }),
     o.phases ? phaseStepperRow(o) : "",
-    switchRow({ id: "top-show-all", label: "Show every proposal", hint: "Not only the top ones", on: o.showAll, attrs: `title="Show every proposal on the map, not only the top map"` }),
+    held ? "" : switchRow({ id: "top-show-all", label: "Show every proposal", hint: "Not only the top ones", on: o.showAll, attrs: `title="Show every proposal on the map, not only the top map"` }),
   ] })
     + (o.on ? sectionHtml({ label: "Debug", id: "admin-debug", rows: o.lines.map(([k, v]) => valueRow({ key: k, valueHtml: escapeHtml(v) })) }) : "");
 }

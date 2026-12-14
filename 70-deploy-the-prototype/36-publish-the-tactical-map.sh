@@ -2,7 +2,10 @@
 # Publish Exit 12N Tactical (40-vote-on-proposals/14-keep-it-tactical.ts; Eric, 2026-12-07) beside Exit 12N, in its own folder
 # and nothing else:
 #
-#   36-publish-the-tactical-map.sh [--push] [--wait]
+#   36-publish-the-tactical-map.sh [--final] [--push] [--wait]
+#
+# With --final it publishes the final map instead (40-vote-on-proposals/16-show-only-the-top.ts; Eric, 2026-12-14): the same
+# app with VITE_VIEW=final at https://exit12n.org/final/, keeping there the files the results pages read (KEEP below).
 #
 # https://exit12n.org/tactical/ (GitHub Pages repo edbltn/exit12n-site, folder tactical/), against the same API as the map at
 # /map/ (the shield's address in 50-shield-the-api/production-endpoint.json, or EXIT12N_API_URL): the same proposals, read
@@ -20,15 +23,16 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-PUSH=0 WAIT=0
+PUSH=0 WAIT=0 VIEW=tactical NAME="Exit 12N Tactical" KEEP=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --push) PUSH=1; shift ;;
     --wait) WAIT=1; shift ;;
-    *) echo "usage: $0 [--push] [--wait]" >&2; exit 2 ;;
+    --final) VIEW=final NAME="Exit 12N: the final map" KEEP=(top-proposals.js top-proposals.json final-ground.json); shift ;;
+    *) echo "usage: $0 [--final] [--push] [--wait]" >&2; exit 2 ;;
   esac
 done
-FOLDER=tactical PAGE=https://exit12n.org/tactical/ BASE=/tactical/
+FOLDER=$VIEW PAGE=https://exit12n.org/$VIEW/ BASE=/$VIEW/
 READ_URL="${EXIT12N_TACTICAL_SITE_URL:-https://github.com/edbltn/exit12n-site.git}"
 PUSH_URL="${EXIT12N_TACTICAL_SITE_URL:-git@github.com:edbltn/exit12n-site.git}"
 WORK="${EXIT12N_TACTICAL_WORK:-$(mktemp -d -t exit12n-tactical)}"
@@ -43,15 +47,15 @@ if [ -z "${EXIT12N_TACTICAL_BUILD:-}" ]; then
     [ -n "$(git branch -r --contains "$COMMIT" 2>/dev/null)" ] || fail "$COMMIT is on no branch of origin; push it first"
   fi
   API_URL="${EXIT12N_API_URL:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["api"])' "$ROOT/70-deploy-the-prototype/50-shield-the-api/production-endpoint.json")}"
-  echo "== building Exit 12N Tactical ($COMMIT) for $PAGE with the API at $API_URL"
-  EXIT12N_DOMAIN_EXPORT=1 EXIT12N_BASE_PATH="$BASE" EXIT12N_FAST_LANE=off VITE_VIEW=tactical EXIT12N_API_URL="$API_URL" \
+  echo "== building $NAME ($COMMIT) for $PAGE with the API at $API_URL"
+  EXIT12N_DOMAIN_EXPORT=1 EXIT12N_BASE_PATH="$BASE" EXIT12N_FAST_LANE=off VITE_VIEW=$VIEW EXIT12N_API_URL="$API_URL" \
     bash "$ROOT/70-deploy-the-prototype/10-build-the-client.sh" --env production > "$WORK.build.log" 2>&1 || { tail -20 "$WORK.build.log"; exit 1; }
   rm -rf "$DIST"; mkdir -p "$DIST"; cp -R "$ROOT/dist/." "$DIST/"
 else
   rm -rf "$DIST"; mkdir -p "$DIST"; cp -R "$EXIT12N_TACTICAL_BUILD/." "$DIST/"
 fi
 [ -f "$DIST/index.html" ] && [ -f "$DIST/build.json" ] || fail "the build has no index.html and build.json"
-grep -q "<title>Exit 12N Tactical</title>" "$DIST/index.html" || fail "the build is not Exit 12N Tactical's (build it with VITE_VIEW=tactical)"
+grep -q "<title>$NAME</title>" "$DIST/index.html" || fail "the build is not $NAME's (build it with VITE_VIEW=$VIEW)"
 grep -q "rel=\"canonical\" href=\"https://exit12n.org${BASE}\"" "$DIST/index.html" || fail "the build is not for $BASE (build with EXIT12N_BASE_PATH=$BASE)"
 grep -q '#handoff=' "$DIST/index.html" || fail "the build's page is not the domain export (EXIT12N_DOMAIN_EXPORT=1)"
 BUILD_ID="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["build"])' "$DIST/build.json")"
@@ -68,17 +72,20 @@ BASE_HEAD="$(git -C "$SITE" rev-parse HEAD)"
 outside() { (cd "$SITE" && find . -path ./.git -prune -o -path "./$FOLDER" -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256); }
 outside > "$WORK/outside-before.txt"
 mkdir -p "$SITE/$FOLDER"
-rsync -a --checksum --delete --exclude .DS_Store "$DIST/" "$SITE/$FOLDER/"
+for f in ${KEEP[@]+"${KEEP[@]}"}; do [ -f "$SITE/$FOLDER/$f" ] || fail "$FOLDER/$f, which the results pages read, is not on the site"; done
+rsync -a --checksum --delete --exclude .DS_Store ${KEEP[@]+"${KEEP[@]/#/--exclude=/}"} "$DIST/" "$SITE/$FOLDER/"
 outside > "$WORK/outside-after.txt"
 cmp -s "$WORK/outside-before.txt" "$WORK/outside-after.txt" || { diff "$WORK/outside-before.txt" "$WORK/outside-after.txt" | head >&2; fail "files outside $FOLDER/ changed"; }
 git -C "$SITE" add -A -- "$FOLDER"
 stray="$(git -C "$SITE" status --porcelain | grep -v "^.. $FOLDER/" || true)"
 [ -z "$stray" ] || fail "changes outside $FOLDER/: $stray"
+ABOUT="Tactical urbanism changes only: the Exit 12N proposals that can be done with paint or other low-touch changes."
+[ "$VIEW" != final ] || ABOUT="The map with the same controls, held to the top proposals: the most voted that fit together."
 if git -C "$SITE" diff --cached --quiet; then echo "== nothing to publish: $PAGE already has this build"; exit 0; fi
-git -C "$SITE" commit -q -m "Publish Exit 12N Tactical at /$FOLDER/ ($BUILD_ID)
+git -C "$SITE" commit -q -m "Publish $NAME at /$FOLDER/ ($BUILD_ID)
 
-Tactical urbanism changes only: the Exit 12N proposals that can be done with paint or other low-touch changes, read from the
-same API as /map/. Built from edbltn/exit12n $COMMIT by 36-publish-the-tactical-map.sh. Only $FOLDER/ changes."
+$ABOUT
+Read from the same API as /map/. Built from edbltn/exit12n $COMMIT by 36-publish-the-tactical-map.sh. Only $FOLDER/ changes."
 [ -z "$(git -C "$SITE" diff --name-only "$BASE_HEAD" HEAD | grep -v "^$FOLDER/" || true)" ] || fail "the commit touches files outside $FOLDER/"
 echo "== $(git -C "$SITE" diff --shortstat "$BASE_HEAD" HEAD) (all under $FOLDER/) on top of $BASE_HEAD"
 echo "== outside $FOLDER/: $(wc -l < "$WORK/outside-before.txt" | tr -d ' ') files, byte for byte the same (sha256 lists in $WORK/outside-before.txt and -after.txt)"
