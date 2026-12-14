@@ -45,6 +45,18 @@ describe("the page built with VITE_VIEW=final", () => {
     expect(view.chosenOnly(all, null)).toBe(all);
     expect(view.finalLine(91, 115)).toBe("The final map: the top 91 of 115 proposals, the most voted that fit together");
   });
+  it("keeps what this browser added here for the person who added it, after a reload too, and nothing else of theirs", async () => {
+    const subs = [{ id: "top", me: false }, { id: "new", me: true }, { id: "old-loser", me: true }], mine = (s: { me: boolean }) => s.me, chosen = new Set(["top"]);
+    const first = (await built("final")).view;
+    expect(first.withMadeHere(chosen, subs, mine)).toBe(chosen);
+    first.madeHere("new");
+    expect([...first.withMadeHere(chosen, subs, mine)]).toEqual(["top", "new"]);
+    const again = (await built("final")).view;   // a reload
+    expect([...again.withMadeHere(chosen, subs, mine)]).toEqual(["top", "new"]);
+    expect([...again.withMadeHere(chosen, subs, () => false)]).toEqual(["top"]);   // signed out: no longer theirs
+    stored.set(again.MADE_KEY, "nonsense");
+    expect((await built("final")).view.withMadeHere(chosen, subs, mine)).toBe(chosen);
+  });
   it("has its own name", () => {
     expect(pageOf("", "final")).toBe(FINAL_PAGE);
     expect(pageOf("", "")).toBeNull();
@@ -64,5 +76,9 @@ describe("every other page", () => {
     expect(pair.keptPair()).toEqual({ mine: true, others: false });
     const all = [{ id: "a" }];
     expect(view.chosenOnly(all, new Set())).toBe(all);
+    view.madeHere("a");
+    expect(stored.has(view.MADE_KEY)).toBe(false);
+    const none = new Set<string>();
+    expect(view.withMadeHere(none, all, () => true)).toBe(none);
   });
 });

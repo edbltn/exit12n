@@ -39,7 +39,7 @@ import { untilItAnswers } from "@vote-on-proposals/40-store-through-the-api";
 import { loadSurfaceMap } from "./14-infer-the-support";
 import { SurfaceRouter } from "./30-request-a-route";
 import { TACTICAL, TACTICAL_LINE, tacticalOnly } from "@vote-on-proposals/14-keep-it-tactical";
-import { FINAL, finalLine } from "@vote-on-proposals/16-show-only-the-top";
+import { FINAL, finalLine, withMadeHere } from "@vote-on-proposals/16-show-only-the-top";
 import { suggestedStyle } from "./59-group-the-presets";
 import { pressOnOf, releasedWithoutADrag, routeAPress, toggledByATap, waypointUnder, type PathOnScreen } from "./46-route-a-press";
 import { pressIs, tapDoes, type PressKind } from "./47-tell-a-tap";
@@ -1193,7 +1193,9 @@ export async function drawProposals(app: App, ground: Ground, opts: DrawOptions)
     // the admin browsing a turn (the stepper) sees that turn's map and nothing else, their own losers included; so does
     // Vote mode with Top proposals only; with it off, every proposal the turn lets the visitor see (87)
     const own = new Set(tool.placementIds());
-    tool.setTopFilter(filterShown(top, { voteMode: voteMode || !FEATURES.phases, admin, browsing: admin && app.state.mapPhase !== null, showAll: app.state.showAll }, tool.submissions(), (s) => s.authorId === opts.authorId || own.has(s.id)));
+    const mine = (s: Submission) => s.authorId === opts.authorId || own.has(s.id);
+    const filter = filterShown(top, { voteMode: voteMode || !FEATURES.phases, admin, browsing: admin && app.state.mapPhase !== null, showAll: app.state.showAll }, tool.submissions(), mine);
+    tool.setTopFilter(filter && { ...filter, selected: withMadeHere(filter.selected, tool.submissions(), mine) });   // on the final map, what I added there stays (40/16)
     return top;
   }
   /** Once per burst of changes (a poll that brings many, a vote and its answer), as soon as the call stack is clear. */

@@ -45,7 +45,7 @@ import { z } from "zod";
 import { distanceToPolyline } from "@show-the-ground/25-mark-the-region";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { CUSTOM_TYPE_ID, TYPES_BY_ID, WIDTH_LIMITS, clampSide, clampWidth, defaultTypeFor, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Kind, type ProposalType, type Shape } from "@vote-on-proposals/10-define-proposal-types";
-import { FINAL, chosenOnly } from "@vote-on-proposals/16-show-only-the-top";
+import { FINAL, chosenOnly, madeHere } from "@vote-on-proposals/16-show-only-the-top";
 import { footprintGap } from "./41-measure-the-gap-between-footprints";
 import { changeOf, hasSupport, isChange, lengthOf, netVotes, newId, othersVoted as votedByOthers, type InsteadPair, type Joint, type Submission, type SubmissionStore } from "@vote-on-proposals/20-describe-a-submission";
 import { SUGGESTION_MS, type Suggestion } from "@show-the-ground/05-keep-the-app-state";
@@ -1006,6 +1006,7 @@ export class DrawingTool {
     this.pending.delete(sub.id);
     this.unsaved.delete(sub.id);
     this.retryWait = RETRY_FIRST_MS;
+    madeHere(saved.id);   // it stays on the final map for whoever added it (40/16)
     this.placed(saved);
     const local = this.subs.get(sub.id);
     const legs = this.legCache.get(sub.id);
