@@ -68,8 +68,58 @@ The entry, `05-start-the-app.ts`, makes one `App` (`20-show-the-ground/05-keep-t
 
 A reload takes nothing (Eric, 11/21). The page reloads by itself for a new build, and Vite reloads it on a file change; either way `20-show-the-ground/06-keep-the-session.ts` has written down, in this tab's session storage under one format number, the camera, how the hands were (grab or pointer, the armed Add type), the nearby proposal's offer, the undo and redo stacks (`30-draw-proposals/46-keep-the-actions-through-a-reload.ts`, each entry rebuilt from a plain recipe by the drawing tool) and the panel's trail (`61-keep-the-panel.ts`, beside the browser's own history), and puts them back as the page starts. A value of another format or one that is damaged is dropped without a word. The self-reload itself waits while anything is in progress and happens at most once a minute (`16-take-a-new-build.ts`).
 
+## Contributing
+
+Issues and pull requests are welcome at [github.com/edbltn/exit12n](https://github.com/edbltn/exit12n/issues).
+
+Start with the tree: every numbered folder is one step of the story under "How it works", and its `README.md` says what each file does. Tests sit beside the code they check. `00-set-up/README.md` gets the app running on your machine; no key is needed.
+
+```bash
+npm test                         # the viewer's steps
+.venv/bin/python -m pytest       # the Python steps
+npx tsc --noEmit                 # types
+python3 -I 00-set-up/07-check-the-tree.py . --strict   # folders, README and imports agree
+```
+
+If you add, move or rename a step, update its `README.md` and this one in the same change; the last command checks that they agree.
+
 ## Conventions
 
 This tree follows the "purpose tree" convention (every folder is a goal in plain words; numbered folders tell the story in order). Code files are numbered, verb-first actions in story order within their folder (`00-` is the folder's front door; tests sit beside their subject). Tool-pinned files stay at the root: `package.json`, `tsconfig.json`, `vite.config.ts`, `pyproject.toml`, `conftest.py` (pytest's root hooks: the import hook and a throwaway Postgres), `index.html`, `.env`, `.gitignore`; the app's entry is `05-start-the-app.ts`, referenced from `index.html` (05, not 00, so it does not share a number with `00-set-up`). Python files are numbered too, and both pipelines share one geometry module (`10-fetch-the-ground/10-measure-in-local-metres.py`); an import hook installed in the venv (`00-set-up/05-find-numbered-modules.py`, via a `.pth` written by `00-set-up/10-install-the-hook.sh`, and run by the root `conftest.py` for pytest) resolves `import serve_the_votes` to `40-vote-on-proposals/50-serve-the-votes.py`, and `.python-names/` holds symlinks for editors (`pyrightconfig.json`). Borrowed files keep their source names (`.purpose-tree.json`). Numbered folders are reached from TypeScript through path aliases (`@show-the-ground/*` and so on; see `tsconfig.json`) and from Python through `pythonpath` entries in `pyproject.toml`.
 
 Code, icons and the look borrowed from City Edit, and the CC0 textures (ambientCG), are listed in `BORROWED.md`; the proposals' models are built here (step 35).
+
+## License
+
+Exit 12N is free software, licensed under the
+**[GNU Affero General Public License v3.0](LICENSE)**.
+
+    Copyright (C) 2026 Exit 12N contributors
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+The AGPL's network clause (section 13) applies: if you run a modified Exit 12N
+as a public service, you must offer its users the corresponding source.
+
+### Third-party data and dependencies
+
+Streets, paths and places include data © [OpenStreetMap](https://www.openstreetmap.org/copyright)
+contributors, available under the
+[Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/), a
+separate license from this codebase, which continues to govern the OpenStreetMap
+derivatives in `10-fetch-the-ground/data/` and the steps built on them. The ground, trees and buildings come from public
+USGS, New York State and New York City data; `10-fetch-the-ground/README.md` names
+each source. Code and models borrowed from [City Edit](https://github.com/edbltn/city-edit)
+(also AGPL-3.0), the textures and the fonts are listed in `BORROWED.md`, with
+their own licenses beside them. Bundled dependencies keep their own licenses.

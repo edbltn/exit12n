@@ -2,6 +2,7 @@
   "name": "exit12n",
   "private": true,
   "version": "0.0.1",
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "description": "Edit the street in 3D: draw and vote. Pilot of the purpose-tree convention.",
   "scripts": {
