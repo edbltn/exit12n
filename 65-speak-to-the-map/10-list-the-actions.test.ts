@@ -67,8 +67,8 @@ describe("what voice says back", () => {
   });
 });
 
-// The evaluation (70-measure-the-decisions.py) decides over the choices the page would send for production's drawings
-// of 2026-11-10; this keeps its copy in step with the code (WRITE_EVAL_CHOICES=1 rewrites it).
+// The evaluation (70-measure-the-decisions.py) decides over the choices the page would send for a made-up
+// map's drawings; this keeps its copy in step with the code (WRITE_EVAL_CHOICES=1 rewrites it).
 describe("the evaluation's choices", () => {
   it("are what the page would send", () => {
     const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));

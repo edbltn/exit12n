@@ -6,7 +6,7 @@ p95 latency, and dollars per 1,000 decisions.
 
 Without the token it measures the pipeline without a model (the fallback), which is what the app does with the
 credential unset. Lines come from utterances.json, choices from choices-for-the-eval.json (what the page sends for
-production's drawings of 2026-11-10). An answer counts as the app would act on it: one below the page's confidence
+the made-up proposals of proposals-for-the-eval.json). An answer counts as the app would act on it: one below the page's confidence
 floor (MIN_ACT_CONFIDENCE in 30-follow-the-voice.ts) is "do nothing". Latency is measured in this process: the
 model rows are the HTTPS round trip to Workers AI from this machine; the API's own hop is not in them.
 """

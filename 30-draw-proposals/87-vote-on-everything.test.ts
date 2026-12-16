@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { App } from "@show-the-ground/05-keep-the-app-state";
 import { MENU_SECTIONS, menuRowOf, placeOf } from "@show-the-ground/68-order-the-menu";
-import { OverlapTable, chooseTopMap, finalTurnOf, topInputOf, type FeedSubmission } from "@choose-the-top-map/00-choose-the-top-map";
+import { OverlapTable, chooseTopMap, finalTurnOf, topInputOf } from "@choose-the-top-map/00-choose-the-top-map";
 import { MemoryStore, type Submission } from "@vote-on-proposals/20-describe-a-submission";
 import type { XYZ } from "@show-the-ground/10-measure-in-metres";
 import { DrawingTool, topShows, type LatLon } from "./40-keep-the-drawing-state";
 import { VOTES_ONLY, addressIn, filterShown, topOnlyRowHtml, turnShown, voteLineHtml, voteLineWords, voteModeIn, voteModeOf, topOnlyAtFirst } from "./87-vote-on-everything";
-import feed from "../45-choose-the-top-map/fixtures/production-2026-11-21.json";
+import { madeUpPark } from "../45-choose-the-top-map/check-it-works/06-make-a-park";
 
 describe("the app's state: Vote mode", () => {
   it("starts off, and says so only when it changes", () => {
@@ -73,42 +73,42 @@ describe("the filter the map takes", () => {
   });
 });
 
-describe("Vote mode on production's proposals of 11/21", () => {
-  const production = (feed as unknown as (FeedSubmission & { lengthM?: number | null })[]).map((s) => ({ ...s, lengthM: s.lengthM ?? undefined, authorId: s.authorId ?? "", phase: s.phase ?? undefined }));
-  const { proposals, votes, ghosts } = topInputOf(production, []);
+describe("Vote mode on a crowded made-up park", () => {
+  const park = madeUpPark().map((s) => ({ ...s, phase: s.phase ?? undefined }));
+  const { proposals, votes, ghosts } = topInputOf(park, []);
   const turn = turnShown({ voteMode: true, admin: false, mapPhase: null, myPhase: 0, finalTurn: finalTurnOf(proposals, votes, ghosts) });
   const top = chooseTopMap(proposals, votes, ghosts, { viewerId: "newcomer", viewerOwnIds: [], phase: turn, overlaps: new OverlapTable() });
   const mine = () => false;
-  const drawn = (f: ReturnType<typeof filterShown>) => production.filter((s) => (!f || (s.phase ?? 0) < f.phase) && topShows(s, f, { mine, protectedIds: new Set() }) > 0).map((s) => s.id);
+  const drawn = (f: ReturnType<typeof filterShown>) => park.filter((s) => (!f || (s.phase ?? 0) < f.phase) && topShows(s, f, { mine, protectedIds: new Set() }) > 0).map((s) => s.id);
 
   it("shows a newcomer all 104, each one open to a vote", () => {
-    expect(drawn(filterShown(top, { voteMode: true, admin: false, browsing: false, showAll: true }, production, mine)).length).toBe(104);
+    expect(drawn(filterShown(top, { voteMode: true, admin: false, browsing: false, showAll: true }, park, mine)).length).toBe(104);
   });
-  it("with Top proposals only shows exactly step 45's answer: 77", () => {
-    const ids = drawn(filterShown(top, { voteMode: true, admin: false, browsing: false, showAll: false }, production, mine));
-    expect(ids.length).toBe(77);
+  it("with Top proposals only shows exactly step 45's answer: 73", () => {
+    const ids = drawn(filterShown(top, { voteMode: true, admin: false, browsing: false, showAll: false }, park, mine));
+    expect(ids.length).toBe(73);
     expect([...ids].sort()).toEqual([...top.selected].sort());
   });
   it("a newcomer outside Vote mode still sees nothing of anyone else's, with the switch on or off", () => {
     const mineTop = chooseTopMap(proposals, votes, ghosts, { viewerId: "newcomer", viewerOwnIds: [], phase: 0, overlaps: new OverlapTable() });
-    for (const showAll of [false, true]) expect(drawn(filterShown(mineTop, { voteMode: false, admin: false, browsing: false, showAll }, production, mine))).toEqual([]);
+    for (const showAll of [false, true]) expect(drawn(filterShown(mineTop, { voteMode: false, admin: false, browsing: false, showAll }, park, mine))).toEqual([]);
   });
 });
 
 describe("the link", () => {
   it("is the page's own address with ?mode=vote, wherever the app is served, everything else kept", () => {
     expect(addressIn("https://exit12n.org/", true)).toBe("https://exit12n.org/?mode=vote");
-    expect(addressIn("https://exit12n.org/map/?p=9182b5cc-add-bike-lane&view=ramp#x", true)).toBe("https://exit12n.org/map/?p=9182b5cc-add-bike-lane&view=ramp&mode=vote#x");
+    expect(addressIn("https://exit12n.org/map/?p=b0000009-add-bike-lane&view=ramp#x", true)).toBe("https://exit12n.org/map/?p=b0000009-add-bike-lane&view=ramp&mode=vote#x");
     expect(addressIn("https://exit12n.org/?mode=vote&panel=top", true)).toBe("https://exit12n.org/?mode=vote&panel=top");
   });
   it("drops the parameter on leaving, and nothing else", () => {
-    expect(addressIn("https://exit12n.org/map/?mode=vote&p=9182b5cc", false)).toBe("https://exit12n.org/map/?p=9182b5cc");
+    expect(addressIn("https://exit12n.org/map/?mode=vote&p=b0000009", false)).toBe("https://exit12n.org/map/?p=b0000009");
     expect(addressIn("https://exit12n.org/?mode=vote", false)).toBe("https://exit12n.org/");
     expect(addressIn("https://exit12n.org/?view=ramp", false)).toBe("https://exit12n.org/?view=ramp");
   });
   it("is read from the address: only mode=vote opens it", () => {
     expect(voteModeIn("?mode=vote")).toBe(true);
-    expect(voteModeIn("?p=9182b5cc&mode=vote")).toBe(true);
+    expect(voteModeIn("?p=b0000009&mode=vote")).toBe(true);
     expect(voteModeIn("")).toBe(false);
     expect(voteModeIn("?mode=edit")).toBe(false);
     expect(voteModeIn("?panel=top&phase=3")).toBe(false);

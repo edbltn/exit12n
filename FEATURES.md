@@ -534,7 +534,7 @@ results-staging.md). Exit 12N only: each is a feature switch (`20-show-the-groun
   and a downvoted proposal (its votes, every turn counted, one per person, below zero) never blocks: it is placed last,
   only on ground nothing else holds. One constant each to go back (`PATHS_AND_OBJECTS_COMPETE`,
   `REMOVALS_ONLY_AMONG_THEMSELVES`, `SAME_NAME_PROPOSALS_COMPETE`, `DOWNVOTED_PROPOSALS_BLOCK` in
-  `45-choose-the-top-map/05-define-the-contract.ts`). Verify: `45-choose-the-top-map/40-find-the-collisions.test.ts` (production's 104 proposals of 11/21),
+  `45-choose-the-top-map/05-define-the-contract.ts`). Verify: `45-choose-the-top-map/40-find-the-collisions.test.ts` (a crowded made-up park of 104 proposals),
   `check-it-works/68-check-the-phase-view.test.ts` (`PHASE_SNAPSHOTS`).
 - Undo and redo that fly to the spot and show the change. staged. Verify: `87-undo-shows-it.mjs` (on the real GPU).
 - A reload takes nothing (Eric, 11/21: "I can't undo, and I lost the modal that said vote on the nearby proposal instead"): this tab's camera, grab or pointer and the armed Add type, the nearby proposal's offer, the undo and redo stacks (an entry whose row is gone is dropped) and the panel's trail come back as the page starts; a build waits for a suggestion, an edited card, an armed tool, a drag or the voice, and comes at most once a minute. staged. Verify: `check-it-works/94-keep-the-session.mjs`.

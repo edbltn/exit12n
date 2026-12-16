@@ -212,15 +212,7 @@
    ]
   },
   {
-   "id": "go:d4ffae753fab49ca877afa3d98db1ab0",
-   "label": "Show me Amtrak gravel storage lane",
-   "description": "Find the existing proposal Amtrak gravel storage lane already on the map and fly there (show me, where is, take me to).",
-   "keywords": [
-    "Amtrak gravel storage lane"
-   ]
-  },
-  {
-   "id": "go:f4405ae2-f4a5-4e26-a890-be22a81fbac4",
+   "id": "go:0000000a-0000-4000-8000-00000000000a",
    "label": "Show me Barbecue area",
    "description": "Find the existing proposal Barbecue area already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -235,7 +227,7 @@
    ]
   },
   {
-   "id": "go:ed0aa781-4a57-41f8-b740-d8ba934113ed",
+   "id": "go:0000000b-0000-4000-8000-00000000000b",
    "label": "Show me Basketball court",
    "description": "Find the existing proposal Basketball court already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -245,7 +237,7 @@
    ]
   },
   {
-   "id": "go:a3c86ad96cb442bfa3650ab8713704b1",
+   "id": "go:0000000e-0000-4000-8000-00000000000e",
    "label": "Show me Basketball hoop",
    "description": "Find the existing proposal Basketball hoop already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -253,7 +245,7 @@
    ]
   },
   {
-   "id": "go:fa20e560-4c0a-43ef-9cb3-49aa5b003ad7",
+   "id": "go:00000001-0000-4000-8000-000000000001",
    "label": "Show me bench",
    "description": "Find the existing proposal bench already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -263,7 +255,7 @@
    ]
   },
   {
-   "id": "go:028ef097-e3e5-41ba-b9be-5caa6e76b8c4",
+   "id": "go:00000002-0000-4000-8000-000000000002",
    "label": "Show me bike lane",
    "description": "Find the existing proposal bike lane already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -274,7 +266,7 @@
    ]
   },
   {
-   "id": "go:16da6f40-b575-494f-b800-bd5d1d83831a",
+   "id": "go:00000003-0000-4000-8000-000000000003",
    "label": "Show me bike parking",
    "description": "Find the existing proposal bike parking already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -287,7 +279,7 @@
    ]
   },
   {
-   "id": "go:83a341ea-4a91-4aa3-a079-96cc86386eb4",
+   "id": "go:0000000c-0000-4000-8000-00000000000c",
    "label": "Show me Boardwalk",
    "description": "Find the existing proposal Boardwalk already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -298,7 +290,7 @@
    ]
   },
   {
-   "id": "go:5bcd4ddd-4864-4f2f-91ec-70fc68542fa1",
+   "id": "go:00000004-0000-4000-8000-000000000004",
    "label": "Show me bus shelter",
    "description": "Find the existing proposal bus shelter already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -310,7 +302,7 @@
    ]
   },
   {
-   "id": "go:239d7d89-5be6-4f03-9494-146b8b83863f",
+   "id": "go:00000016-0000-4000-8000-000000000016",
    "label": "Show me Close it to cars",
    "description": "Find the existing proposal Close it to cars already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -318,7 +310,7 @@
    ]
   },
   {
-   "id": "go:f9275f1f-d729-4152-a451-89fe30c79d4c",
+   "id": "go:0000000d-0000-4000-8000-00000000000d",
    "label": "Show me Community garden",
    "description": "Find the existing proposal Community garden already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -333,7 +325,7 @@
    ]
   },
   {
-   "id": "go:cc80dd0c-1971-4097-a1c0-4a0810fc666a",
+   "id": "go:00000005-0000-4000-8000-000000000005",
    "label": "Show me crosswalk",
    "description": "Find the existing proposal crosswalk already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -343,7 +335,7 @@
    ]
   },
   {
-   "id": "go:677c21af-b192-4f6b-9a20-39b4ecab8602",
+   "id": "go:00000011-0000-4000-8000-000000000011",
    "label": "Show me Fitness station",
    "description": "Find the existing proposal Fitness station already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -360,7 +352,7 @@
    ]
   },
   {
-   "id": "go:abdc2b33-69fd-485d-9322-f36232caee1d",
+   "id": "go:00000012-0000-4000-8000-000000000012",
    "label": "Show me Food truck",
    "description": "Find the existing proposal Food truck already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -372,7 +364,7 @@
    ]
   },
   {
-   "id": "go:b89e31b9-f521-4c10-b807-48f1e537106a",
+   "id": "go:0000000f-0000-4000-8000-00000000000f",
    "label": "Show me Hiking trail",
    "description": "Find the existing proposal Hiking trail already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -380,7 +372,15 @@
    ]
   },
   {
-   "id": "go:6557ec97-a29b-4820-a2c6-6644df663a4d",
+   "id": "go:00000010-0000-4000-8000-000000000010",
+   "label": "Show me Kayak storage rack",
+   "description": "Find the existing proposal Kayak storage rack already on the map and fly there (show me, where is, take me to).",
+   "keywords": [
+    "Kayak storage rack"
+   ]
+  },
+  {
+   "id": "go:00000013-0000-4000-8000-000000000013",
    "label": "Show me Lawn",
    "description": "Find the existing proposal Lawn already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -393,7 +393,7 @@
    ]
   },
   {
-   "id": "go:3e88a30e-80e1-45c6-b75d-3e6049f147df",
+   "id": "go:00000006-0000-4000-8000-000000000006",
    "label": "Show me pedestrian bridge",
    "description": "Find the existing proposal pedestrian bridge already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -404,7 +404,7 @@
    ]
   },
   {
-   "id": "go:6d0feed9-acdb-4a9e-8f1c-d133beee90b9",
+   "id": "go:00000014-0000-4000-8000-000000000014",
    "label": "Show me Performance stage",
    "description": "Find the existing proposal Performance stage already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -419,7 +419,7 @@
    ]
   },
   {
-   "id": "go:9a0481e3-52a6-4645-8946-2cd58b346b3b",
+   "id": "go:00000007-0000-4000-8000-000000000007",
    "label": "Show me planter boxes",
    "description": "Find the existing proposal planter boxes already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -435,7 +435,7 @@
    ]
   },
   {
-   "id": "go:6a536daa-df0e-40a8-b6d1-94a6831b05b2",
+   "id": "go:00000015-0000-4000-8000-000000000015",
    "label": "Show me Pollinator meadow",
    "description": "Find the existing proposal Pollinator meadow already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -452,7 +452,7 @@
    ]
   },
   {
-   "id": "go:5454b523-c9ba-4eab-a3d6-dfc1157c3383",
+   "id": "go:00000017-0000-4000-8000-000000000017",
    "label": "Show me Remove tree",
    "description": "Find the existing proposal Remove tree already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -460,7 +460,7 @@
    ]
   },
   {
-   "id": "go:acb2f7e8-05f5-4930-9e38-6cc116c19da6",
+   "id": "go:00000008-0000-4000-8000-000000000008",
    "label": "Show me seating",
    "description": "Find the existing proposal seating already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -475,7 +475,7 @@
    ]
   },
   {
-   "id": "go:ef6fbee6-7181-4ed0-8ab4-9c4c48299214",
+   "id": "go:00000009-0000-4000-8000-000000000009",
    "label": "Show me stairs",
    "description": "Find the existing proposal stairs already on the map and fly there (show me, where is, take me to).",
    "keywords": [
@@ -487,7 +487,7 @@
    ]
   },
   {
-   "id": "go:874bdac4-bc3c-424a-8d5b-8f2f53139aa5",
+   "id": "go:00000018-0000-4000-8000-000000000018",
    "label": "Show me Tennis court",
    "description": "Find the existing proposal Tennis court already on the map and fly there (show me, where is, take me to).",
    "keywords": [

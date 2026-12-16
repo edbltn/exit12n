@@ -71,7 +71,7 @@ Reading it is one command on this Mac, signed in to gcloud as an owner of the pr
 - `80-read-the-voice-log.py`: Print the last lines said to the map and what the app did with each, newest first, as plain text, for one device, a time window or only what went wrong (test beside it).
 - `data/`: The voice indexes `50-build-the-voice-index.py` writes, one per area, which the API image carries.
 - `choices-for-the-eval.json`: The choices the page sends for `proposals-for-the-eval.json`, written by `10-list-the-actions.test.ts`.
-- `proposals-for-the-eval.json`: Production's proposals of 2026-11-10 (id, type, name, net votes; no people), the evaluation's go-to choices.
+- `proposals-for-the-eval.json`: Made-up proposals (id, type, name, net votes), the evaluation's go-to choices.
 - `utterances.json`: 179 labelled lines: commands, misheard words and lines that should do nothing.
 - `places-held-out.json`: 80 spoken place descriptions, two areas, each with the places that count as right.
 - `utterances-held-out.json`: 60 more labelled lines, measured once after the wording was settled.

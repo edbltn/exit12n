@@ -142,8 +142,8 @@
    "expect": "go=Basketball hoop"
   },
   {
-   "text": "show me the amtrak lane",
-   "expect": "go=Amtrak gravel storage lane"
+   "text": "show me the kayak rack",
+   "expect": "go=Kayak storage rack"
   },
   {
    "text": "show me the stairs",

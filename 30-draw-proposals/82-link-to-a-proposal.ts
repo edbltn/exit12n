@@ -1,4 +1,4 @@
-// A proposal's shareable address: `?p=<short id>-<slug>` on the page's own URL (`/exit12n/?p=fcfde320-tennis-court`),
+// A proposal's shareable address: `?p=<short id>-<slug>` on the page's own URL (`/exit12n/?p=f0000004-tennis-court`),
 // which a static host serves with no rewrite. The short id is the start of the proposal's id, its dashes dropped, 8
 // characters or as many more as it takes to tell it from every other proposal; the slug is its name, lower-case and
 // hyphenated, and only decoration: the id decides, so a renamed proposal's old links still open it. Pure; 86 puts it
