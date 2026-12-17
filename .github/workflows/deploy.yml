@@ -107,7 +107,11 @@ jobs:
       # opt-in. Admins are explicit addresses in the repository SECRET EXIT12N_ADMIN_EMAILS_<ENV>;
       # no domain-wide grant is deployed and no log shows an address. The tenant's
       # application must allow the callback the deploy prints. 20-deploy-the-api.sh says how each is used.
+      # Production's API has run on willow since 2026-12-17 1:49 PM (the Worker's ORIGIN is exit12n-origin.sphericalharmonics.org) and
+      # ships with willow-migration's 20-install-exit12n.sh. Cloud Run's exit12n database is paused, and a new Cloud Run revision cannot
+      # start against it (its schema step writes), so a push to main deploys no production API. Staging still deploys here.
       - name: Deploy the API
+        if: ${{ env.ENVIRONMENT != 'production' }}
         id: api
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -141,7 +145,7 @@ jobs:
       # Production's page is exit12n.org, published by hand from a laptop (70-deploy-the-prototype/34-publish-the-root-site.sh):
       # the Actions hold no key for that repository. sphericalharmonics.org/exit12n/ now holds the redirect to it and the
       # old app under legacy/, which this publish (rsync --delete over that folder) would replace with the app again.
-      # So a push to main deploys production's API and builds the client as a check, and publishes and smokes nothing.
+      # So a push to main builds the client as a check, and deploys, publishes and smokes nothing (the API: see "Deploy the API").
       - name: Publish on the site
         if: ${{ env.ENVIRONMENT != 'production' }}
         env:

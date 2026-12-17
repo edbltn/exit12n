@@ -155,8 +155,14 @@ describe("the Actions' deploy leaves the old path alone", () => {
       expect(step(name), name).toMatch(/if: \$\{\{ env\.ENVIRONMENT != 'production' \}\}/);
     }
   });
-  it("still deploys production's API on a push to main", () => {
+  it("deploys no production API: production's API runs on willow since 2026-12-17, and Cloud Run's database is paused", () => {
     expect(workflow).toMatch(/push:\n    branches: \[main\]/);
-    expect(step("Deploy the API")).not.toMatch(/\bif:/);
+    expect(step("Deploy the API")).not.toBe("");
+    expect(step("Deploy the API")).toMatch(/if: \$\{\{ env\.ENVIRONMENT != 'production' \}\}/);
+  });
+  it("still builds production's client as a check, against the shield (which needs no API step)", () => {
+    expect(step("Build the client")).not.toMatch(/\bif:/);
+    expect(step("Build the client")).toContain("steps.shield.outputs.url");
+    expect(step("Pick the API's public address")).toContain("production-endpoint.json");
   });
 });
