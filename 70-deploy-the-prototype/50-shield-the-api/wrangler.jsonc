@@ -37,7 +37,7 @@
     "production": {
       "name": "exit12n-api-shield",
       "vars": {
-        "ORIGIN": "https://exit12n-api-katze52zaq-uc.a.run.app",
+        "ORIGIN": "https://exit12n-origin.sphericalharmonics.org",   // willow since 2026-12-17 1:49 PM (willow-migration 80); Cloud Run's was https://exit12n-api-katze52zaq-uc.a.run.app
         "ALLOWED_ORIGINS": "https://exit12n.org,https://sphericalharmonics.org"
       },
       "ratelimits": [
