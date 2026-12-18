@@ -53,3 +53,40 @@ def test_what_a_visitor_typed_cannot_dress_up_the_terminal_or_fake_a_record():
     text = rl.as_text(nasty)
     assert "\x1b" not in text and "\r" not in text and "\x07" not in text
     assert len(text.split("\n")) == len(rl.as_text({**RECORD, "recognizer": None, "input": "typed"}).split("\n"))  # no line of its own
+
+
+def test_production_reads_from_willow_and_asks_gcloud_only_for_the_key(monkeypatch, capsys):
+    """Production's API runs on willow since 2026-12-17, so its address is fixed; Cloud Run's exit12n-api may be gone."""
+    asked, opened = [], []
+    monkeypatch.setattr(rl, "gcloud", lambda *args: asked.append(args) or "the-key")
+
+    class Answer:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return b'{"records": [], "apiBuild": "b", "keepDays": 90}'
+
+    def urlopen(req, timeout):
+        opened.append(req)
+        return Answer()
+
+    monkeypatch.setattr(rl.urllib.request, "urlopen", urlopen)
+    assert rl.main(["--env", "production", "-n", "1"]) == 0
+    assert [a[0] for a in asked] == ["secrets"] and "exit12n-voice-log-key" in asked[0]
+    assert opened[0].full_url.startswith("https://exit12n-api-shield.eric-72c.workers.dev/api/voice/log?")
+    assert opened[0].get_header("X-voice-log-key") == "the-key"
+    # Cloudflare in front of willow refuses Python's default user agent (error 1010)
+    assert opened[0].get_header("User-agent", "").startswith("exit12n-voice-log-reader")
+    assert "from production" in capsys.readouterr().out
+
+
+def test_riverside_still_finds_its_cloud_run_address(monkeypatch):
+    asked = []
+    monkeypatch.setattr(rl, "gcloud", lambda *args: asked.append(args) or "https://exit12n-api-riverside-x.a.run.app")
+    monkeypatch.setattr(rl.urllib.request, "urlopen", lambda req, timeout: (_ for _ in ()).throw(rl.urllib.error.HTTPError(req.full_url, 404, "", {}, None)))
+    assert rl.main(["--env", "riverside"]) == 1
+    assert [a[0] for a in asked] == ["run", "secrets"]

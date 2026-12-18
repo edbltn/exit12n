@@ -33,6 +33,10 @@ ENVIRONMENTS = {  # the service and the secret that holds its read key (70-deplo
     "production": ("exit12n-api", "exit12n-voice-log-key"),
     "staging": ("exit12n-api-staging", "exit12n-staging-voice-log-key"),
 }
+#: An environment whose API no longer runs on Cloud Run: its fixed base. Production moved to willow on 2026-12-17
+#: (willow-migration 80); willow's origin answers only through the shield Worker, the address the live map uses.
+#: The key still comes from Secret Manager (willow's api.env holds the same value).
+FIXED_BASE = {"production": "https://exit12n-api-shield.eric-72c.workers.dev/api"}
 
 
 def when(text: str, now_ms: int) -> int:
@@ -130,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     service, secret = ENVIRONMENTS[a.env]
     try:
-        base = a.url or gcloud("run", "services", "describe", service, "--region", "us-central1", "--format=value(status.url)") + "/api"
+        base = a.url or FIXED_BASE.get(a.env) or gcloud("run", "services", "describe", service, "--region", "us-central1", "--format=value(status.url)") + "/api"
         key = a.key or gcloud("secrets", "versions", "access", "latest", "--secret", secret)
     except (subprocess.CalledProcessError, FileNotFoundError) as e:
         print(f"Could not read the service's address or the key with gcloud ({getattr(e, 'stderr', '') or e}): sign in as an owner of {PROJECT}", file=sys.stderr)
@@ -138,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
     now = int(time.time() * 1000)
     params = {"n": a.n, **({"device": a.device} if a.device else {}), **({"since": when(a.since, now)} if a.since else {}),
               **({"until": when(a.until, now)} if a.until else {}), **({"problems": "true"} if a.problems else {})}
-    req = urllib.request.Request(f"{base.rstrip('/')}/voice/log?{urllib.parse.urlencode(params)}", headers={"X-Voice-Log-Key": key})
+    req = urllib.request.Request(f"{base.rstrip('/')}/voice/log?{urllib.parse.urlencode(params)}", headers={"X-Voice-Log-Key": key, "User-Agent": "exit12n-voice-log-reader/1"})  # Cloudflare refuses Python's default (1010)
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             got = json.load(resp)
