@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TIE_COLOURS, type Suggestion } from "./66-word-a-suggestion";
 import { paneHeadHtml, voteHtml } from "@show-the-ground/78-build-a-pane";
 import { chooseSuggestions } from "./67-choose-the-suggestions";
-import { actionOf, areaName, dismissedThisSession, inputFrom, listKey, mountSuggestions, seenAt, suggestionsHtml, type MapFacts } from "./68-show-the-suggestions";
+import { QUIET, actionOf, areaName, dismissedThisSession, inputFrom, listKey, mountSuggestions, seenAt, suggestionsHtml, type MapFacts } from "./68-show-the-suggestions";
 
 const frame = { left: 0, top: 0, right: 1280, bottom: 800, covered: { left: 8, top: 60, right: 398, bottom: 700 } };
 const noop = { random: () => 0, vote() {}, visitArea() {}, downvote() {}, link() {} };
@@ -60,7 +60,7 @@ describe("the chooser's inputs, gathered from the map as it stands", () => {
     const input = inputFrom(facts({ proposals: [mine], nearby, dismissed: ["vote:x"] }));
     expect(input.nearby).toEqual(nearby);
     expect(input.dismissedIds).toEqual(["vote:x"]);
-    expect(chooseSuggestions({ ...input, ...noop }).map((s) => s.kind)).toEqual(["link-my-vote", "downvote-nearby"]);
+    expect(chooseSuggestions({ ...input, ...noop }).map((s) => s.kind)).toEqual(["link-my-vote"]);
   });
   it("while a placement's nearby proposal is offered, offers its answers alone: not a vote for the same thing a third way", () => {
     const nearby = { mineId: "mine", targetId: "bench", targetName: "Bench", distanceM: 3, targetVotes: 4 };
@@ -68,7 +68,7 @@ describe("the chooser's inputs, gathered from the map as it stands", () => {
     const input = inputFrom(facts({ proposals: [bench, tree, mine], areas, nearby }));
     expect(input.visible).toEqual([]);
     expect(input.areas).toEqual([]);
-    expect(chooseSuggestions({ ...input, ...noop }).map((s) => s.kind)).toEqual(["link-my-vote", "downvote-nearby"]);
+    expect(chooseSuggestions({ ...input, ...noop }).map((s) => s.kind)).toEqual(["link-my-vote"]);
   });
   it("names an area by how far it is", () => {
     expect(areaName(243)).toBe("an area 240 m away");
@@ -80,8 +80,7 @@ describe("the chooser's inputs, gathered from the map as it stands", () => {
 describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on XYZ with + and −, else Move to XYZ)", () => {
   const s = (over: Partial<Suggestion>): Suggestion => ({ id: "vote:t", kind: "vote-in-view", name: "Tree", title: "Vote on Tree", body: "A proposal in view.", actionLabel: "Add my vote", proposalIds: ["t"], run() {}, against() {}, ...over });
   const move = s({ id: "area:a", kind: "go-elsewhere", name: "an area 240 m away", title: "Move to an area 240 m away", body: "Nothing in view.", actionLabel: "Go there", against: undefined });
-  const instead = s({ id: "downvote:m:b", kind: "downvote-nearby", title: "Downvote the nearby proposal", body: "Someone proposed a bench 3 m away.", actionLabel: "Downvote it", against: undefined });
-  const link = s({ id: "link:m:b", kind: "link-my-vote", title: "Link your vote to the nearby proposal", body: "Your vote here is only cast if that proposal wins.", actionLabel: "Link my vote", against: undefined });
+  const link = s({ id: "link:m:b", kind: "link-my-vote", title: "Link your vote to the nearby proposal", body: "Your vote here is only cast if that proposal wins.", actionLabel: "Link my vote", against: undefined, downvote() {} });
 
   it("is nothing when there is nothing to suggest", () => {
     expect(suggestionsHtml([])).toBe("");
@@ -94,7 +93,7 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
     expect(html).toMatch(/<button type="button" class="btn down" id="suggest-minus" data-suggest="0" data-dir="down" title="Vote − on Tree" aria-label="Vote − on Tree">/);
     expect(html).toMatch(/<button type="button" class="btn up" id="suggest-plus" data-suggest="0" data-dir="up" title="Vote \+ on Tree" aria-label="Vote \+ on Tree">/);
     expect(html).toMatch(/<span class="count" id="suggest-count" aria-live="polite">\+3<\/span>/);
-    expect(html).toMatch(/<button type="button" class="icon-btn pane-close" id="suggest-close" data-suggest="0" title="Not now" aria-label="Not now: do not suggest Tree again">/);
+    expect(html).toMatch(/<button type="button" class="icon-btn pane-close" id="suggest-close" data-suggest="0" title="Not now" aria-label="Not now: no more suggestions this visit">/);
     const at = (id: string) => html.indexOf(`id="${id}"`);
     const order = ["suggest-label", "suggest-close", "suggest-words", "suggest-minus", "suggest-count", "suggest-plus"].map(at);   // the header (label, X at the right), the words, then the vote
     expect(order).toEqual([...order].sort((x, y) => x - y));
@@ -111,7 +110,7 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
     expect(html).not.toContain("Go to Tree");
     expect(html).not.toMatch(/<circle/);   // not the locate target: that keeps meaning "where you stand"
     expect(html.indexOf("suggest-plus")).toBeLessThan(html.indexOf("suggest-open"));
-    for (const k of [move, instead, link]) expect(suggestionsHtml([k])).not.toContain("suggest-open");
+    for (const k of [move, link]) expect(suggestionsHtml([k])).not.toContain("suggest-open");
   });
   it("stands the X in the header, on the label's line at the right, not in the row of buttons", () => {
     const html = suggestionsHtml([s({})]);
@@ -152,45 +151,29 @@ describe("the suggestion in the strip under the bar (Eric, 2026-11-21: Vote on X
     expect(html).not.toContain("suggest-minus");
     expect(html).toContain('id="suggest-close"');
   });
-  it("keeps the words of a nearby proposal's answers, and says what happens on a quiet second line", () => {
-    const a = suggestionsHtml([instead]);
-    expect(a).toMatch(/<span class="pane-lead strip-words" id="suggest-words" role="status" aria-live="polite">Downvote the nearby proposal<\/span>/);
-    expect(a).toMatch(/id="suggest-downvote" data-suggest="0">Downvote it</);
-    expect(a).toContain('<p class="pane-hint strip-why">Someone proposed a bench 3 m away.</p>');
-    const b = suggestionsHtml([link]);
-    expect(b).toMatch(/id="suggest-link" data-suggest="0">Link my vote</);
-    expect(b).toContain("Your vote here is only cast if that proposal wins.");
+  it("draws a nearby proposal's offer as one box with both answers, and says what happens on a quiet second line", () => {
+    const html = suggestionsHtml([link]);
+    expect(html).toMatch(/<span class="pane-lead strip-words" id="suggest-words" role="status" aria-live="polite">Link your vote to the nearby proposal<\/span>/);
+    expect(html).toMatch(/id="suggest-link" data-suggest="0">Link my vote</);
+    expect(html).toMatch(/id="suggest-downvote" data-suggest="0"[^>]*>Downvote it</);
+    expect(html.indexOf("suggest-link")).toBeLessThan(html.indexOf("suggest-downvote"));
+    expect(html).toContain('<p class="pane-hint strip-why">Your vote here is only cast if that proposal wins.</p>');
+    expect(html.match(/pane-close/g), "one X").toHaveLength(1);
+    for (const k of [s({}), move]) expect(suggestionsHtml([k])).not.toContain("suggest-downvote");
   });
-  it("shows one suggestion, never a list: the first, and the next only once it is dismissed", () => {
-    const html = suggestionsHtml([s({}), instead, link]);
+  it("shows one suggestion, never a list", () => {
+    const html = suggestionsHtml([s({}), link]);
     expect(html).toContain("Vote on Tree");
-    expect(html).not.toContain("Downvote the nearby proposal");
     expect(html).not.toContain("suggest-link");
     expect(html.match(/id="suggestions"/g)).toHaveLength(1);
   });
-  it("draws a nearby offer as one box, its first answer, with its X, label and words (Eric, 12/2: one suggestion at a time)", () => {
-    const html = suggestionsHtml([link, instead]);
-    expect(html.match(/class="strip-suggest"/g)).toHaveLength(1);
-    expect(html).toContain("suggest-link");
-    expect(html).not.toContain("suggest-downvote");
-    for (const id of ["suggestions", "suggest-close", "suggest-words", "suggest-label", "suggest-link"]) expect(html.match(new RegExp(`id="${id}"`, "g")), id).toHaveLength(1);
-    expect(html).not.toMatch(/-2"/);
-    expect(suggestionsHtml([link, instead, s({})]).match(/class="strip-suggest/g), "never a second").toHaveLength(1);
-    expect(suggestionsHtml([s({}), link, instead]).match(/class="strip-suggest"/g), "a vote in view stands alone").toHaveLength(1);
-  });
-  it("answers for the one box shown: the link box's button runs the link, and there is no second box to press", () => {
-    const runLink = vi.fn(), runDown = vi.fn(), list = [{ ...link, run: runLink }, { ...instead, run: runDown }];
-    expect(actionOf(list, "suggest-downvote", 1)).toBeNull();
-    actionOf(list, "suggest-link", 0)?.();
-    expect(runLink).toHaveBeenCalledOnce(); expect(runDown).not.toHaveBeenCalled();
-    actionOf([{ ...instead, run: runDown }], "suggest-downvote", 0)?.();   // once the link is closed, the downvote is the one box
-    expect(runDown).toHaveBeenCalledOnce();
-  });
-  it("has no Suggested label, no Keep mine and no panel row: the strip has the one line", () => {
-    const html = suggestionsHtml([instead]);
-    expect(html).not.toContain("Suggested");
-    expect(html).not.toContain("suggest-keep");
-    expect(html).not.toContain("pane-row");
+  it("runs each of the offer's two answers from its own button", () => {
+    const run = vi.fn(), downvote = vi.fn(), list = [{ ...link, run, downvote }];
+    actionOf(list, "suggest-link")?.();
+    expect(run).toHaveBeenCalledOnce(); expect(downvote).not.toHaveBeenCalled();
+    actionOf(list, "suggest-downvote")?.();
+    expect(downvote).toHaveBeenCalledOnce(); expect(run).toHaveBeenCalledOnce();
+    expect(actionOf([s({})], "suggest-downvote")).toBeNull();
   });
   it("escapes a proposal's name", () => {
     expect(suggestionsHtml([s({ name: "<b>x</b>", title: "Vote on <b>x</b>" })])).toContain("Vote on &lt;b&gt;x&lt;/b&gt;");
@@ -229,32 +212,30 @@ describe("what a press on the strip does", () => {
   });
 });
 
-describe("what I closed stays closed this session (the next suggestion may come)", () => {
+describe("closing one brings no other (Eric, 12/26: \"the infinite suggestion glitch\")", () => {
   const store = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m } as unknown as Storage & { m: Map<string, string> }; };
-  it("remembers a dismissed id, and a page reloaded in the same session remembers it too", () => {
-    const st = store();
-    const a = dismissedThisSession(st);
-    expect(a.has("vote:t")).toBe(false);
-    a.add("vote:t");
-    expect(a.has("vote:t")).toBe(true);
-    expect(a.list()).toEqual(["vote:t"]);
-    expect(dismissedThisSession(st).list()).toEqual(["vote:t"]);   // the same session: it does not come back
-    expect(dismissedThisSession(store()).list()).toEqual([]);      // another one: it may
+  const proposals = Array.from({ length: 124 }, (_, i) => ({ id: `p${i}`, name: `Bench ${i}`, votes: 1, voted: false, at: { x: 800, y: 300 } }));
+  const areas = [{ id: "far", proposalIds: ["b"], at: { x: 5000, y: 300 }, outline: [], distanceM: 900 }];
+  const nearby = { mineId: "m", targetId: "p1", targetName: "Bench", distanceM: 3, targetVotes: 1 };
+  const chosen = (over: Partial<MapFacts>) => chooseSuggestions({ ...inputFrom(facts({ proposals, areas, ...over })), ...noop }).map((x) => x.kind);
+  it("offers nothing by itself once one was closed: no other vote of the 124 in view, and no move when none is", () => {
+    const d = dismissedThisSession(store());
+    expect(chosen({ dismissed: d.list() })).toEqual(["vote-in-view"]);
+    d.add(QUIET);
+    expect(chosen({ dismissed: d.list() })).toEqual([]);
+    expect(chosen({ dismissed: d.list(), proposals: [] })).toEqual([]);
   });
-  it("works with storage off", () => {
+  it("still answers a new placement near another proposal: that is about what I just did", () => {
+    expect(chosen({ dismissed: [QUIET], nearby })).toEqual(["link-my-vote"]);
+  });
+  it("holds through a reload of the same tab, not in another visit, and with storage off", () => {
+    const st = store();
+    dismissedThisSession(st).add(QUIET);
+    expect(dismissedThisSession(st).list()).toEqual([QUIET]);
+    expect(dismissedThisSession(store()).list()).toEqual([]);
     const off = { getItem() { throw new Error("off"); }, setItem() { throw new Error("off"); } } as unknown as Storage;
-    const a = dismissedThisSession(off);
-    a.add("x");
-    expect(a.list()).toEqual(["x"]);
-  });
-  it("hands the chooser what is closed, so the next suggestion takes its place", () => {
-    const st = store();
-    const d = dismissedThisSession(st);
-    d.add("vote:tree");
-    const bench = { id: "bench", name: "Bench", votes: 4, voted: false, at: { x: 800, y: 300 } };
-    const tree = { id: "tree", name: "Tree", votes: 9, voted: false, at: { x: 900, y: 500 } };
-    const input = inputFrom(facts({ proposals: [bench, tree], dismissed: d.list() }));
-    expect(chooseSuggestions({ ...input, ...noop })[0]).toMatchObject({ id: "vote:bench", title: "Vote on Bench" });
+    const a = dismissedThisSession(off); a.add(QUIET);
+    expect(a.list()).toEqual([QUIET]);
   });
 });
 
@@ -275,22 +256,21 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
   const sug = (over: Partial<Suggestion>): Suggestion => ({ id: "vote:t", kind: "vote-in-view", name: "Tree", title: "Vote on Tree", body: "A proposal in view.", actionLabel: "Add my vote", proposalIds: ["t"], run() {}, against() {}, ...over });
   const vote = sug({}), vote2 = sug({ id: "vote:u", name: "Bench", title: "Vote on Bench", proposalIds: ["u"] });
   const move = sug({ id: "area:a", kind: "go-elsewhere", name: "an area", title: "Move to an area 240 m away", actionLabel: "Go there", against: undefined, proposalIds: ["a", "b"] });
-  const instead = sug({ id: "downvote:m:b", kind: "downvote-nearby", title: "Downvote the nearby proposal", actionLabel: "Downvote it", against: undefined, proposalIds: ["b"] });
   const link = sug({ id: "link:m:b", kind: "link-my-vote", title: "Link your vote to the nearby proposal", actionLabel: "Link my vote", against: undefined, proposalIds: ["m", "b"] });
-  const all = [vote, vote2, move, instead, link];
+  const all = [vote, vote2, move, link];
 
   it("leaves exactly one box after two suggestions in a row, the newest (Eric, 12/2: \"only one suggestion modal at a time; when a new suggestion appears, auto-dismiss the previous one\")", () => {
     const { mounted, shown, outlined } = strip();
-    const link2 = { ...link, id: "link:n:c", proposalIds: ["n", "c"] }, instead2 = { ...instead, id: "downvote:n:c", proposalIds: ["c"] };
+    const link2 = { ...link, id: "link:n:c", proposalIds: ["n", "c"] };
     mounted.show([vote]);
     expect(shown()).toMatchObject({ boxes: 1, labels: 1, words: "Vote on Tree" });
-    mounted.show([link, instead]);     // a placement's offer appears: the vote's box goes, and the offer is one box
+    mounted.show([link]);     // a placement's offer appears: the vote's box goes, and the offer is one box
     expect(shown()).toMatchObject({ boxes: 1, labels: 1, words: "Link your vote to the nearby proposal" });
     expect(outlined.at(-1)).toEqual([{ ids: ["m", "b"], tie: 0 }]);
-    mounted.show([link2, instead2]);   // a second placement's offer appears: the first offer's box goes
+    mounted.show([link2]);   // a second placement's offer appears: the first offer's box goes
     expect(shown()).toMatchObject({ boxes: 1, labels: 1, words: "Link your vote to the nearby proposal" });
     expect(outlined.at(-1)).toEqual([{ ids: ["n", "c"], tie: 0 }]);
-    expect(suggestionsHtml([link, instead]).match(/class="strip-suggest/g)).toHaveLength(1);
+    expect(suggestionsHtml([link]).match(/class="strip-suggest/g)).toHaveLength(1);
   });
   it("shows one box for one suggestion, none for none, and a new one replaces the one showing", () => {
     const { mounted, shown } = strip();
@@ -298,7 +278,7 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
     expect(shown()).toMatchObject({ boxes: 0, hidden: true });
     mounted.show([vote]);
     expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree", hidden: false });
-    mounted.show([link, instead]);   // a placement's offer arrives: it takes the place of the vote, as one box
+    mounted.show([link]);   // a placement's offer arrives: it takes the place of the vote, as one box
     expect(shown()).toMatchObject({ boxes: 1, labels: 1, words: "Link your vote to the nearby proposal" });
     mounted.show([vote]);            // the offer is over: the replaced one comes back, where it still applies
     expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree" });
@@ -321,7 +301,7 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
   });
   it("outlines on the map only what the one shown is about, with its tie", () => {
     const { mounted, outlined } = strip();
-    mounted.show([link, instead]);
+    mounted.show([link]);
     expect(outlined.at(-1)).toEqual([{ ids: ["m", "b"], tie: 0 }]);
     mounted.show([vote, vote2]);
     expect(outlined.at(-1)).toEqual([{ ids: ["t"], tie: 0 }]);
@@ -331,12 +311,12 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
     expect(outlined.at(-1)).toEqual([]);
   });
   it("marks the box of the strip with its tie colour, the one its ring on the map has", () => {
-    const one = suggestionsHtml([vote]), offer = suggestionsHtml([link, instead]);
+    const one = suggestionsHtml([vote]), offer = suggestionsHtml([link]);
     expect(one).toContain(`--tie:${TIE_COLOURS[0]}`);
     expect(offer).toContain(`--tie:${TIE_COLOURS[0]}`);
     expect(offer).not.toContain(`--tie:${TIE_COLOURS[1]}`);
   });
-  it("is one at a time all the way from the map: a vote in view, then a placement's offers nearest first, then the vote again", () => {
+  it("is one at a time all the way from the map: a vote in view, then a placement's offer, the next one's, the vote again, and nothing once it is closed", () => {
     const proposals = [{ id: "t", name: "Tree", votes: 3, voted: false, at: { x: 800, y: 300 } }];
     const { mounted, shown } = strip();
     const draw = (f: Partial<MapFacts>, dismissed: string[] = []) => mounted.show(chooseSuggestions({ ...inputFrom(facts({ proposals, ...f, dismissed })), ...noop }));
@@ -345,11 +325,11 @@ describe("only ever one suggestion on screen (Eric, 11/21: \"New suggestions sho
     const nearby = { mineId: "m", targetId: "b1", targetName: "Add pedestrian bridge", distanceM: 4, targetVotes: 2 };
     draw({ nearby });
     expect(shown()).toMatchObject({ boxes: 1, words: "Link your vote to the nearby proposal" });   // the offer to link outranks the vote in view, alone
-    draw({ nearby }, ["link:m:b1"]);
-    expect(shown()).toMatchObject({ boxes: 1, words: "Downvote the nearby proposal" });   // each closes on its own
-    draw({ nearby: { ...nearby, targetId: "b2", distanceM: 9 } }, ["downvote:m:b1", "link:m:b1", "vote:b1"]);   // Keep mine: the next one, nearest first
+    draw({ nearby: { ...nearby, targetId: "b2", distanceM: 9 } });   // another placement: its offer takes the first's place
     expect(shown()).toMatchObject({ boxes: 1, words: "Link your vote to the nearby proposal" });
-    draw({ nearby: null }, ["downvote:m:b1", "link:m:b1", "vote:b1", "downvote:m:b2", "link:m:b2", "vote:b2"]);
+    draw({ nearby: null });
     expect(shown()).toMatchObject({ boxes: 1, words: "Vote on Tree" });
+    draw({ nearby: null }, [QUIET]);     // its X: nothing comes in its place
+    expect(shown()).toMatchObject({ boxes: 0, hidden: true });
   });
 });

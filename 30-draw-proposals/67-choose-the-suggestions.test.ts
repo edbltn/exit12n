@@ -72,47 +72,25 @@ describe("chooseSuggestions, the rest", () => {
     expect(title(126)).toBe("Move to a hotspot 130 m away");
     expect(title(1240)).toBe("Move to a hotspot 1.2 km away");
   });
-  it("offers linking then downvoting in the same format with both directions in the card", async () => {
+  it("offers linking and downvoting as one suggestion with two answers, both directions in its words", async () => {
     const input = { ...make(), nearby: { mineId: "mine", targetId: "theirs", targetName: "Bench", distanceM: 2, targetVotes: 0 } };
     const suggestions = chooseSuggestions(input);
-    expect(suggestions.map(s => s.kind)).toEqual(["link-my-vote", "downvote-nearby"]);
+    expect(suggestions.map(s => s.kind)).toEqual(["link-my-vote"]);
     expect(suggestions[0]?.body).toContain("Your vote here is only cast if that proposal wins");
     expect(suggestions[0]?.body).toContain("if yours wins, your vote is cast on that one too");
-    for (const s of suggestions) { expect(s.title && s.body && s.actionLabel && s.id).toBeTruthy(); await s.run(); }
-    expect(input.link).toHaveBeenCalledWith("mine", "theirs"); expect(input.downvote).toHaveBeenCalledWith("theirs");
-    expect(chooseSuggestions({ ...input, dismissedIds: suggestions.map(s => s.id) })).toEqual([]);
+    await suggestions[0]?.run(); expect(input.link).toHaveBeenCalledWith("mine", "theirs"); expect(input.downvote).not.toHaveBeenCalled();
+    await suggestions[0]?.downvote?.(); expect(input.downvote).toHaveBeenCalledWith("theirs"); expect(input.link).toHaveBeenCalledOnce();
   });
 });
 
-describe("a nearby placement's two boxes (Eric, 11/21: \"I never get a suggestion to link a vote\"; \"two suggestion boxes\")", () => {
+describe("a placement near another proposal (Eric, 11/21: \"I never get a suggestion to link a vote\"; 12/26: one at a time)", () => {
   const near = { mineId: "mine", targetId: "other", targetName: "Add bench", distanceM: 3, targetVotes: 4 };
-  const inView = [{ id: "a", name: "Tree", votes: 2 }];
-  it("gives the link, then the downvote, both before any vote in view", () => {
-    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near }).map((s) => s.kind)).toEqual(["link-my-vote", "downvote-nearby", "vote-in-view"]);
+  it("comes before any vote in view", () => {
+    expect(chooseSuggestions({ ...make(), visible: [{ id: "a", name: "Tree", votes: 2 }], nearby: near }).map((s) => s.kind)).toEqual(["link-my-vote", "vote-in-view"]);
   });
-  it("links mine to the other (mine first); the downvote is on the other alone", async () => {
-    const input = { ...make(), nearby: near };
-    const [link, down] = chooseSuggestions(input);
-    await link?.run();
-    expect(input.link).toHaveBeenCalledWith("mine", "other");
-    expect(input.downvote).not.toHaveBeenCalled();
-    await down?.run();
-    expect(input.downvote).toHaveBeenCalledWith("other");
-    expect(input.link).toHaveBeenCalledTimes(1);
-  });
-  it("says which proposal each is about, before what happens", () => {
-    const [link, down] = chooseSuggestions({ ...make(), nearby: near });
-    expect(link?.body).toBe("Someone proposed a bench 3 m away, with 4 votes for it. Your vote here is only cast if that proposal wins; if yours wins, your vote is cast on that one too. Until then, your proposal can show 0 votes.");
-    expect(down?.body).toBe("Someone proposed a bench 3 m away, with 4 votes for it. Your − goes on that proposal and it opens; yours stays as it is.");
-  });
-  it("closes each box on its own: the X of one (its dismissed id) leaves the other", () => {
-    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near, dismissedIds: ["link:mine:other"] }).map((s) => s.kind)).toEqual(["downvote-nearby", "vote-in-view"]);
-    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near, dismissedIds: ["downvote:mine:other"] }).map((s) => s.kind)).toEqual(["link-my-vote", "vote-in-view"]);
-    expect(chooseSuggestions({ ...make(), visible: inView, nearby: near, dismissedIds: ["link:mine:other", "downvote:mine:other"] }).map((s) => s.kind)).toEqual(["vote-in-view"]);
-  });
-  it("ties the downvote to the nearby proposal alone, and the link to both (each box says what it is about)", () => {
-    const [link, down] = chooseSuggestions({ ...make(), nearby: { mineId: "m", targetId: "t", targetName: "Add bench", distanceM: 3, targetVotes: 2 } });
-    expect(link?.proposalIds).toEqual(["m", "t"]);
-    expect(down?.proposalIds).toEqual(["t"]);
+  it("says which proposal it is about, before what happens, and is tied to both", () => {
+    const [offer] = chooseSuggestions({ ...make(), nearby: near });
+    expect(offer?.body).toBe("Someone proposed a bench 3 m away, with 4 votes for it. Your vote here is only cast if that proposal wins; if yours wins, your vote is cast on that one too. Until then, your proposal can show 0 votes.");
+    expect(offer?.proposalIds).toEqual(["mine", "other"]);
   });
 });

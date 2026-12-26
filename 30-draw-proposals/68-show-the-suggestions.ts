@@ -48,7 +48,7 @@ export interface MapFacts {
  *  nothing new. */
 export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas" | "currentAreaIds" | "nearby" | "dismissedIds"> {
   const dismissedIds = [...f.dismissed, ...f.openIds.map((id) => `vote:${id}`)];
-  if (f.nearby) return { visible: [], areas: [], currentAreaIds: [], nearby: f.nearby, dismissedIds };
+  if (f.nearby || f.dismissed.includes(QUIET)) return { visible: [], areas: [], currentAreaIds: [], nearby: f.nearby, dismissedIds };
   const areas = f.areas.filter((a) => a.proposalIds.length);
   return {
     visible: f.proposals.filter((p) => seenAt(p.at, f.frame)).map((p) => ({ id: p.id, name: p.name, votes: p.votes, alreadyVoted: p.voted })),
@@ -60,12 +60,12 @@ export function inputFrom(f: MapFacts): Pick<SuggestionInput, "visible" | "areas
 }
 
 /** Each kind's control, the same wherever it stands (the checks' `#suggest-link`). A vote has two, + and −. */
-const CONTROL: Record<Suggestion["kind"], string> = { "vote-in-view": "suggest-plus", "go-elsewhere": "suggest-go", "downvote-nearby": "suggest-downvote", "link-my-vote": "suggest-link" };
-export const isNearby = (s: Suggestion) => s.kind === "downvote-nearby" || s.kind === "link-my-vote";
+const CONTROL: Record<Suggestion["kind"], string> = { "vote-in-view": "suggest-plus", "go-elsewhere": "suggest-go", "link-my-vote": "suggest-link" };
+export const isNearby = (s: Suggestion) => s.kind === "link-my-vote";
 
 /** What the strip shows of what the chooser gave: its first, and only that, a placement's nearby offer included (Eric, 12/2:
  *  "only one suggestion modal at a time; when a new suggestion appears, auto-dismiss the previous one"; this replaces the
- *  offer's two boxes of 11/21). The offer's other answer comes only once the one shown is closed. */
+ *  offer's two boxes of 11/21). */
 export function shownOf(list: readonly Suggestion[]): Suggestion[] {
   const [first] = list;
   return first ? [first] : [];
@@ -83,15 +83,16 @@ function boxHtml(s: Suggestion, i: number, all: readonly Suggestion[]): string {
       ...(s.votes === undefined ? {} : { count: { id: "suggest-count", text: countWords(s.votes) } }),
     })
     : `<button type="button" class="btn primary" id="${CONTROL[s.kind]}" data-suggest="${i}">${escapeHtml(s.kind === "go-elsewhere" ? "Go" : s.actionLabel)}</button>`;
+  const down = s.downvote ? `<button type="button" class="btn" id="suggest-downvote" data-suggest="${i}" title="Your − goes on that proposal and it opens; yours stays as it is">Downvote it</button>` : "";
   const open = s.kind === "vote-in-view" && s.open
     ? `<button type="button" class="btn open-proposal" id="suggest-open" data-suggest="${i}" title="Open ${name}" aria-label="Open ${name}">${PANE_ICONS.open}</button>` : "";
   const closeTitle = near ? "Keep mine" : "Not now";
-  const closeWords = near ? `Keep mine: do not suggest ${s.kind === "link-my-vote" ? "linking to" : "downvoting"} the nearby proposal` : `Not now: do not suggest ${name} again`;
+  const closeWords = near ? "Keep mine: leave the nearby proposal as it is" : "Not now: no more suggestions this visit";
   return `<div class="strip-suggest${all.length > 1 ? " pair" : ""}" id="suggestions${at}" style="--tie:${TIE_COLOURS[Math.min(i, TIE_COLOURS.length - 1)]}">`
     + `<div class="strip-head"><h3 class="pane-label strip-label" id="suggest-label${at}">Suggestion</h3>`
     + `<button type="button" class="icon-btn pane-close" id="suggest-close${at}" data-suggest="${i}" title="${closeTitle}" aria-label="${closeWords}">${PANE_ICONS.close}</button></div>`
     + `<span class="pane-lead strip-words" id="suggest-words${at}"${live}>${escapeHtml(s.title)}</span>`
-    + `<span class="strip-actions">${buttons}${open}</span>`
+    + `<span class="strip-actions">${buttons}${down}${open}</span>`
     + (near ? `<p class="pane-hint strip-why">${escapeHtml(s.body)}</p>` : "")
     + `</div>`;
 }
@@ -116,6 +117,7 @@ export function actionOf(list: readonly Suggestion[], control: string, index = 0
   const s = shownOf(list)[index];
   if (!s) return null;
   if (control === "suggest-minus") return s.against ?? null;
+  if (control === "suggest-downvote") return s.downvote ?? null;
   if (control === "suggest-open") return s.open ?? null;
   return control.startsWith("suggest-close") ? null : s.run;
 }
@@ -123,8 +125,11 @@ export function actionOf(list: readonly Suggestion[], control: string, index = 0
 /** The most proposals one suggestion rings on the map (a move to an area that holds dozens rings its first). */
 const TIE_MAX_IDS = 30;
 const CLOSED_KEY = "exit12n-closed-suggestions";
-/** What I closed this session: it is not suggested again (the next one may be), also after a reload (a new build takes one
- *  by itself). Kept in the session's storage where there is one, and in memory where there is not. */
+/** Kept with what I closed: once I close a suggestion, none comes by itself for the rest of the visit (Eric, 12/26: "the
+ *  infinite suggestion glitch"; each X brought the next, through every proposal in view). A new placement near another
+ *  proposal still brings its own offer. */
+export const QUIET = "*";
+/** What I closed this session, also after a reload (a new build takes one by itself). Kept in the session's storage where there is one, and in memory where there is not. */
 export function dismissedThisSession(storage: Storage | null): { has(id: string): boolean; add(id: string): void; list(): string[] } {
   const ids = new Set<string>();
   try { for (const id of JSON.parse(storage?.getItem(CLOSED_KEY) ?? "[]") as unknown[]) if (typeof id === "string") ids.add(id); } catch { /* storage off or not ours */ }
@@ -136,9 +141,8 @@ export function dismissedThisSession(storage: Storage | null): { has(id: string)
 }
 
 export interface SuggestionsHost {
-  /** The X: this one is not suggested again this session. The list is what the chooser gave, so a nearby proposal's offer
-   *  goes with its last answer. */
-  dismiss(s: Suggestion, list: readonly Suggestion[]): void;
+  /** The X: the suggestion goes, and nothing comes in its place. */
+  dismiss(): void;
   /** A suggestion's action failed. */
   failed(e: unknown, s: Suggestion): void;
   /** The proposals each suggestion shown is about, with the tie colour of its box (an index into TIE_COLOURS), to ring on the
@@ -154,7 +158,7 @@ export function mountSuggestions(slot: HTMLElement, host: SuggestionsHost): { sh
     if (!hit || !slot.contains(hit)) return;
     const index = Number(hit.dataset.suggest ?? 0), s = shownOf(shown)[index];
     if (!s) return;
-    if (hit.id.startsWith("suggest-close")) { host.dismiss(s, shown); return; }
+    if (hit.id.startsWith("suggest-close")) { host.dismiss(); return; }
     const run = actionOf(shown, hit.id, index);
     if (run) void Promise.resolve().then(run).catch((e: unknown) => host.failed(e, s));
   });

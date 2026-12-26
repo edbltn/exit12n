@@ -25,7 +25,7 @@ import { dressRow, labelAndHint, switchInputRow, switchRow } from "./78-build-a-
 import { mountTheEye } from "./67-pick-what-shows";
 import { PanelStack, mountPanel, type PanelShell, type PanelView } from "@draw-proposals/61-keep-the-panel";
 import { installCityMark, keepOneBar, type OneBar } from "./71-keep-one-bar";
-import { expireAfter, noticeLifeMs, type Strip } from "./81-keep-the-strip";
+import { expireAfter, noticeLifeMs, theOffer, type Strip } from "./81-keep-the-strip";
 
 /** HTML-escape text for the chrome every step renders with innerHTML. */
 export function escapeHtml(s: string): string {
@@ -372,6 +372,7 @@ function statusLine(app: App, chrome: HTMLElement, strip: Strip | null): (text: 
   app.on("status", (s) => {
     shown = s; render(s);
     cancelExpiry?.(); cancelExpiry = null;
+    if (s.action) theOffer.take("status", () => { if (shown === s) app.clearStatus(); }); else theOffer.letGo("status");
     const ms = noticeLifeMs(s);
     if (ms !== null) cancelExpiry = expireAfter(ms, () => line.matches(":hover, :focus-within"), () => { if (shown === s) app.clearStatus(); });
   });

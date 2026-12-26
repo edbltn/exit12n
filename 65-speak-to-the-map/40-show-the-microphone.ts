@@ -16,6 +16,7 @@
 import "./45-style-the-microphone.css";
 import { AREA_KEY } from "@show-the-ground/12-know-the-area";
 import { PHONE, SHEETS } from "@show-the-ground/70-lay-out-the-chrome";
+import { theOffer } from "@show-the-ground/81-keep-the-strip";
 import { iconSvg, mapButtonHtml } from "@show-the-ground/64-draw-a-map-button";
 import { PANE_ICONS } from "@show-the-ground/78-build-a-pane";
 import { askForADecision, askForAPlace, askForRouteEnds } from "./20-ask-for-a-decision";
@@ -193,6 +194,7 @@ export function speakToTheMap(host: HTMLElement, actions: VoiceActions, opts: { 
     words.textContent = text;
     line.hidden = !text;
     confirm.hidden = cancel.hidden = v.state !== "confirm";
+    if (v.state === "confirm") theOffer.take("voice", () => flow.cancel()); else theOffer.letGo("voice");
     if (v.state === "said") clearTimer = setTimeout(() => flow.idle(), LINE_MS);
   };
   const flow = new VoiceFlow({ actions, decide: (q, choices, context) => askForADecision(q, choices, { context }), findPlace: (q, near, walk) => askForAPlace(q, AREA_KEY, near, { walk }), findRoute: (from, to, near) => askForRouteEnds(from, to, AREA_KEY, near), show, turns });

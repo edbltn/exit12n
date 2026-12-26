@@ -639,18 +639,18 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   newest first and gone when their condition ends, then at most one suggested action. The window starts under the strip
   and moves down and up as it grows and empties; the map does not move; a phone's sheet stays at the bottom.
 - The suggested action (`30-draw-proposals/68-show-the-suggestions.ts` gathers, 67 chooses) shows with a pane open or
-  not, on every view, with an X that closes it for the session (the next may come): "Vote on <name>" with + and − when a
+  not, on every view, with an X that closes it for the session: "Vote on <name>" with + and − when a
   proposal is visible to this visitor in their turn and not yet voted by them (the + and − are the proposal's own vote
   path), else "Move to a hotspot X m away" (X to 10 m under a km, "1.2 km" above; Eric, 11/21) with one button that flies there; for twelve seconds after I place an object near someone's (any
   kind; the gap between the two footprints no more than `LINK_NEAR_M` = 10 m or my larger side if that is more, whatever
   their shapes and turns; only what my turn lets me see; Eric, 11/21: "I never get a suggestion to link a vote"), that
-  proposal's two answers one box at a time (Eric, 12/2: "only one suggestion modal at a time"), the offer to link my vote first, then "Downvote the nearby
-  proposal" once it is closed, both ahead of any vote in view and each with its own X (it stays until taken or closed; Eric, 11/21: "two
-  suggestion boxes: one to downvote the thing I placed it on top of, another to link what I just placed to it"); the
-  downvote casts my − on that proposal (one Undo step) and selects it, which opens its view; the X on the last box
-  closes the offer ("keep mine"), then the next nearest such proposal's comes. Taking my + to the other instead is no
-  longer offered. Only ever one suggestion on screen, the nearby offer included: a new one replaces the one showing, and the
-  replaced one may come back where it still applies. Verify: `check-it-works/86-suggest-instead.mjs`.
+  proposal's offer, one box with its two answers, "Link my vote" and "Downvote it", and one X ("Keep mine"), ahead of any vote
+  in view; the downvote casts my − on that proposal (one Undo step) and selects it, which opens its view.
+  One thing is proposed at a time (Eric, 12/26: "suggestions pile on instead of replacing previous"; `OneOffer` in
+  `20-show-the-ground/81-keep-the-strip.ts`): the first visit's welcome, a line with an Undo, a placement's offer and a voice
+  question share one place, and a new one takes down the one before; the suggestion that comes by itself waits until the place is
+  free. Its X brings no other: nothing is suggested by itself for the rest of the visit, and only a new placement near another
+  proposal brings its own offer. Verify: `check-it-works/86-suggest-instead.mjs`, `93-keep-the-strip.mjs`.
   A vote suggestion also has an Open proposal button after its + (Eric, 11/21: "instead of "go to proposal" ... a button to "open proposal""; id `suggest-open`, title and label "Open <name>", the arrow-leaving-a-box glyph, the bar's square size): it takes the Top list row's own path (`visit` in `30-draw-proposals/86-visit-the-proposals.ts`), so the proposal's view opens, the object is selected and the camera goes to it by the usual centring rule. The go-elsewhere and nearby-proposal suggestions have none. Once the view is open the proposal is the view's own and the suggestion leaves the strip (the next may come). Not run in a browser by the worker. Verify: `check-it-works/93-keep-the-strip.mjs` (its presence).
   The map outlines what the suggestion is about. Its words are the panes' sentence type, its quiet line their hint, its
   X the panel header's close, and its vote the proposal view's (− on the left, the count, + on the right, one
@@ -733,7 +733,7 @@ The latest-phase opening and its automatic follow-up fix are superseded by the 1
 
 ## The 11/21 linked-vote rules (integrated locally)
 
-Suggestions share one format: vote on one eligible proposal in the viewport, drawn at random and held until it is answered, closed or out of view; if none is visible, visit another part of the map that holds proposals; then, before them all, a placement's two nearby boxes: reciprocal linking and a downvote. The pure chooser and callbacks are ready for the panel's slot.
+Suggestions share one format: vote on one eligible proposal in the viewport, drawn at random and held until it is answered, closed or out of view; if none is visible, visit another part of the map that holds proposals; then, before them all, a placement's nearby offer, one box with two answers: reciprocal linking and a downvote. The pure chooser and callbacks are ready for the panel's slot.
 
 Reciprocal linking makes both votes conditional in one API transaction (my separate + on each is replaced by a linked one in the same write, so the placed object is never without support and is never withdrawn: it persists as 0 + 1 linked, "1 linked"; my turn does not move; Undo restores my + before it takes the linked votes off) and preserves zero-cast proposals in the feed, map, lists and admin. Accepting the placement's offer to link then selects the two objects, mine first, and the linked proposal's view opens (Eric, 11/21). Undo restores prior votes (it does not change the selection). Verify: `check-it-works/86-suggest-instead.mjs` (Link). A selected proposal displays all eligible linked support, once per person; direct votes still take precedence outside an explicit link action. Tests: step 45, suggestion chooser, drawing state, vote API and check 88.
 
