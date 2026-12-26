@@ -7,6 +7,7 @@
 // Only the sites that welcome have one: Exit 12N (no area file) and an area whose file says `welcome: true`.
 import type { App } from "./05-keep-the-app-state";
 import { PANE_ICONS } from "./78-build-a-pane";
+import { theOffer } from "./81-keep-the-strip";
 
 /** What the plate says (Eric's words). */
 export const WELCOME_WORDS = "Welcome! Tap anywhere on the map to add a proposal.";
@@ -29,9 +30,10 @@ export function welcomeDismissed(storage: Storage | null, areaKey: string): bool
 export function keepWelcomeDismissed(storage: Storage | null, areaKey: string, on: boolean): void {
   try { if (on) storage?.setItem(welcomeKey(areaKey), "1"); else storage?.removeItem(welcomeKey(areaKey)); } catch { /* a private window */ }
 }
-/** Whether the plate opens by itself: where the site welcomes, unless it was dismissed for good or the checks keep plates away (`?tip=0`). */
-export function welcomeOpensOnLoad(f: { welcomes: boolean; dismissed: boolean; suppressed: boolean }): boolean {
-  return f.welcomes && !f.dismissed && !f.suppressed;
+/** Whether the plate opens by itself: where the site welcomes, unless it was dismissed for good, the checks keep plates away (`?tip=0`),
+ *  or something is already offered (a placement's offer a reload brought back). */
+export function welcomeOpensOnLoad(f: { welcomes: boolean; dismissed: boolean; suppressed: boolean; busy?: boolean }): boolean {
+  return f.welcomes && !f.dismissed && !f.suppressed && !f.busy;
 }
 
 /** The plate's insides: the words and the ×, then the box. */
@@ -71,6 +73,7 @@ export function welcomeTheFirstVisit(app: App, o: WelcomeOptions): Welcome | nul
   function open(): void {
     box.checked = false;
     plate.hidden = false;
+    theOffer.take("welcome", close);   // on a phone it stood on top of the suggestion (Eric, 12/26): one at a time
     document.addEventListener("pointerdown", away, true);
     document.addEventListener("keydown", escape, true);
   }
@@ -78,15 +81,15 @@ export function welcomeTheFirstVisit(app: App, o: WelcomeOptions): Welcome | nul
     if (plate.hidden) return;
     keepWelcomeDismissed(o.storage, o.key, box.checked);
     plate.hidden = true;
+    theOffer.letGo("welcome");
     document.removeEventListener("pointerdown", away, true);
     document.removeEventListener("keydown", escape, true);
   }
   plate.querySelector("#welcome-close")!.addEventListener("click", close);
 
-  if (welcomeOpensOnLoad({ welcomes: o.welcomes, dismissed: welcomeDismissed(o.storage, o.key), suppressed: o.suppressed })) {
-    const shown = (p: string): boolean => p === "ground" || p === "ready";
-    if (shown(app.state.phase)) open();
-    else { const off = app.on("phase", (p) => { if (shown(p)) { off(); open(); } }); }
-  }
+  const openOnLoad = (): void => { if (welcomeOpensOnLoad({ welcomes: o.welcomes, dismissed: welcomeDismissed(o.storage, o.key), suppressed: o.suppressed, busy: !theOffer.free })) open(); };
+  const shown = (p: string): boolean => p === "ground" || p === "ready";
+  if (shown(app.state.phase)) openOnLoad();
+  else { const off = app.on("phase", (p) => { if (shown(p)) { off(); openOnLoad(); } }); }
   return { open, close, element: plate };
 }

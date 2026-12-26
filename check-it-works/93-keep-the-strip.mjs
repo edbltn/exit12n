@@ -9,7 +9,7 @@
 //   Notices:    a notice shown while the suggestion is up stands above it in the same strip; the strip grows by its height
 //               and the window's top follows (no overlap); two notices stand newest first; the map does not move.
 //   Press:      + casts my + (the vote path of the proposal's own buttons) and the next suggestion takes its place; − casts a −.
-//   Close:      the X closes the suggestion for the session (also after a reload); the next one may come.
+//   Close:      the X closes the suggestion and no other comes in its place for the session (also after a reload).
 // Refuses anything but a scratch stack. Run it under the machine-wide lock:
 //   lockf -k -t 1800 /tmp/exit12n-headless.lock node --import ./check-it-works/03-use-the-gpu.mjs check-it-works/93-keep-the-strip.mjs --url …
 import { chromium, devices } from "playwright";
@@ -155,14 +155,14 @@ for (const w of widths) {
     say(n3.rows[0]?.id === "status" && n3.rows[0].text === "Votes counted", `${kind}: a notice that says something new goes to the top`, JSON.stringify(n3.rows.map((r) => r.id)));
     await shot(page, `${kind}-4-two-notices`);
     const two = stacked(n3);
-    say(two.bad.length === 0 && n3.rows.length === 2 && !!n3.suggestion, `${kind}: with two notices up no notice and no suggestion touch another`, JSON.stringify(two));
+    say(two.bad.length === 0 && n3.rows.length === 2 && !n3.suggestion, `${kind}: with two notices up neither touches the other, and while Undo is offered no suggestion stands with it (one thing proposed at a time)`, JSON.stringify(two));
     // a third notice (Select several's line): all three rows and the suggestion stand one above the other
     await page.evaluate(() => window.exit12n.app.setGroupMode?.(true));
     await settled(page);
     const n5 = await read(page);
     const three = stacked(n5);
-    say(n5.rows.length === 3 && three.bad.length === 0 && !!n5.suggestion && n5.strip.b >= n5.suggestion.box.b - 0.5, `${kind}: with three notices up none touches another and the suggestion is the last row`, JSON.stringify({ ids: n5.rows.map((r) => r.id), ...three }));
-    if (!phone && n5.rail) say(clear(n5.rail, n5.strip), `${kind}: the window clears three notices and the suggestion`);
+    say(n5.rows.length === 3 && three.bad.length === 0, `${kind}: with three notices up none touches another`, JSON.stringify({ ids: n5.rows.map((r) => r.id), ...three }));
+    if (!phone && n5.rail) say(clear(n5.rail, n5.strip), `${kind}: the window clears three notices`);
     await shot(page, `${kind}-4b-three-notices`);
     await page.evaluate(() => window.exit12n.app.setGroupMode?.(false));
     await settled(page);
@@ -191,18 +191,18 @@ for (const w of widths) {
       say(afterMinus.filter((s) => s.votes.some((v) => isMe(v) && v.dir === -1)).length === 1, `${kind}: − cast my − on the next one`);
     } else say(false, `${kind}: a second vote suggestion to press − on`, JSON.stringify(second));
 
-    // the X: it does not come back this session, also after a reload; the next one may
+    // the X: nothing comes in its place, also after a reload (Eric, 12/26: "the infinite suggestion glitch")
     const third = (await read(page)).suggestion;
     if (third?.close) {
       await page.evaluate(() => document.getElementById("suggest-close")?.click());
       await page.waitForTimeout(800);
       const fourth = (await read(page)).suggestion;
-      say(!fourth || fourth.text !== third.text, `${kind}: the X closed "${third.text}" (now ${fourth?.text ?? "nothing"})`);
+      say(!fourth, `${kind}: the X closed "${third.text}" and nothing took its place (now ${fourth?.text ?? "nothing"})`);
       await page.reload({ waitUntil: "load" });
       await until(page, "the app again", () => window.exit12n?.state?.phase === "ready" && !!document.getElementById("rail")?.dataset.panel, null, 240_000);
       await page.waitForTimeout(2500);
       const after = (await read(page)).suggestion;
-      say(!after || after.text !== third.text, `${kind}: after a reload "${third.text}" does not come back (${after?.text ?? "nothing"})`);
+      say(!after, `${kind}: after a reload none comes back (${after?.text ?? "nothing"})`);
       await shot(page, `${kind}-5-closed`);
     } else say(false, `${kind}: a third suggestion to close`, JSON.stringify(third));
     say(errors.length === 0, `${kind}: no page errors`, errors.slice(0, 3).join(" | "));

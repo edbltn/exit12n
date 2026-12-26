@@ -25,7 +25,8 @@ import { PanelStack as _PanelStack, sameView, viewOfAddress, type PanelShell, ty
 import { dressRow } from "@show-the-ground/78-build-a-pane";
 import { chooseSuggestions } from "./67-choose-the-suggestions";
 import { holdThePick } from "./67-hold-the-pick";
-import { dismissedThisSession, inputFrom, mountSuggestions } from "./68-show-the-suggestions";
+import { theOffer } from "@show-the-ground/81-keep-the-strip";
+import { QUIET, dismissedThisSession, inputFrom, mountSuggestions } from "./68-show-the-suggestions";
 import { clearUpAsAdmin } from "./85-clear-up-as-admin";
 import { groupModeHtml, jointViewHtml, mineViewHtml, myVotesIn, noteWords, placedOf, togglePlan, toggleState, type MemberRow, type MyMark } from "./64-word-my-votes";
 import { LINK_PARAM, findLinked, linkParam, urlWith } from "./82-link-to-a-proposal";
@@ -582,18 +583,11 @@ function wireThePanel(w: PanelWiring): Visits {
     const dismissed = dismissedThisSession((() => { try { return window.sessionStorage; } catch { return null; } })());
     const held = holdThePick((() => { try { return window.sessionStorage; } catch { return null; } })());   // the vote suggestion's draw holds still, also through a reload
     const slot = mountSuggestions(shell.suggestions, {
-      dismiss: (s, list) => {
-        dismissed.add(s.id);
-        // a placement's nearby offer goes with the last of its answers (the X on the offer is "keep mine")
-        if ((s.kind === "downvote-nearby" || s.kind === "link-my-vote") && !list.some((x) => x !== s && !dismissed.has(x.id) && (x.kind === "downvote-nearby" || x.kind === "link-my-vote"))) keepMine();
-        suggest();
-      },
+      // the X closes the one showing and none comes in its place (68's QUIET); a nearby offer closed keeps mine as it is
+      dismiss: () => { dismissed.add(QUIET); tools.dismissSuggestion?.(); suggest(); },
       failed: (e) => report(e, "Voting on a nearby proposal"),
       outline: (ties) => tools.outlineSuggested?.(ties.flatMap((t) => t.ids.map((id) => ({ id, tie: t.tie })))),
     });
-    /** Keep mine: the nearby proposal's offer goes, and I am not asked to vote for that same proposal straight after. No other
-     *  proposal near mine is offered in its place (Eric, 11/23: no backlog to X out). */
-    const keepMine = () => { const near = app.state.suggestion; if (!near) return; dismissed.add(`vote:${near.targetId}`); tools.dismissSuggestion?.(); };
     const at = new Vector3();
     /** Where a point of the ground is on the screen, or null behind the camera. */
     const screenAt = (x: number, y: number) => {
@@ -612,6 +606,10 @@ function wireThePanel(w: PanelWiring): Visits {
       const shown = onMap(), ids = new Set(shown.map((s) => s.id));
       const canvas = ground.canvas.getBoundingClientRect(), rail = document.getElementById("rail")?.getBoundingClientRect();   // what the window covers of the map (none when it is closed)
       const near = app.state.suggestion, target = near ? byId(near.targetId) : null;
+      // one thing proposed at a time (20/81): a placement's offer takes the place of whatever is up; the vote or the move that comes
+      // by itself waits until nothing else is
+      if (near && target) theOffer.take("nearby", () => tools.dismissSuggestion?.()); else theOffer.letGo("nearby");
+      if (!(near && target) && !theOffer.free) { slot.show([]); return; }
       const pose = ground.rig.pose;
       const list = chooseSuggestions({
         ...inputFrom({
@@ -649,7 +647,7 @@ function wireThePanel(w: PanelWiring): Visits {
     };
     ground.onFrame(look);
     app.on("submissions", suggest); app.on("suggestion", suggest); app.on("me", suggest); app.on("selection", suggest);
-    panel.on(suggest);
+    panel.on(suggest); theOffer.onChange(suggest);
     suggest();
   }
 

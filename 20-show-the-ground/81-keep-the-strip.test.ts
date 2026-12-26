@@ -3,7 +3,7 @@
 // strip is there, and where the window starts under it. The look is CSS, so this reads the rules that hold it.
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { STRIP_GAP, expireAfter, newestFirst, noticeLifeMs, stampRows, stripShows, windowsTopOf, type Stamp } from "./81-keep-the-strip";
+import { OneOffer, STRIP_GAP, expireAfter, newestFirst, noticeLifeMs, stampRows, stripShows, windowsTopOf, type Stamp } from "./81-keep-the-strip";
 
 const css = readFileSync(new URL("./90-style-the-page.css", import.meta.url), "utf8");
 const rule = (sel: string): string => {
@@ -160,5 +160,46 @@ describe("an action notice goes away by itself", () => {
   it("is stopped by cancel (a newer line came)", () => {
     vi.useFakeTimers();
     try { const expire = vi.fn(); expireAfter(6000, () => false, expire)(); vi.advanceTimersByTime(30_000); expect(expire).not.toHaveBeenCalled(); } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("one thing proposed at a time (Eric, 12/26: \"suggestions pile on instead of replacing previous\")", () => {
+  /** A box of each kind that proposes something, up or not, as its owner keeps it: taking the one place puts it up, and being
+   *  replaced takes it down. */
+  function boxes() {
+    const one = new OneOffer(), up = new Set<string>();
+    const show = (key: string) => { up.add(key); one.take(key, () => { up.delete(key); one.letGo(key); }); };
+    const close = (key: string) => { up.delete(key); one.letGo(key); };
+    return { one, up, show, close };
+  }
+  const kinds = ["welcome", "undo", "status", "nearby", "voice"];
+  it("leaves exactly one, the newest, whatever kinds come and however often", () => {
+    const { one, up, show } = boxes();
+    let seed = 7;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    for (let i = 0; i < 400; i++) {
+      const key = kinds[Math.floor(next() * kinds.length)]!;
+      show(key);
+      expect([...up], `after ${i + 1}`).toEqual([key]);
+      expect(one.free).toBe(false);
+    }
+  });
+  it("is free once the one up is closed, and says so; one that was replaced does not come back", () => {
+    const { one, up, show, close } = boxes(), heard = vi.fn();
+    one.onChange(heard);
+    show("welcome"); show("nearby");
+    expect(heard).toHaveBeenCalledTimes(2);
+    close("welcome");                       // replaced already: it holds nothing, and lets nothing go
+    expect(one.free).toBe(false);
+    close("nearby");
+    expect(one.free).toBe(true); expect(up.size).toBe(0);
+    expect(heard).toHaveBeenCalledTimes(3);
+  });
+  it("lets the same kind say something new without taking itself down", () => {
+    const one = new OneOffer(), first = vi.fn(), second = vi.fn(), other = vi.fn();
+    one.take("undo", first); one.take("undo", second);
+    expect(first).not.toHaveBeenCalled(); expect(second).not.toHaveBeenCalled();
+    one.take("nearby", other);
+    expect(first).not.toHaveBeenCalled(); expect(second).toHaveBeenCalledOnce();
   });
 });
