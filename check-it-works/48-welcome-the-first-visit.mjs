@@ -117,7 +117,7 @@ const overlaps = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
 /** Whether the plate at `w` stays clear of every other control and plate that is up. */
 const neighbours = (page, w) => page.evaluate((w) => {
   const out = [];
-  for (const sel of ["#toolbar", "#rail", "#camera-tip", "#name-plate", "#about-plate", "#zoom", ".scale", "#map-cluster", "#map-line", "#dock", "#layers", "#top-list", "#presets"]) {
+  for (const sel of ["#toolbar", "#notice-strip", "#rail", "#camera-tip", "#name-plate", "#about-plate", "#zoom", ".scale", "#map-cluster", "#map-line", "#dock", "#layers", "#top-list", "#presets"]) {
     for (const el of document.querySelectorAll(sel)) {
       if (el.hidden) continue;
       const cs = getComputedStyle(el);

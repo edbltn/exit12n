@@ -8,7 +8,7 @@ export const TIE_COLOURS = ["#E0A23A", "#d9d9d9"] as const;
 export interface Suggestion {
   /** Stable id for tests and for "don't suggest this again". */
   id: string;
-  kind: "vote-in-view" | "go-elsewhere" | "downvote-nearby" | "link-my-vote";
+  kind: "vote-in-view" | "go-elsewhere" | "link-my-vote";
   /** The proposal's or the place's own name (Eric, 2026-11-21: "Vote on XYZ", "Move to XYZ"). */
   name: string;
   /** One short line: what to do ("Vote on Tree", "Move to a hotspot 120 m away"). */
@@ -27,4 +27,6 @@ export interface Suggestion {
   run: () => void | Promise<void>;
   /** A vote's other option, −: the same vote path as `run`, the other way. A suggestion that is no vote has none. */
   against?: () => void | Promise<void>;
+  /** A nearby offer's other answer: my − on the proposal I placed on or near, which opens. */
+  downvote?: () => void | Promise<void>;
 }

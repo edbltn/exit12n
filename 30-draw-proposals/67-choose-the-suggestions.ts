@@ -19,7 +19,7 @@ export interface SuggestionInput {
   visitArea(id: string): void | Promise<void>;
   /** Open a proposal as a row of the Top list does: its view, the object selected, the camera there (a vote suggestion's Open proposal button). */
   open?(id: string): void | Promise<void>;
-  /** Downvote the proposal a placement was put near and open it (the offer's other box). */
+  /** Downvote the proposal a placement was put near and open it (the offer's other answer). */
   downvote(targetId: string): void | Promise<void>;
   link(mineId: string, targetId: string): void | Promise<void>;
 }
@@ -28,14 +28,11 @@ export function chooseSuggestions(input: SuggestionInput): Suggestion[] {
   const out: Suggestion[] = [];
   const dismissed = new Set(input.dismissedIds);
   const push = (s: Suggestion) => { if (!dismissed.has(s.id)) out.push(s); };
-  // A placement near another proposal's object (Eric, 11/21: "two suggestion boxes ... one to downvote the thing I placed it on top
-  // of, another to link what I just placed to it") gives two boxes, both before everything else: the link, then the downvote;
-  // the random vote in view only after, and the strip shows only these two while the offer stands.
+  // A placement near another proposal's object (Eric, 11/21: one suggestion "to downvote the thing I placed it on top of, another to
+  // link what I just placed to it") comes before everything else, as one suggestion with both answers (12/26: one at a time, and
+  // closing one brings no other).
   const n = input.nearby;
-  if (n) {
-    push({ id: `link:${n.mineId}:${n.targetId}`, kind: "link-my-vote", name: n.targetName, title: "Link your vote to the nearby proposal", body: `${suggestionWords(n)} ${linkedVoteWords()}`, actionLabel: "Link my vote", proposalIds: [n.mineId, n.targetId], run: () => input.link(n.mineId, n.targetId) });
-    push({ id: `downvote:${n.mineId}:${n.targetId}`, kind: "downvote-nearby", name: n.targetName, title: "Downvote the nearby proposal", body: `${suggestionWords(n)} Your − goes on that proposal and it opens; yours stays as it is.`, actionLabel: "Downvote it", proposalIds: [n.targetId], run: () => input.downvote(n.targetId) });
-  }
+  if (n) push({ id: `link:${n.mineId}:${n.targetId}`, kind: "link-my-vote", name: n.targetName, title: "Link your vote to the nearby proposal", body: `${suggestionWords(n)} ${linkedVoteWords()}`, actionLabel: "Link my vote", proposalIds: [n.mineId, n.targetId], run: () => input.link(n.mineId, n.targetId), downvote: () => input.downvote(n.targetId) });
   // Eligible: in view, not voted on by me, not closed. Drawn uniformly, whatever the votes, order, age or id (sorted by id only
   // so that one random value always means the same proposal); the held pick stays while it is eligible.
   const eligible = [...input.visible].filter(p => !p.alreadyVoted && !dismissed.has(`vote:${p.id}`)).sort((a, b) => a.id.localeCompare(b.id));

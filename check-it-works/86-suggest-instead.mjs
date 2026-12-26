@@ -2,15 +2,15 @@
 // A placement near another's object (Eric, 11/21: "I never get a suggestion to link a vote"; "two suggestion boxes: one to downvote the
 // thing I placed it on top of, another to link what I just placed to it"), at 1280 px and 390 px (an iPhone 13):
 //   Another voter's bench, with two votes behind it, stands on the map. I place a bench touching it:
-//   Suggestion: the strip directly under the bar (one strip, as wide as the bar) shows TWO boxes, one under the other, each with its
-//     own X: "Link your vote to the nearby proposal" (button "Link my vote") and "Downvote the nearby proposal" (button "Downvote
-//     it"), each with "Someone proposed a bench …" on a quiet second line; both fit above the panel's sheet; the app holds the
+//   Suggestion: the strip directly under the bar (one strip, as wide as the bar) shows ONE box with one X (Eric, 12/26): "Link your vote
+//     to the nearby proposal" with its two answers, "Link my vote" and "Downvote it", and "Someone proposed a bench …" on a
+//     quiet second line; it fits above the panel's sheet; the app holds the
 //     suggestion (mine and the target) and the map paints the other bench's dotted outline. My phase is one higher.
 //   Downvote: casts my − on the other bench, selects it alone and opens it in the panel; mine keeps its +, my turn stays.
 //   Undo: Ctrl+Z takes my − off the other bench.
 //   Link: accepting takes my separate + off the new bench in the one write that makes the linked proposal (my vote on both, the new
 //     bench never without support: it persists as 0 + 1 linked), leaves my turn, selects both and opens the linked view; Ctrl+Z brings my + back.
-//   Keep: placing another touching it and closing both boxes ("Keep mine", the X of each) clears the strip and leaves my bench with its + (phase +1 once more).
+//   Keep: placing another touching it and closing the box ("Keep mine", its one X) clears the strip, with nothing in its place, and leaves my bench with its + (phase +1 once more).
 //   No horizontal scroll at either width.
 // The benches go to the page's own API (or --api) under voters of their own and are deleted in a `finally`. Refuses the
 // shared API (:5112). Run it under the machine-wide lock:
@@ -89,9 +89,8 @@ async function run(kind) {
       nearby: !!document.getElementById("suggest-downvote") || !!document.getElementById("suggest-link"), take: !!document.getElementById("suggest-downvote"), link: !!document.getElementById("suggest-link"), close: !!document.getElementById("suggest-close"), inRail: !!document.getElementById("rail").querySelector("#suggest-slot"),
       suggestion: s ? { mine: s.mineId, target: s.targetId } : null, boxes: document.querySelectorAll("#suggest-slot .strip-suggest").length, second: (() => { const e = document.getElementById("suggestions-2")?.getBoundingClientRect(); return e ? { top: e.top, bottom: e.bottom } : null; })(), scrollW: document.documentElement.scrollWidth, w: innerWidth };
   });
-  // Keep mine: the X of the first answer, then the X of the next ("Link your vote to the nearby proposal"), then, for each other proposal
-  // near mine (nearest first, one at a time: 2026-11-21), the X of its two answers: all closed, the offer is over
-  const closeBoth = async () => { for (let i = 0; i < 12 && await page.evaluate(() => !!document.getElementById("suggest-close")); i++) { await page.evaluate(() => document.getElementById("suggest-close")?.click()); await page.waitForTimeout(250); } };
+  // Keep mine: the one X. The offer is over and nothing comes in its place (Eric, 12/26); a caller that finds a box left fails
+  const closeBoth = async () => { await page.evaluate(() => document.getElementById("suggest-close")?.click()); await page.waitForTimeout(400); };
   const p0 = await myPhase();
   const innerHeightOf = () => page.viewportSize().height;
   let mineId = null;
@@ -103,15 +102,14 @@ async function run(kind) {
     const words = /Someone proposed an? .* (right there|\d+ m away), with 3 votes for it\./.test(s.text);
     // the strip is directly under the bar, as wide as it, and not in the window (2026-11-21): the nearby proposal's answers
     // come one at a time, the first "Link your vote to the nearby proposal" with its button; its X closes it
-    const answers = /Link your vote to the nearby proposal/.test(s.text) && /Link my vote/.test(s.text) && !/Downvote the nearby proposal/.test(s.text) && s.link && !s.take && s.nearby && s.close && !s.inRail;   // one box at a time (Eric, 12/2): the link first, the downvote once it is closed
+    const answers = /Link your vote to the nearby proposal/.test(s.text) && /Link my vote/.test(s.text) && /Downvote it/.test(s.text) && s.link && s.take && s.nearby && s.close && !s.inRail;   // one box (Eric, 12/2 and 12/26) with both answers
     const placed = Math.abs(s.stripLeft - s.barLeft) < 1.5 && Math.abs(s.stripWidth - s.barWidth) < 1.5 && s.stripTop >= s.barBottom - 1 && s.stripTop - s.barBottom <= 12 && (!s.railShown || phone || s.railTop >= s.stripBottom - 0.5);
     const ok = s.shown && words && answers && s.suggestion?.target === target.id && s.suggestion?.mine === mineId && p1 === p0 + 1 && placed && s.scrollW <= s.w && s.boxes === 1 && !s.second && (!s.railShown || s.railTop >= s.bottom - 0.5);   // the offer is one box, never more (Eric, 12/2), and clear of the sheet
     say(`${kind}: Suggestion`, ok, `the strip under the bar says "${s.text.split("\n").find((l) => /nearby|Someone/.test(l)) ?? s.text.split("\n")[0]}" with its button and its X (Keep mine), as wide as the bar, my phase ${p0} to ${p1}`, JSON.stringify({ s, p0, p1 }));
   });
 
   await step(`${kind}: Downvote`, async () => {
-    await page.evaluate(() => document.getElementById("suggest-close")?.click());   // close the link: the downvote is the one box now
-    await need(page, "the downvote box", () => !!document.querySelector("#suggest-downvote"), null, 20_000);
+    await need(page, "the downvote answer", () => !!document.querySelector("#suggest-downvote"), null, 20_000);
     await page.evaluate(() => document.querySelector("#suggest-downvote").click());   // in the page: a loaded machine can spend the 12 s on a click's actionability waits
     await need(page, "the other bench selected", (id) => window.exit12n.state.selectedSubmissionId === id, target.id, 20_000);
     await settled(page);

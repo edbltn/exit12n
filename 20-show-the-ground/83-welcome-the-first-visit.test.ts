@@ -51,6 +51,10 @@ describe("remembering 'Don't show this again'", () => {
     expect(welcomeOpensOnLoad({ welcomes: false, dismissed: false, suppressed: false })).toBe(false);
     expect(welcomeOpensOnLoad({ welcomes: true, dismissed: false, suppressed: true })).toBe(false);
   });
+  it("does not take the place of an offer a reload brought back (Eric, 11/21: \"I also lost the modal\"; 12/26: one at a time)", () => {
+    expect(welcomeOpensOnLoad({ welcomes: true, dismissed: false, suppressed: false, busy: true })).toBe(false);
+    expect(welcomeOpensOnLoad({ welcomes: true, dismissed: false, suppressed: false, busy: false })).toBe(true);
+  });
 });
 
 describe("the plate's words", () => {

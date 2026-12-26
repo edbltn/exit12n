@@ -34,6 +34,7 @@ import { Vector2, Vector3 } from "three";
 import type { App } from "@show-the-ground/05-keep-the-app-state";
 import type { Ground } from "@show-the-ground/00-show-the-ground";
 import { PHONE, escapeHtml, renderKeepingFocus } from "@show-the-ground/70-lay-out-the-chrome";
+import { theOffer } from "@show-the-ground/81-keep-the-strip";
 import { mountDropdown, type Dropdown } from "@show-the-ground/65-drop-a-menu";
 import { CUSTOM_TYPE_ID, HAS_PATHS, TYPES_BY_ID, WIDTH_LIMITS, isFixedSize, isOneSize, nameOf, sizeLimitsOf, type Kind, type Shape } from "@vote-on-proposals/10-define-proposal-types";
 import { changeOf, hasSupport, lengthOf, netVotes, type Submission, type Vote } from "@vote-on-proposals/20-describe-a-submission";
@@ -715,6 +716,9 @@ export class DrawingChrome {
       this.undo ? `<span id="undo-words">${escapeHtml(this.undo.words)}.</span> <button type="button" class="textbtn" id="undo">Undo</button>` : "",
       standing ? `<span id="unsaved-words">${escapeHtml(standing)}</span>${this.tool.unsavedDrawings().length ? ` <button type="button" class="textbtn" id="retry-saves">Try now</button>` : ""}` : "",
     ].filter(Boolean);
+    // Undo is offered in the one place for offers (20/81): it takes the place of the one up, and goes when another comes
+    if (this.undo && !this.copyLine && !this.promptLine) theOffer.take("undo", () => { if (this.undo) clearTimeout(this.undo.timer); this.undo = null; this.renderNotice(); });
+    else theOffer.letGo("undo");
     this.notice.hidden = !parts.length;
     const html = parts.length ? `<span role="status" aria-live="polite">${parts.join(" · ")}</span>` : "";
     if (html === this.noticeHtml) return;

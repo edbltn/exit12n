@@ -56,6 +56,33 @@ export function expireAfter(ms: number, held: () => boolean, expire: () => void)
   return () => { if (timer) clearTimeout(timer); timer = null; };
 }
 
+/** The one place for whatever proposes something to the visitor: the first visit's welcome, a line with a button (Undo), a
+ *  placement's nearby offer, a voice question. It holds one at a time: taking it takes down the one before, for good (Eric,
+ *  12/26: "suggestions pile on instead of replacing previous"). The suggestion that comes by itself (30/86's vote or move)
+ *  shows only while it is free. */
+export class OneOffer {
+  private held: { key: string; drop: () => void } | null = null;
+  private readonly heard: (() => void)[] = [];
+  get free(): boolean { return !this.held; }
+  /** `key` is up now; `drop` takes it down when another kind comes. The same key again only says something new. */
+  take(key: string, drop: () => void): void {
+    const was = this.held;
+    this.held = { key, drop };
+    if (was?.key === key) return;
+    was?.drop();
+    for (const f of this.heard) f();
+  }
+  /** `key` is closed or over (nothing happens if another took its place). */
+  letGo(key: string): void {
+    if (this.held?.key !== key) return;
+    this.held = null;
+    for (const f of this.heard) f();
+  }
+  onChange(f: () => void): void { this.heard.push(f); }
+}
+/** The page's one. */
+export const theOffer = new OneOffer();
+
 export interface Strip {
   /** The strip itself, a section under the bar. */
   el: HTMLElement;

@@ -81,7 +81,7 @@ async function run(kind) {
     m1 = await place(-97.1, -104);
     await need(page, "the offer", (id) => window.exit12n.state.suggestion?.mineId === id && !!document.getElementById("suggest-link"), m1);
     const s = await strip();
-    const ok = s.boxes === 1 && s.ties[0] === TIES[0].toLowerCase() && s.rule.every((r) => r === "3px") && s.offer.target === t1 && s.link && !s.down && s.scrollW <= s.w;
+    const ok = s.boxes === 1 && s.ties[0] === TIES[0].toLowerCase() && s.rule.every((r) => r === "3px") && s.offer.target === t1 && s.link && s.down && s.scrollW <= s.w;
     say(`${kind}: Tie`, ok, `one box, rule ${s.ties[0]}, offer on the first proposal`, JSON.stringify(s));
     await shot(page, tag("1-pair-with-ties"));
   });
@@ -104,10 +104,10 @@ async function run(kind) {
     const m = await place(-57, -104);
     await need(page, "the offer", (id) => window.exit12n.state.suggestion?.mineId === id, m);
     const first = await strip();
-    for (let i = 0; i < 6 && await page.evaluate(() => !!document.getElementById("suggest-close")); i++) { await page.evaluate(() => document.getElementById("suggest-close")?.click()); await page.waitForTimeout(300); }
+    await page.evaluate(() => document.getElementById("suggest-close")?.click());   // one X (Eric, 12/26: closing one brings no other)
     await page.waitForTimeout(800);
     const s = await strip();
-    say(`${kind}: No backlog`, [a, b].includes(first.offer?.target) && !s.link && !s.down && !s.offer, "two proposals near: one pair, and after both X the other proposal is not offered", JSON.stringify({ first, s }));
+    say(`${kind}: No backlog`, [a, b].includes(first.offer?.target) && !s.boxes && !s.offer, "two proposals near: one offer, and after its X nothing takes its place", JSON.stringify({ first, s }));
     await shot(page, tag("4-no-backlog"));
   });
   await ctx.close();
