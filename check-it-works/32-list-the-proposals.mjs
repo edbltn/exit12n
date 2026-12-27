@@ -143,6 +143,7 @@ try {
   // hide the +1 with its eye
   await click(`#proposal-eye-${ids.mid}`);
   await settle();
+  await untilObjects({ top: true, mid: false, low: true });
   const hidden = await look();
   await shot(out.replace(/\.png$/, "-hidden.png"));
   const hideOk = !hidden.objects.mid && hidden.objects.top && hidden.objects.low

@@ -56,6 +56,19 @@ export function expireAfter(ms: number, held: () => boolean, expire: () => void)
   return () => { if (timer) clearTimeout(timer); timer = null; };
 }
 
+/** Call `then` once the press under way is over: after its click, or shortly after a drag or a scroll ends without one. What
+ *  comes up at the pointer's way down moves what is under it, and the press then lands on nothing. */
+export function afterThePress(then: () => void, page: EventTarget = document): void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const stop = (): void => { if (timer) clearTimeout(timer); timer = null; };
+  const over = (): void => { for (const [type, f] of heard) page.removeEventListener(type, f, { capture: true }); then(); };
+  const wait = (ms: number): void => { stop(); timer = setTimeout(over, ms); };
+  const up = (): void => wait(400);        // a touch's click comes a little after its way up
+  const clicked = (): void => wait(0);     // once the click's own handlers have run
+  const heard = [["pointerdown", stop], ["pointerup", up], ["pointercancel", up], ["click", clicked]] as const;
+  for (const [type, f] of heard) page.addEventListener(type, f, { capture: true });
+}
+
 /** The one place for whatever proposes something to the visitor: the first visit's welcome, a line with a button (Undo), a
  *  placement's nearby offer, a voice question. It holds one at a time: taking it takes down the one before, for good (Eric,
  *  12/26: "suggestions pile on instead of replacing previous"). The suggestion that comes by itself (30/86's vote or move)

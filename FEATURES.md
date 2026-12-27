@@ -656,7 +656,8 @@ to all look the same ... consistent visual hierarchy and sectioning". Riverside 
   `20-show-the-ground/81-keep-the-strip.ts`): the first visit's welcome, a line with an Undo, a placement's offer and a voice
   question share one place, and a new one takes down the one before; the suggestion that comes by itself waits until the place is
   free. Its X brings no other: nothing is suggested by itself for the rest of the visit, and only a new placement near another
-  proposal brings its own offer. Verify: `check-it-works/86-suggest-instead.mjs`, `93-keep-the-strip.mjs`.
+  proposal brings its own offer. The one that follows the welcome waits until the press that
+  closed it is over, so nothing moves under a press. Verify: `check-it-works/86-suggest-instead.mjs`, `93-keep-the-strip.mjs`.
   A vote suggestion also has an Open proposal button after its + (Eric, 11/21: "instead of "go to proposal" ... a button to "open proposal""; id `suggest-open`, title and label "Open <name>", the arrow-leaving-a-box glyph, the bar's square size): it takes the Top list row's own path (`visit` in `30-draw-proposals/86-visit-the-proposals.ts`), so the proposal's view opens, the object is selected and the camera goes to it by the usual centring rule. The go-elsewhere and nearby-proposal suggestions have none. Once the view is open the proposal is the view's own and the suggestion leaves the strip (the next may come). Not run in a browser by the worker. Verify: `check-it-works/93-keep-the-strip.mjs` (its presence).
   The map outlines what the suggestion is about. Its words are the panes' sentence type, its quiet line their hint, its
   X the panel header's close, and its vote the proposal view's (− on the left, the count, + on the right, one

@@ -3,7 +3,7 @@
 // strip is there, and where the window starts under it. The look is CSS, so this reads the rules that hold it.
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { OneOffer, STRIP_GAP, expireAfter, newestFirst, noticeLifeMs, stampRows, stripShows, windowsTopOf, type Stamp } from "./81-keep-the-strip";
+import { OneOffer, STRIP_GAP, afterThePress, expireAfter, newestFirst, noticeLifeMs, stampRows, stripShows, windowsTopOf, type Stamp } from "./81-keep-the-strip";
 
 const css = readFileSync(new URL("./90-style-the-page.css", import.meta.url), "utf8");
 const rule = (sel: string): string => {
@@ -201,5 +201,49 @@ describe("one thing proposed at a time (Eric, 12/26: \"suggestions pile on inste
     expect(first).not.toHaveBeenCalled(); expect(second).not.toHaveBeenCalled();
     one.take("nearby", other);
     expect(first).not.toHaveBeenCalled(); expect(second).toHaveBeenCalledOnce();
+  });
+});
+
+describe("what comes up because of a press", () => {
+  // the first visit's welcome goes at the pointer's way down; a suggestion that came up at once pushed the list 115 px down
+  // under the press, so the press on "Show the 1 hidden" landed on nothing (check 32, 2026-12-26)
+  const press = (page: EventTarget, ...types: string[]) => { for (const t of types) page.dispatchEvent(new Event(t)); };
+  it("waits until the click has been handled", () => {
+    vi.useFakeTimers();
+    const page = new EventTarget(), then = vi.fn();
+    afterThePress(then, page);
+    press(page, "pointerup"); vi.advanceTimersByTime(20);   // a touch's click comes a little after its way up
+    expect(then).not.toHaveBeenCalled();
+    page.addEventListener("click", () => expect(then).not.toHaveBeenCalled(), { once: true });
+    press(page, "click");
+    expect(then).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(then).toHaveBeenCalledOnce();
+    press(page, "pointerup", "click"); vi.advanceTimersByTime(5000);
+    expect(then).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+  it("starts the wait over when a second press begins (a double tap)", () => {
+    vi.useFakeTimers();
+    const page = new EventTarget(), then = vi.fn();
+    afterThePress(then, page);
+    press(page, "pointerup"); vi.advanceTimersByTime(200);
+    press(page, "pointerdown"); vi.advanceTimersByTime(5000);
+    expect(then).not.toHaveBeenCalled();
+    press(page, "pointerup", "click"); vi.advanceTimersByTime(1);
+    expect(then).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+  it("comes after a drag or a scroll too, which end without a click, and never while the pointer is down", () => {
+    vi.useFakeTimers();
+    for (const end of ["pointerup", "pointercancel"]) {
+      const page = new EventTarget(), then = vi.fn();
+      afterThePress(then, page);
+      vi.advanceTimersByTime(60_000);
+      expect(then, end).not.toHaveBeenCalled();
+      press(page, end); vi.advanceTimersByTime(1000);
+      expect(then, end).toHaveBeenCalledOnce();
+    }
+    vi.useRealTimers();
   });
 });

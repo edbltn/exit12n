@@ -7,7 +7,7 @@
 // Only the sites that welcome have one: Exit 12N (no area file) and an area whose file says `welcome: true`.
 import type { App } from "./05-keep-the-app-state";
 import { PANE_ICONS } from "./78-build-a-pane";
-import { theOffer } from "./81-keep-the-strip";
+import { afterThePress, theOffer } from "./81-keep-the-strip";
 
 /** What the plate says (Eric's words). */
 export const WELCOME_WORDS = "Welcome! Tap anywhere on the map to add a proposal.";
@@ -68,7 +68,11 @@ export function welcomeTheFirstVisit(app: App, o: WelcomeOptions): Welcome | nul
 
   // a press anywhere but the plate's own controls (the map, the bar, a window) says the visitor has moved on; it is not
   // stopped, so a tap on the map still opens Add where it landed
-  const away = (e: Event): void => { if (!(e.target instanceof Node && plate.contains(e.target))) close(); };
+  // (the suggestion that comes next waits for the press to end, so nothing moves under it)
+  const away = (e: Event): void => {
+    if (e.target instanceof Node && plate.contains(e.target)) return;
+    hide(); afterThePress(() => { if (plate.hidden) theOffer.letGo("welcome"); });
+  };
   const escape = (e: KeyboardEvent): void => { if (e.key === "Escape") close(); };
   function open(): void {
     box.checked = false;
@@ -77,11 +81,11 @@ export function welcomeTheFirstVisit(app: App, o: WelcomeOptions): Welcome | nul
     document.addEventListener("pointerdown", away, true);
     document.addEventListener("keydown", escape, true);
   }
-  function close(): void {
+  function close(): void { hide(); theOffer.letGo("welcome"); }
+  function hide(): void {
     if (plate.hidden) return;
     keepWelcomeDismissed(o.storage, o.key, box.checked);
     plate.hidden = true;
-    theOffer.letGo("welcome");
     document.removeEventListener("pointerdown", away, true);
     document.removeEventListener("keydown", escape, true);
   }
