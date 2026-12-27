@@ -45,6 +45,13 @@ fi
 # build.json (00-set-up/40-put-in-the-loader.ts) says which environment and which build dist/ is
 built() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$DIST/build.json" "$1"; }
 [ -f "$DIST/build.json" ] && [ "$(built env)" = "$ENVIRONMENT" ] || { echo "dist/ was not built for $ENVIRONMENT: run 10-build-the-client.sh --env $ENVIRONMENT"; exit 1; }
+# dist/ is whatever was built last, so it must be this checkout's commit (12/26: a publish sent out the morning's build again).
+# A rollback's build (EXIT12N_DIST, 85-roll-back-a-release.sh) is another commit's on purpose.
+SOURCE="$(built commit | cut -c1-7)"
+if [ -z "${EXIT12N_DIST:-}" ] && { [ -z "$SOURCE" ] || [ "$(built commit)" != "$(git -C "$ROOT" rev-parse HEAD)" ]; }; then
+  echo "dist/ was built from ${SOURCE:-no commit it names}, and this checkout is at $(git -C "$ROOT" rev-parse HEAD | cut -c1-7). Nothing was published. Run  70-deploy-the-prototype/10-build-the-client.sh --env $ENVIRONMENT  first" >&2
+  exit 1
+fi
 BUILD_ID="$(built build)"
 [ -z "$(built api)" ] || { echo "dist/build.json names an API of its own (a check's build): run 10-build-the-client.sh"; exit 1; }
 if grep -lqE "https?://(127\.0\.0\.1|localhost):[0-9]+/api" "$DIST"/assets/index-*.js; then
@@ -67,8 +74,6 @@ else
   fi
 fi
 
-SOURCE="$(built commit | cut -c1-7)"   # the commit the build was made from (build.json), which need not be the one checked out
-[ -n "$SOURCE" ] || SOURCE="$(git -C "$ROOT" rev-parse --short HEAD)"
 cd "$SITE"
 [ "$(git branch --show-current)" = main ] || { echo "$SITE is not on main"; exit 1; }
 git diff --cached --quiet || { echo "$SITE has staged changes of its own: commit or unstage them first"; exit 1; }
@@ -96,7 +101,7 @@ if git diff --cached --quiet -- "$FOLDER"; then
 else
   git commit -q -m "exit12n: publish the Exit 12N prototype at /$FOLDER/
 
-Built from exit12n $SOURCE (build $BUILD_ID) by exit12n/70-deploy-the-prototype ($(du -sh "$FOLDER" | cut -f1) in $(find "$FOLDER" -type f | wc -l | tr -d ' ') files).
+Built from exit12n ${SOURCE:-unknown} (build $BUILD_ID) by exit12n/70-deploy-the-prototype ($(du -sh "$FOLDER" | cut -f1) in $(find "$FOLDER" -type f | wc -l | tr -d ' ') files).
 
 ${EXIT12N_COMMIT_TRAILER:-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>}" -- "$FOLDER"
   pushed=""

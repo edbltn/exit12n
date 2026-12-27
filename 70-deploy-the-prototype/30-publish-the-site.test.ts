@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -93,5 +93,66 @@ describe("an ordinary publish", () => {
       expect(ran.status, ran.stdout + ran.stderr).toBe(0);
       expect(w.published().publishedAt).toBeUndefined();
     } finally { rmSync(w.root, { recursive: true, force: true }); }
+  }, 30_000);
+
+  // dist/ is whatever was built last: on 12/26 a publish of Pere Marquette sent out the morning's build again, because the
+  // evening's had not been built. The script is run here from a checkout of its own, so its dist/ and its HEAD are the test's.
+  function checkout() {
+    const w = world(), repo = join(w.root, "exit12n"), steps = join(repo, "70-deploy-the-prototype");
+    mkdirSync(steps, { recursive: true });
+    for (const f of ["30-publish-the-site.sh", "fast-lane.json"]) copyFileSync(join(HERE, f), join(steps, f));
+    git(repo, "init", "-q", "-b", "main"); git(repo, "add", "."); git(repo, "commit", "-q", "-m", "the code");
+    const head = git(repo, "rev-parse", "HEAD").trim(), other = "abc1234".padEnd(40, "0");
+    const build = (commit: string | undefined) => {
+      const dist = join(repo, "dist");
+      mkdirSync(join(dist, "assets"), { recursive: true });
+      writeFileSync(join(dist, "index.html"), "<!doctype html><title>Exit 12N</title>");
+      writeFileSync(join(dist, "assets", "index-a.js"), "export {};");
+      writeFileSync(join(dist, "build.json"), JSON.stringify({ build: "20261120T000000Z-a", entry: "assets/index-a.js", css: [], integrity: {}, env: "staging", commit, area: "" }));
+      return dist;
+    };
+    const site = join(w.root, "site"), was = git(site, "rev-parse", "HEAD");
+    const publish = (env: Record<string, string> = {}) => {
+      const ran = spawnSync("bash", [join(steps, "30-publish-the-site.sh"), "--env", "staging"], { encoding: "utf8",
+        env: { ...process.env, EXIT12N_DIST: "", EXIT12N_SITE_REPO: site, GITHUB_ACTIONS: "true", EXIT12N_SITE_COPY: "", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com", ...env } });
+      return { status: ran.status, said: ran.stdout + ran.stderr };
+    };
+    const untouched = () => git(site, "rev-parse", "HEAD") === was && git(site, "status", "--porcelain") === "" && git(join(w.root, "origin.git"), "rev-parse", "main") === was;
+    return { ...w, head, other, build, publish, untouched, site };
+  }
+
+  it("refuses a dist/ built from another commit, or that names none, before it touches anything, and says what to run", () => {
+    const c = checkout();
+    try {
+      for (const [commit, named] of [[c.other, "abc1234"], [undefined, "no commit"]] as const) for (const EXIT12N_SITE_COPY of ["", "1"]) {
+        c.build(commit);
+        const { status, said } = c.publish({ EXIT12N_SITE_COPY, GITHUB_ACTIONS: "" });   // as on a laptop: the refusal comes before the Map Tiles key
+        expect(status, said).toBe(1);
+        expect(said).toContain(named); expect(said).toContain(c.head.slice(0, 7));
+        expect(said).toContain("10-build-the-client.sh --env staging");
+        expect(said).not.toContain("Map Tiles");
+        expect(c.untouched()).toBe(true);
+      }
+    } finally { rmSync(c.root, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("publishes a dist/ built from the commit checked out, as the Actions and a ship's site copy do", () => {
+    const c = checkout();
+    try {
+      c.build(c.head);
+      for (const EXIT12N_SITE_COPY of ["", "1"]) { const { status, said } = c.publish({ EXIT12N_SITE_COPY }); expect(status, said).toBe(0); }
+      expect(git(c.site, "log", "--format=%B", "-2")).toContain(`Built from exit12n ${c.head.slice(0, 7)}`);
+    } finally { rmSync(c.root, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("publishes a rollback's build (EXIT12N_DIST), whose commit is never the one checked out, and does not name HEAD for one that names none", () => {
+    for (const [commit, named] of [["abc1234".padEnd(40, "0"), "abc1234"], [undefined, "unknown"]] as const) {
+      const c = checkout();
+      try {
+        const { status, said } = c.publish({ EXIT12N_DIST: c.build(commit), EXIT12N_SITE_COPY: "1" });
+        expect(status, said).toBe(0);
+        expect(git(c.site, "log", "--format=%B", "-1")).toContain(`Built from exit12n ${named}`);
+      } finally { rmSync(c.root, { recursive: true, force: true }); }
+    }
   }, 30_000);
 });
