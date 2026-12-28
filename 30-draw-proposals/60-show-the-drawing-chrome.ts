@@ -126,7 +126,7 @@ export function noticeText(storeKind: "api" | "memory", unsaved: number): string
   const n = unsaved === 1 ? "1 drawing not saved yet" : `${unsaved} drawings not saved yet`;
   // nothing the visitor did is waiting: nothing is said (never "Offline")
   if (!unsaved) return "";
-  return storeKind === "memory" ? `${n} · they will be sent when the server is back` : `${n} · trying again`;
+  return `${n} · ${storeKind === "memory" ? "reconnecting" : "trying again"}`;
 }
 
 /** What a card in the rail shows. The proposal card and the here-today card are this one shape, drawn by cardHtml
