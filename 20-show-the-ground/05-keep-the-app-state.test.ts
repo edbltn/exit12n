@@ -221,7 +221,7 @@ describe("a request that fails", () => {
     app.report(refused(), "Saving the drawing");
     app.report(refused(), "Voting together");
     app.report(refused(), "Signing in");
-    expect(lines[0]).toMatch(/drawing.*kept.*saved when the server is back/i);
+    expect(lines[0]).toMatch(/connection issues.*drawing isn't saved yet/i);
     expect(lines[1]).toMatch(/vote.*try again/i);
     expect(lines[2]).toMatch(/sign.*try again/i);
     expect(lines.join(" ")).not.toMatch(/fetch/i);
