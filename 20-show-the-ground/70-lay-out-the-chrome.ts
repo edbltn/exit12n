@@ -32,7 +32,40 @@ export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 }
 
-/** Re-render a container's HTML, keeping the keyboard focus on the element with the same id
+/** Where the words selected at `start` to `end` of `before` stand in `after`: the same place while the text around them is
+ *  as long as it was, else the one place they are found; null when they are gone or stand in more than one place. */
+export function sameWordsAt(before: string, after: string, start: number, end: number): [number, number] | null {
+  const words = before.slice(start, end);
+  if (before.length === after.length && after.slice(start, end) === words) return [start, end];
+  const at = words ? after.indexOf(words) : -1;
+  return at < 0 || after.indexOf(words, at + 1) >= 0 ? null : [at, at + words.length];
+}
+/** The text selected inside a container, as a way to select it again once the container is drawn anew: a card redrawn by
+ *  someone's vote must not drop the words a visitor is copying (Ira, 2026-12-27). */
+function keepTheSelection(container: HTMLElement): () => void {
+  const sel = document.getSelection?.(), { anchorNode, focusNode } = sel ?? {};
+  if (!sel || sel.isCollapsed || !anchorNode || !focusNode || !container.contains(anchorNode) || !container.contains(focusNode)) return () => {};
+  const offsetOf = (node: Node, offset: number) => { const r = document.createRange(); r.setStart(container, 0); r.setEnd(node, offset); return r.toString().length; };
+  const from = offsetOf(anchorNode, sel.anchorOffset), to = offsetOf(focusNode, sel.focusOffset), before = container.textContent;
+  return () => {
+    const place = sameWordsAt(before, container.textContent, Math.min(from, to), Math.max(from, to));
+    if (!place) return;
+    /** The text node and the offset in it, that many characters in: a start at a node's beginning, an end at a node's end. */
+    const pointAt = (n: number, end: boolean): [Node, number] | null => {
+      const walk = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+      for (let node = walk.nextNode(), left = n; node; node = walk.nextNode()) {
+        const length = (node as Text).length;
+        if (end ? left <= length : left < length) return [node, left];
+        left -= length;
+      }
+      return null;
+    };
+    const a = pointAt(place[0], false), b = pointAt(place[1], true);
+    if (a && b) document.getSelection()?.setBaseAndExtent(...(from <= to ? a : b), ...(from <= to ? b : a));
+  };
+}
+
+/** Re-render a container's HTML, keeping the text selected in it and the keyboard focus on the element with the same id
  *  (the chrome re-renders on every change, and a keyboard user must not lose their place). A field being typed in
  *  keeps what is typed: when the focused element is a text field whose value differs from the rendered one (the
  *  model lags the typing while a save is on its way), the new field takes the old value and caret. */
@@ -41,7 +74,9 @@ export function renderKeepingFocus(container: HTMLElement, html: string): void {
   const id = active instanceof HTMLElement && container.contains(active) ? active.id : "";
   const field = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? active : null;
   const typed = field && id ? { value: field.value, start: field.selectionStart, end: field.selectionEnd } : null;
+  const selectAgain = keepTheSelection(container);
   container.innerHTML = html;
+  selectAgain();
   if (!id) return;
   const next = document.getElementById(id);
   if (typed && next && (next instanceof HTMLInputElement || next instanceof HTMLTextAreaElement) && next.value !== typed.value) {

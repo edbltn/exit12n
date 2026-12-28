@@ -113,7 +113,7 @@ export function retryDelayMs(failures: number): number { return Math.min(15_000,
  *  being offline unless something he did could not be sent), and neither does the server's own error to it (11/22). */
 const BACKGROUND = new Set(["Refreshing the drawings", "Connecting to the votes API", "The live channel", "Photos", "What is there", "Choosing the top map", "Asking your name", "The tree models"]);
 /** What a visitor just did, said in words about it: what happens next. */
-const KEPT = "Your drawing is kept on this device and will be saved when the server is back.";
+const KEPT = "Connection issues. Your drawing isn't saved yet.";
 const AGAIN = "That didn't go through. Please try again.";
 const ACTION_WORDS: Record<string, string> = {
   "Saving the drawing": KEPT, "Drawing the path": KEPT, "Saving the line": KEPT, "Moving the shape": KEPT, "Resizing the shape": KEPT,

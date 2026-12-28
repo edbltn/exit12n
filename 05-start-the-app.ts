@@ -113,7 +113,7 @@ async function openTheStore(app: App): Promise<Opened> {
     return { store: new NamedStore(api, people), authorId, voterId: countingId, people, api, later: null };
   } catch (e) {
     console.warn("The votes API did not answer", e);
-    sayWhenReady(app, "Can't reach the server. Your drawings are kept in this browser and will be sent when it's back.", "error");
+    sayWhenReady(app, "Connection issues. Reconnecting…", "error");
     const people = new People(voter.id, voter.id, false);
     const later = untilItAnswers(() => api.me(), { onWake: (wake) => window.addEventListener("online", wake) });
     return { store: new NamedStore(new MemoryStore(voter.id), people), authorId: voter.id, voterId: voter.id, people, api, later };
@@ -209,7 +209,7 @@ async function main(app: App, debug: DebugHandle) {
     await tools.setStore({ store: new NamedStore(api, people), authorId: ids.authorId, voterId: ids.countingId });
     tools.setPollMs(3000);
     goLive();
-    app.status(tools.unsaved().length ? `The votes API answers: ${tools.unsaved().length} drawing(s) still to save` : "The votes API answers: your drawings are saved", "info");
+    app.status(tools.unsaved().length ? `Connected. ${tools.unsaved().length} drawing(s) still to save` : "Connected", "info");
   }).catch((e: unknown) => app.report(e, "Connecting to the votes API"));
   app.setSubmissions(tools.submissions());
   Object.assign(debug, { tools, views });

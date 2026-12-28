@@ -53,10 +53,11 @@ body:not([data-one-bar]) { --type-display: 24px; --type-title: 15px; --type-body
 
 html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: var(--weight-body) var(--type-body)/1.4 var(--font-main);
   -webkit-user-select: none; user-select: none; }
-/* nothing on the page is selectable text but the proposals' own words (a drawing's name and note in the panel
-   and the labels on the map) and what is typed: a drag or a double-click on the map selects nothing */
-input, textarea, [contenteditable="true"], .description, .card .notes .note, .card .title .name, .object-label {
+/* nothing on the page is selectable text but the proposals' own words (all of a proposal's card but its controls, its
+   name in the panel's header, and the labels on the map) and what is typed: a drag or a double-click on the map selects nothing */
+input, textarea, [contenteditable="true"], .description, .card .notes .note, .card .title .name, .object-label, #draw-card, #rail[data-view="proposal"] #panel-title {
   -webkit-user-select: text; user-select: text; }
+#draw-card :is(button, label, select, .eyebrow, .pane-label, .key, #cast) { -webkit-user-select: none; user-select: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
 /* The page itself never zooms (Eric's iPhone, 2026-11-16: a double tap on a control zoomed Safari into it, and the page
    sat at 1.9 times through a voice turn). touch-action without `auto` refuses the browser's double-tap zoom, and
